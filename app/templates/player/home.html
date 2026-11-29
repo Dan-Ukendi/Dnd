@@ -22,6 +22,10 @@
 {% set dossier = sheet.dossier %}
 {% set player_mode = True %}
 {% include "components/fiche.html" %}
+{% elif character.is_guest and sheet.dossier %}
+{% set dossier = sheet.dossier %}
+{% set player_mode = True %}
+{% include "components/guest_sheet.html" %}
 {% else %}
 {{ page_head(character.name, eyebrow="Mon personnage") }}
 {{ empty_state("Fiche en préparation", "Le contenu de ce personnage n'est pas encore disponible.", "mask") }}

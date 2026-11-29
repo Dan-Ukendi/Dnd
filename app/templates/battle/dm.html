@@ -29,6 +29,12 @@
     <button type="submit" class="btn">Terminer le combat</button>
   </form>
   {% endif %}
+  {% for guest in missing_guests %}
+  <form method="post" action="/mj/combat/{{ battle.id }}/invites/{{ guest.id }}" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn">Ajouter {{ guest.name }} au combat</button>
+  </form>
+  {% endfor %}
 </div>
 <div class="battle-dm" data-battle-dm data-move-url="/mj/combat/{{ battle.id }}/pions/">
   <div class="battle-tray" data-battle-tray aria-label="Pions">

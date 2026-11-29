@@ -4,18 +4,20 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.deps import CurrentDm, CurrentPlayer, DbSession
-from app.models import Battle, BattleMap, BattleToken, User
+from app.models import Battle, BattleMap, BattleToken, Character, User
 from app.services.battles import (
     ENEMY_COLORS,
     MAX_ENEMIES_PER_COLOR,
     BattleError,
     active_battle,
+    add_guest,
     create_battle,
     crop_image,
     default_battle_name,
     default_enemies,
     end_battle,
     enemy_counts,
+    guest_characters,
     list_battles,
     list_maps,
     move_token,
@@ -24,7 +26,7 @@ from app.services.battles import (
     resume_battle,
     visible_tokens,
 )
-from app.templating import render
+from app.templating import flash, render
 
 dm_router = APIRouter(prefix="/mj/combat")
 player_router = APIRouter(prefix="/joueur/combat")
@@ -48,10 +50,14 @@ def _battle(db: DbSession, battle_id: int) -> Battle:
 
 def _board(request: Request, db: DbSession, battle: Battle | None) -> Response:
     active = active_battle(db)
+    present = {token.character_id for token in battle.tokens} if battle else set()
     context = {
         "battle": battle,
         "battles": list_battles(db),
         "active_id": active.id if active else None,
+        "missing_guests": [guest for guest in guest_characters(db) if guest.id not in present]
+        if battle is not None and battle.ended_at is None
+        else [],
     }
     return render(request, "battle/dm.html", context)
 
@@ -184,6 +190,23 @@ def dm_kill_token(battle_id: int, token_id: int, db: DbSession, dm: CurrentDm) -
     token.facing = None
     token.defeated = True
     db.commit()
+    return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
+
+
+@dm_router.post("/{battle_id}/invites/{character_id}")
+def dm_add_guest(
+    request: Request, battle_id: int, character_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    battle = _battle(db, battle_id)
+    character = db.get(Character, character_id)
+    if character is None or battle.ended_at is not None:
+        raise HTTPException(status_code=404)
+    try:
+        add_guest(db, battle, character)
+    except BattleError as exc:
+        raise HTTPException(status_code=404) from exc
+    db.commit()
+    flash(request, f"{character.name} rejoint le combat.")
     return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
 
 

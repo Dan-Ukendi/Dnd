@@ -35,6 +35,7 @@ from app.sections import ADVENTURE_KEY, section_counts
 from app.services import articles as article_service
 from app.services import characters as character_service
 from app.services import dossiers as dossier_service
+from app.services import guests as guest_service
 from app.services import media as media_service
 from app.services import person_tags as person_service
 from app.services import world as world_service
@@ -112,6 +113,13 @@ EVENT_ERROR_MESSAGES = {
     "text": "Le récit de l'événement est trop long.",
     "consequences": "Les conséquences sont trop longues.",
     "gm_notes": "Les notes du MJ sont trop longues.",
+}
+GUEST_ERROR_MESSAGES = {
+    "missing_file": "Choisissez la fiche de personnage (PDF) à envoyer.",
+    "file_too_large": "Le fichier dépasse la taille maximale de 15 Mo.",
+    "invalid_pdf": "Ce fichier n'est pas une fiche de personnage PDF lisible.",
+    "empty_sheet": "Aucune statistique lisible dans cette fiche.",
+    "invalid_name": "Le nom affiché est obligatoire (100 caractères maximum).",
 }
 CHARACTER_ERROR_MESSAGES = {
     "invalid_name": "Le nom du personnage est obligatoire.",
@@ -496,6 +504,39 @@ def characters_page(request: Request, db: DbSession, dm: CurrentDm) -> Response:
     )
 
 
+@router.post("/invites")
+def create_guest(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    display_name: Annotated[str, Form(max_length=200)] = "",
+    sheet: Annotated[UploadFile | None, File()] = None,
+) -> Response:
+    data = sheet.file.read(guest_service.MAX_SHEET_BYTES + 1) if sheet is not None else b""
+    filename = (sheet.filename or "") if sheet is not None else ""
+    try:
+        character = guest_service.create_guest(db, display_name, data, filename)
+    except guest_service.GuestError as exc:
+        db.rollback()
+        flash(request, GUEST_ERROR_MESSAGES.get(exc.code, "Ajout impossible."), "error")
+        return RedirectResponse("/mj/personnages#invites", status_code=303)
+    flash(
+        request,
+        f"Personnage invité « {character.name} » ajouté. Identifiant : {character.player.login}.",
+    )
+    return RedirectResponse(f"/mj/personnages/{character.id}", status_code=303)
+
+
+@router.post("/invites/{character_id}/retirer")
+def remove_guest(request: Request, character_id: int, db: DbSession, dm: CurrentDm) -> Response:
+    character = _get_character(db, character_id)
+    if not character.is_guest:
+        raise HTTPException(status_code=404)
+    guest_service.remove_guest(db, character)
+    flash(request, f"{character.name} est retiré : compte désactivé et pion enlevé des combats.")
+    return RedirectResponse("/mj/personnages", status_code=303)
+
+
 @router.post("/personnages")
 def create_character(
     request: Request,
@@ -568,6 +609,9 @@ def character_page(
             "articles": article_service.all_available_articles(db),
             "types": article_service.template_type_counts(db),
             "shared_articles": article_service.articles_by_ids(db, shared_ids),
+            "dossier": build_dossier(character, dm_render_context(db), _dm_article_href, dm=True)
+            if character.is_guest
+            else None,
         },
     )
 

@@ -308,6 +308,7 @@
   {% endif %}
 {% endcall %}
 
+{% if not dossier.guest %}
 {% call tab_panel(prefix, "relations", "Relations") %}
   {% if editable %}
   {% if dossier.relations_edited_at %}
@@ -516,3 +517,4 @@
   </div>
   {% endif %}
 {% endcall %}
+{% endif %}

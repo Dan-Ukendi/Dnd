@@ -3,7 +3,7 @@ from collections.abc import Iterator
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -14,7 +14,7 @@ from app.models import (
     Role,
     TimelineEvent,
 )
-from tests.factories import make_character, make_user
+from tests.factories import make_user
 
 OLD_RUMOUR = "Elle sait qui a vraiment lancé la rumeur de 971 et a peur de le dire."
 NEW_RUMOUR = "Elle sait qui a vraiment lancé la rumeur de 813 et a peur de le dire."
@@ -55,14 +55,19 @@ def legacy(db: Session, alembic_config: Config) -> dict[str, int]:
     event("S1", 987, summary="Au marché noir, en 987.")
     event("MJ-1", 987, origin="ajout")
     player = make_user(db, "joueur", Role.PLAYER)
-    khaetar = make_character(db, "Khaetar Voss", player)
-    db.add(CharacterProfile(character_id=khaetar.id, backstory="Né vers l'an 956, à 31 ans."))
+    khaetar_id = db.execute(
+        text(
+            "INSERT INTO characters (name, player_id) VALUES ('Khaetar Voss', :player) RETURNING id"
+        ),
+        {"player": player.id},
+    ).scalar_one()
+    db.add(CharacterProfile(character_id=khaetar_id, backstory="Né vers l'an 956, à 31 ans."))
     for position, (title, year) in enumerate(
         [("Naissance", 956), ("Le lynchage", 971), ("Dispute", 987), ("Non daté", None)]
     ):
         db.add(
             CharacterEvent(
-                character_id=khaetar.id,
+                character_id=khaetar_id,
                 position=position,
                 title=title,
                 world_year=year,
@@ -70,7 +75,7 @@ def legacy(db: Session, alembic_config: Config) -> dict[str, int]:
         )
     db.add(
         CharacterRelation(
-            character_id=khaetar.id,
+            character_id=khaetar_id,
             position=0,
             category="ennemis",
             name="Altan",
@@ -82,7 +87,7 @@ def legacy(db: Session, alembic_config: Config) -> dict[str, int]:
     db.add(LoreEntry(title="Événements de la session 1", element_type="artefact", start_year=987))
     db.add(LoreEntry(title="La révolte", element_type="evenement", start_year=749))
     db.commit()
-    return {"khaetar": khaetar.id}
+    return {"khaetar": khaetar_id}
 
 
 def years(db: Session) -> dict[str, tuple[int, int | None]]:

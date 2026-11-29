@@ -259,6 +259,8 @@ class Dossier:
     dm: bool = False
     relations_edited_at: datetime | None = None
     events_edited_at: datetime | None = None
+    guest: bool = False
+    sheet: dict[str, Any] = field(default_factory=dict)
 
     @property
     def dated_events(self) -> list[EventView]:
@@ -1064,4 +1066,6 @@ def build_dossier(
         dm=dm,
         relations_edited_at=profile.relations_edited_at if profile else None,
         events_edited_at=profile.events_edited_at if profile else None,
+        guest=character.is_guest,
+        sheet=combat.get("sheet") if isinstance(combat.get("sheet"), dict) else {},
     )

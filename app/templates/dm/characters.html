@@ -34,6 +34,23 @@
   {% endif %}
 </section>
 
+<section class="panel reveal reveal-delay-1" id="invites" aria-labelledby="ajout-invite">
+  <h2 class="panel__title" id="ajout-invite">Ajouter un personnage invité</h2>
+  <p class="muted">Pour une séance : le nom et la fiche de personnage PDF suffisent. Le joueur se connecte avec l'identifiant affiché et le code initial, puis choisit son code PIN.</p>
+  <form method="post" action="/mj/invites" class="form" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field">
+      <label for="guest-name">Nom affiché</label>
+      <input id="guest-name" type="text" name="display_name" maxlength="100" autocomplete="off" placeholder="Vide : nom inscrit sur la fiche">
+    </div>
+    <div class="field">
+      <label for="guest-sheet">Fiche de personnage (PDF)</label>
+      <input id="guest-sheet" type="file" name="sheet" accept="application/pdf,.pdf" required>
+    </div>
+    <div><button type="submit" class="btn btn--primary">Ajouter le personnage invité</button></div>
+  </form>
+</section>
+
 <section class="panel reveal reveal-delay-2" aria-labelledby="personnages-existants">
   <h2 class="panel__title" id="personnages-existants">Personnages</h2>
   {% if characters %}
@@ -45,10 +62,17 @@
         <span class="character-avatar" aria-hidden="true">{% if portrait %}<img src="{{ portrait | media_url('thumb') }}" alt="" loading="lazy" decoding="async">{% else %}{{ ui("mask") }}{% endif %}</span>
         <div class="candidate__info">
           <a class="ledger-list__title" href="/mj/personnages/{{ character.id }}">{{ character.name }}</a>
+          {% if character.is_guest %}<span class="pill{% if not character.player.is_active %} pill--muted{% endif %}">{{ "Invité" if character.player.is_active else "Invité retiré" }}</span>{% endif %}
           <span class="muted">Joué par {{ character.player.display_name }} · Fiche : {% if character.main_article %}<a href="/mj/articles/{{ character.main_article.wa_id }}">{{ character.main_article.title }}</a>{% else %}aucune{% endif %}</span>
         </div>
       </div>
       <a class="btn" href="/mj/personnages/{{ character.id }}">Gérer</a>
+      {% if character.is_guest and character.player.is_active %}
+      <form method="post" action="/mj/invites/{{ character.id }}/retirer" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--danger">Retirer l'invité</button>
+      </form>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>

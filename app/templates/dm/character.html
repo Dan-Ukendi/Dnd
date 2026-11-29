@@ -4,7 +4,13 @@
 {% block title %}{{ character.name }}{% endblock %}
 {% block content %}
 {{ breadcrumb([("Accueil", "/mj"), ("Personnages joués", "/mj/personnages"), (character.name, "")]) }}
-{{ page_head(character.name, eyebrow="Personnage joué") }}
+{{ page_head(character.name, eyebrow="Personnage invité" if character.is_guest else "Personnage joué") }}
+{% if dossier %}
+<section class="panel reveal" aria-labelledby="dossier-invite">
+  <h2 class="panel__title" id="dossier-invite">Dossier de l'invité</h2>
+  {% include "components/guest_sheet.html" %}
+</section>
+{% endif %}
 
 <section class="panel reveal reveal-delay-1" aria-labelledby="fiche-perso">
   <h2 class="panel__title" id="fiche-perso">Fiche</h2>
