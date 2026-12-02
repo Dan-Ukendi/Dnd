@@ -1,17 +1,41 @@
-{% from "components/ui.html" import page_head %}
+{% from "components/ui.html" import page_head, media_viewer %}
+{% from "components/icons.html" import section_icon %}
 {% from "components/tabs.html" import tabs, tab_panel %}
 {% set info = dossier.sheet %}
 {% set lead = [info.class_level, info.species] | select | join(" · ") %}
-{% if player_mode %}{{ page_head(dossier.character.name, eyebrow="Personnage invité", lead=lead or None) }}{% elif lead %}<p class="muted">{{ lead }}</p>{% endif %}
+{% set portrait = dossier.character.portrait %}
+{% if portrait %}
+<header class="fiche-hero fiche-hero--portrait reveal">
+  <div class="fiche-hero__backdrop" aria-hidden="true">{{ section_icon("personnage") }}</div>
+  <a class="portrait-frame" href="{{ portrait | media_url }}" data-viewer-open="visionneuse-{{ portrait.id }}">
+    <img src="{{ portrait | media_url('thumb') }}" srcset="{{ portrait | media_url('thumb') }} 1x, {{ portrait | media_url }} 2x" alt="{{ portrait.title }}"{% if portrait.width and portrait.height %} width="{{ portrait.width }}" height="{{ portrait.height }}"{% endif %} decoding="async">
+  </a>
+  <div class="fiche-hero__content">
+    <div class="eyebrow">{{ "Personnage invité" if dossier.guest else ("Mon personnage" if player_mode else "Personnage joué") }}</div>
+    {% if player_mode %}<h1 class="fiche-hero__title">{{ dossier.character.name }}</h1>{% else %}<p class="fiche-hero__title">{{ dossier.character.name }}</p>{% endif %}
+    {% if lead %}<p class="fiche-hero__tagline">{{ lead }}</p>{% endif %}
+  </div>
+  <div class="frieze" aria-hidden="true"></div>
+</header>
+{{ media_viewer("visionneuse-" ~ portrait.id, portrait) }}
+{% elif player_mode %}{{ page_head(dossier.character.name, eyebrow="Personnage invité" if dossier.guest else "Mon personnage", lead=lead or None) }}{% elif lead %}<p class="muted">{{ lead }}</p>{% endif %}
 {% set guest_prefix = "dossier-" ~ dossier.character.id %}
 <div class="fiche-main reveal reveal-delay-1">
-{% call tabs(guest_prefix, "Dossier de " ~ dossier.character.name, [("fiche", "Fiche"), ("actions", "Actions")]) %}
+{% set sheet_tabs = [("fiche", "Fiche"), ("actions", "Actions")] %}
+{% if not dossier.guest %}{% set sheet_tabs = sheet_tabs + [("relations", "Relations"), ("histoire", "Histoire"), ("inventaire", "Inventaire")] %}{% endif %}
+{% call tabs(guest_prefix, "Dossier de " ~ dossier.character.name, sheet_tabs) %}
 {% call tab_panel(guest_prefix, "fiche", "Fiche", "fiche") %}
 <div class="dice-scope prose" data-dice-scope>
   {% set facts = [("Classe et niveau", info.class_level), ("Espèce", info.species), ("Bonus de maîtrise", info.proficiency_bonus), ("Sens", info.senses), ("Défenses", info.defenses)] | selectattr("1") | list %}
   {% if facts %}
   <dl class="facts">
     {% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+  </dl>
+  {% endif %}
+  {% if info.identity %}
+  <h3>Identité</h3>
+  <dl class="facts">
+    {% for row in info.identity %}<div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>{% endfor %}
   </dl>
   {% endif %}
   {% if info.abilities %}
@@ -40,6 +64,10 @@
     </table>
   </div>
   {% endif %}
+  {% for title, body in dossier.sheet_sections %}
+  <h3>{{ title }}</h3>
+  {{ body }}
+  {% endfor %}
   {% if not facts and not info.abilities and not info.skills %}
   <p class="muted">Les statistiques de combat se trouvent dans l'onglet Actions.</p>
   {% endif %}

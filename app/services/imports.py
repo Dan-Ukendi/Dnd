@@ -79,13 +79,21 @@ def import_media(db: Session, folder: Path, manifest: dict[str, Any]) -> list[Im
             banner = _text(entry, "banner")
             if banner is not None and banner not in SECTIONS_BY_KEY:
                 raise LookupError(f"unknown section '{banner}'")
-            article = find_article(
-                db, wa_id=_text(entry, "article_id"), title=_text(entry, "article")
-            )
+            character_name = _text(entry, "character")
+            article = character = None
+            if character_name:
+                character = db.scalar(select(Character).where(Character.name == character_name))
+                if character is None:
+                    raise LookupError(f'character "{character_name}" not found')
+            else:
+                article = find_article(
+                    db, wa_id=_text(entry, "article_id"), title=_text(entry, "article")
+                )
             data = path.read_bytes()
             result = attach_media(
                 db,
                 article=article,
+                character=character,
                 role=role,
                 data=data,
                 filename=filename,
@@ -100,7 +108,7 @@ def import_media(db: Session, folder: Path, manifest: dict[str, Any]) -> list[Im
             db.rollback()
             lines.append(ImportLine("failed", label, str(exc)))
             continue
-        detail = f"-> {article.title}"
+        detail = f"-> {article.title if article else character.name}"
         if result.processed is not None:
             detail += f" ({_describe_sizes(len(data), result.processed)})"
         if banner:
@@ -142,10 +150,14 @@ def import_characters(db: Session, manifest: dict[str, Any]) -> list[ImportLine]
             lines.append(ImportLine("unchanged", label, "already exists"))
             continue
         try:
-            article = find_article(
-                db, wa_id=_text(entry, "article_id"), title=_text(entry, "article")
+            wa_id, title = _text(entry, "article_id"), _text(entry, "article")
+            article = find_article(db, wa_id=wa_id, title=title) if wa_id or title else None
+            create_character(
+                db,
+                name=name,
+                player_id=player.id,
+                main_article_id=article.wa_id if article else None,
             )
-            create_character(db, name=name, player_id=player.id, main_article_id=article.wa_id)
         except LookupError as exc:
             lines.append(ImportLine("failed", label, str(exc)))
             continue
@@ -153,5 +165,6 @@ def import_characters(db: Session, manifest: dict[str, Any]) -> list[ImportLine]
             db.rollback()
             lines.append(ImportLine("failed", label, exc.code))
             continue
-        lines.append(ImportLine("created", label, f"{player.display_name} -> {article.title}"))
+        target = article.title if article else "no article"
+        lines.append(ImportLine("created", label, f"{player.display_name} -> {target}"))
     return lines

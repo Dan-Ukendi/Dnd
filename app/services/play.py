@@ -370,6 +370,8 @@ def spell_info(sheet: Sheet, action: CharacterAction) -> SpellInfo | None:
     free = _free_resource(sheet, action)
     if free is not None:
         options.append(CastOption(f"free:{free.key}", "Sans emplacement"))
+    if "rituel-uniquement" in slug(action.category or ""):
+        options = []
     if "rituel" in slug(action.category or ""):
         options.append(CastOption("ritual", "En rituel, sans emplacement"))
     return SpellInfo(level, False, options)

@@ -22,7 +22,7 @@
 {% set dossier = sheet.dossier %}
 {% set player_mode = True %}
 {% include "components/fiche.html" %}
-{% elif character.is_guest and sheet.dossier %}
+{% elif sheet.dossier and (character.is_guest or (not character.main_article and sheet.dossier.source_file)) %}
 {% set dossier = sheet.dossier %}
 {% set player_mode = True %}
 {% include "components/guest_sheet.html" %}

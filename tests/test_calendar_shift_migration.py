@@ -73,16 +73,18 @@ def legacy(db: Session, alembic_config: Config) -> dict[str, int]:
                 world_year=year,
             )
         )
-    db.add(
-        CharacterRelation(
-            character_id=khaetar_id,
-            position=0,
-            category="ennemis",
-            name="Altan",
-            role="Notable de quartier, à la tête de la foule en 971 (environ 58 ans)",
-            gm_notes=OLD_RUMOUR,
-            text="Il garde 971 pièces dans un coffre.",
-        )
+    db.execute(
+        text(
+            "INSERT INTO character_relations "
+            "(character_id, position, category, name, role, gm_notes, text) "
+            "VALUES (:character, 0, 'ennemis', 'Altan', :role, :notes, :body)"
+        ),
+        {
+            "character": khaetar_id,
+            "role": "Notable de quartier, à la tête de la foule en 971 (environ 58 ans)",
+            "notes": OLD_RUMOUR,
+            "body": "Il garde 971 pièces dans un coffre.",
+        },
     )
     db.add(LoreEntry(title="Événements de la session 1", element_type="artefact", start_year=987))
     db.add(LoreEntry(title="La révolte", element_type="evenement", start_year=749))
@@ -99,7 +101,9 @@ def years(db: Session) -> dict[str, tuple[int, int | None]]:
 def snapshot(db: Session) -> tuple[object, ...]:
     db.expire_all()
     events = {row.title: row.world_year for row in db.scalars(select(CharacterEvent)).all()}
-    relation = db.scalars(select(CharacterRelation)).one()
+    relation = db.execute(
+        select(CharacterRelation.role, CharacterRelation.gm_notes, CharacterRelation.text)
+    ).one()
     lore = {row.title: row.start_year for row in db.scalars(select(LoreEntry)).all()}
     profile = db.scalars(select(CharacterProfile)).one()
     summary = db.scalars(select(TimelineEvent.summary).where(TimelineEvent.code == "S1")).one()

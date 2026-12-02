@@ -66,6 +66,11 @@ article = "Zilvra"
 role = "sheet"
 title = "Zilvra Vhaelor - fiche de personnage"
 
+[[media]]
+file = "lilith_profil.png"
+character = "Lilith Vaelorn"
+role = "portrait"
+
 [[players]]
 login = "zilvra"
 display_name = "Zilvra"
@@ -83,3 +88,11 @@ article = "Khaetar Voss"
 name = "Zilvra Vhaelor"
 player = "zilvra"
 article = "Zilvra"
+
+[[players]]
+login = "dazen_guile"
+display_name = "Dazen_Guile"
+
+[[characters]]
+name = "Lilith Vaelorn"
+player = "dazen_guile"

@@ -21,7 +21,12 @@ from app.services.structures import (
 from app.worldanvil.bbcode import RenderContext, render_plain_text, render_text_blocks
 
 ABILITY_LABELS = ("FOR", "DEX", "CON", "INT", "SAG", "CHA")
-CATEGORY_LABELS = {"lore": "Lore", "character": "Character", "encounter": "Rencontre campagne"}
+CATEGORY_LABELS = {
+    "lore": "Lore",
+    "character": "Character",
+    "encounter": "Rencontre campagne",
+    "lien": "Liens",
+}
 ATTACK_RE = re.compile(
     r"^((?:Melee or Ranged|Melee|Ranged) (?:Weapon|Spell) Attack)(\s*[:,])", re.IGNORECASE
 )

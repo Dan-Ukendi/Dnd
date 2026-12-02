@@ -14,7 +14,7 @@ from app.models import (
     User,
     WaArticle,
 )
-from app.presentation import article_image, natural_order
+from app.presentation import article_image, media_url, natural_order
 from app.sections import article_section_key, section_key
 from app.services.access import accessible_article_ids
 from app.services.characters import characters_of
@@ -212,6 +212,58 @@ def app_npc_entries(db: Session, category: str, query: str = "") -> list[PersonE
     return entries
 
 
+def is_app_character(character: Character) -> bool:
+    """A played character whose fiche lives in the app, without a World Anvil article."""
+    return (
+        character.main_article_id is None
+        and not character.is_guest
+        and character.profile is not None
+    )
+
+
+def _app_character_entry(character: Character, href: str) -> PersonEntry:
+    sheet = (character.profile.combat or {}).get("sheet", {})
+    role = " · ".join(value for value in (sheet.get("species"), sheet.get("class_level")) if value)
+    portrait = character.portrait
+    return PersonEntry(
+        character.name,
+        None,
+        href,
+        role or None,
+        [category_badge(CHARACTER_CATEGORY)],
+        media_url(portrait, "thumb") if portrait is not None else None,
+    )
+
+
+def app_character_entries(db: Session, query: str = "") -> list[PersonEntry]:
+    needle = query.strip().casefold()
+    return [
+        _app_character_entry(character, f"/mj/personnages/{character.id}")
+        for character in _all_characters(db)
+        if is_app_character(character) and needle in character.name.casefold()
+    ]
+
+
+def _npc_links(character: Character, root: str) -> list[PersonEntry]:
+    entries: dict[int, PersonEntry] = {}
+    for relation in character.relations:
+        npc = relation.npc
+        if npc is None or relation.wa_article_id is not None:
+            continue
+        entries.setdefault(
+            npc.id,
+            PersonEntry(
+                npc.name,
+                None,
+                f"{root}/pnj/{npc.key}",
+                relation.role,
+                [link_badge(character)],
+                None,
+            ),
+        )
+    return list(entries.values())
+
+
 def dm_badge_index(db: Session) -> dict[str, list[Badge]]:
     categories = category_map(db)
     index = {
@@ -268,6 +320,7 @@ def dm_link_groups(db: Session, badges: dict[str, list[Badge]] | None = None) ->
     groups = []
     for character in characters:
         entries = [_dm_entry(article, badges) for article, _ in links.get(character.id, [])]
+        entries += _npc_links(character, "/mj")
         groups.append(
             LinkGroup(
                 character,
@@ -287,11 +340,12 @@ def dm_tiles(db: Session) -> list[Tile]:
         entries[category_of(categories, article.wa_id)].append(_dm_entry(article, badges))
     for category in PERSON_CATEGORIES:
         entries[category].extend(app_npc_entries(db, category))
+    entries[CHARACTER_CATEGORY].extend(app_character_entries(db))
     linked: dict[str, PersonEntry] = {}
     for group in dm_link_groups(db, badges):
         for entry in group.entries:
-            if entry.article is not None:
-                linked.setdefault(entry.article.wa_id, entry)
+            key = entry.article.wa_id if entry.article is not None else entry.href
+            linked.setdefault(key, entry)
     entries[LINKS_TAG] = list(linked.values())
     return [
         Tile(
@@ -337,6 +391,9 @@ def player_view(db: Session, player: User) -> PlayerPersonView:
     own: list[PersonEntry] = []
     for character in characters:
         main = character.main_article
+        if is_app_character(character):
+            own.append(_app_character_entry(character, "/joueur"))
+            continue
         if (
             main is None
             or main.removed_at is not None
@@ -370,6 +427,7 @@ def player_view(db: Session, player: User) -> PlayerPersonView:
                     article_image(article, True) if shared else None,
                 )
             )
+        entries += _npc_links(character, "/joueur")
         groups.append(
             LinkGroup(
                 character,

@@ -7,7 +7,7 @@
 {{ page_head(character.name, eyebrow="Personnage invité" if character.is_guest else "Personnage joué") }}
 {% if dossier %}
 <section class="panel reveal" aria-labelledby="dossier-invite">
-  <h2 class="panel__title" id="dossier-invite">Dossier de l'invité</h2>
+  <h2 class="panel__title" id="dossier-invite">{{ "Dossier de l'invité" if character.is_guest else "Dossier" }}</h2>
   {% include "components/guest_sheet.html" %}
 </section>
 {% endif %}

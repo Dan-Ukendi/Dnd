@@ -609,3 +609,30 @@ def test_import_characters_is_idempotent(db: Session) -> None:
     assert verify_password(player.password_hash, "0000")
     assert player.display_name == "Dazen_Guile"
     assert [c.main_article_id for c in player.characters] == [article.wa_id]
+
+
+def test_character_portrait_is_shown_only_to_its_player(client: TestClient, db: Session) -> None:
+    owner = make_user(db, "alice")
+    make_user(db, "bob")
+    make_user(db, "maitre", Role.DM)
+    character = make_character(db, "Lilith Vaelorn", owner)
+    db.commit()
+    result = attach_media(
+        db, character=character, role=MediaRole.PORTRAIT, data=jpeg_bytes(), filename="l.jpg"
+    )
+    asset = result.asset
+    assert asset.character_id == character.id and asset.wa_article_id is None
+    assert character.portrait is not None and character.portrait.id == asset.id
+    again = attach_media(
+        db, character=character, role=MediaRole.PORTRAIT, data=jpeg_bytes(), filename="l.jpg"
+    )
+    assert again.status == "unchanged"
+    path = f"/media/{asset.id}/thumb"
+    login(client, "bob")
+    assert client.get(path).status_code == 404
+    client.cookies.clear()
+    login(client, "alice")
+    assert client.get(path).status_code == 200
+    client.cookies.clear()
+    login(client, "maitre")
+    assert client.get(path).status_code == 200

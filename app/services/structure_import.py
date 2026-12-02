@@ -543,8 +543,9 @@ def _prepare_npc(entry: _Entry, articles: _Articles) -> None:
     _prepare_person(entry, NPC_KEYS, articles)
     data = entry.data
     category = _text(data, "tag") or "lore"
-    if category not in PERSON_CATEGORIES:
-        entry.errors.append(f"tag must be one of {', '.join(PERSON_CATEGORIES)}")
+    tags = (*PERSON_CATEGORIES, "lien")
+    if category not in tags:
+        entry.errors.append(f"tag must be one of {', '.join(tags)}")
     entry.values.update(
         {
             "title": _text(data, "title") or "",

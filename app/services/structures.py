@@ -60,6 +60,7 @@ HOUSEHOLD_GROUPS = (
 class Viewer:
     dm: bool
     accessible: frozenset[str] = frozenset()
+    linked_npcs: frozenset[int] = frozenset()
 
     @property
     def base(self) -> str:
@@ -332,7 +333,7 @@ class _World:
     def npc_visible(self, npc: Npc | None) -> bool:
         if npc is None:
             return False
-        if self.viewer.dm:
+        if self.viewer.dm or npc.id in self.viewer.linked_npcs:
             return True
         if npc.visibility != "joueurs":
             return False

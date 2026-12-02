@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse, Response
 from app.credits import CATALOGUE_NAME, CATALOGUE_URL, CREDITS
 from app.deps import CurrentDm, CurrentPlayer, DbSession, OptionalUser
 from app.services.access import accessible_article_ids, dm_render_context, player_render_context
+from app.services.characters import characters_of
 from app.services.fiches import FicheBuilder
 from app.services.structures import Viewer
 from app.templating import render
@@ -39,7 +40,16 @@ def _dm_builder(db: DbSession) -> FicheBuilder:
 
 
 def _player_builder(db: DbSession, player: CurrentPlayer) -> FicheBuilder:
-    viewer = Viewer(dm=False, accessible=frozenset(accessible_article_ids(db, player)))
+    viewer = Viewer(
+        dm=False,
+        accessible=frozenset(accessible_article_ids(db, player)),
+        linked_npcs=frozenset(
+            relation.npc_id
+            for character in characters_of(db, player)
+            for relation in character.relations
+            if relation.npc_id is not None
+        ),
+    )
     return FicheBuilder(db, viewer, player_render_context(db, player))
 
 

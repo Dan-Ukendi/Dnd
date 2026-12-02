@@ -220,7 +220,12 @@ def article_list(
         "types": article_service.template_type_counts(db),
         "tag": tag,
         "person_badges": person_service.dm_badge_index(db),
-        "app_people": person_service.app_npc_entries(db, tag, q)
+        "app_people": (
+            person_service.app_character_entries(db, q)
+            if tag == person_service.CHARACTER_CATEGORY
+            else []
+        )
+        + person_service.app_npc_entries(db, tag, q)
         if tag in person_service.CATEGORY_LABELS and type in ("", "person")
         else [],
     }
@@ -610,7 +615,7 @@ def character_page(
             "types": article_service.template_type_counts(db),
             "shared_articles": article_service.articles_by_ids(db, shared_ids),
             "dossier": build_dossier(character, dm_render_context(db), _dm_article_href, dm=True)
-            if character.is_guest
+            if character.is_guest or person_service.is_app_character(character)
             else None,
         },
     )

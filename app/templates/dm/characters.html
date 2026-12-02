@@ -57,7 +57,7 @@
   <ul class="ledger-list">
     {% for character in characters %}
     <li>
-      {% set portrait = character.main_article | article_media("portrait") if character.main_article else None %}
+      {% set portrait = character.main_article | article_media("portrait") if character.main_article else character.portrait %}
       <div class="character-row">
         <span class="character-avatar" aria-hidden="true">{% if portrait %}<img src="{{ portrait | media_url('thumb') }}" alt="" loading="lazy" decoding="async">{% else %}{{ ui("mask") }}{% endif %}</span>
         <div class="candidate__info">

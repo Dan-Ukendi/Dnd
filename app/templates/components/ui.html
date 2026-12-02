@@ -47,7 +47,11 @@
 {% set tag_name = "a" if entry.href else "div" %}
 <{{ tag_name }} class="card card--stub"{% if entry.href %} href="{{ entry.href }}"{% endif %} data-section="personnage">
   <div class="card__media">
+    {% if entry.image %}
+    <img src="{{ entry.image }}" alt="" loading="lazy" decoding="async">
+    {% else %}
     <div class="placeholder placeholder--initial" aria-hidden="true"><span>{{ (entry.name | trim)[:1] | upper }}</span></div>
+    {% endif %}
   </div>
   <div class="card__body">
     <h3 class="card__title">{{ entry.name }}</h3>

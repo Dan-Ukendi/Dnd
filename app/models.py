@@ -276,6 +276,13 @@ class Character(Base):
     play_state: Mapped["CharacterPlayState | None"] = relationship(
         cascade="all, delete-orphan", passive_deletes=True
     )
+    media: Mapped[list["MediaAsset"]] = relationship(
+        lazy="selectin", order_by="MediaAsset.id", viewonly=True
+    )
+
+    @property
+    def portrait(self) -> "MediaAsset | None":
+        return next((asset for asset in self.media if asset.role == "portrait"), None)
 
 
 class CharacterProfile(Base):
@@ -403,8 +410,12 @@ class CharacterRelation(Base):
     )
     text: Mapped[str] = mapped_column(Text, default="", server_default="")
     gm_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    npc_id: Mapped[int | None] = mapped_column(
+        ForeignKey("npcs.id", ondelete="SET NULL"), index=True
+    )
 
     article: Mapped[WaArticle | None] = relationship()
+    npc: Mapped["Npc | None"] = relationship()
 
 
 class CharacterItem(Base):
@@ -516,11 +527,15 @@ class MediaAsset(Base):
     __table_args__ = (
         CheckConstraint("role IN ('portrait', 'map', 'sheet')", name="ck_media_assets_role"),
         UniqueConstraint("wa_article_id", "role", name="uq_media_assets_article_role"),
+        UniqueConstraint("character_id", "role", name="uq_media_assets_character_role"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     wa_article_id: Mapped[str | None] = mapped_column(
         ForeignKey("wa_articles.wa_id", ondelete="CASCADE"), index=True
+    )
+    character_id: Mapped[int | None] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), index=True
     )
     role: Mapped[str] = mapped_column(String(10))
     banner_section: Mapped[str | None] = mapped_column(String(30), unique=True)
@@ -987,7 +1002,9 @@ class StatBlock(Base):
 class Npc(Base):
     __tablename__ = "npcs"
     __table_args__ = (
-        CheckConstraint("category IN ('lore', 'character', 'encounter')", name="ck_npcs_category"),
+        CheckConstraint(
+            "category IN ('lore', 'character', 'encounter', 'lien')", name="ck_npcs_category"
+        ),
         CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_npcs_visibility"),
     )
 

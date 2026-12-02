@@ -6,7 +6,7 @@ from typing import Literal
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app.models import MediaAsset, MediaRole, MediaVariant, User, WaArticle, utcnow
+from app.models import Character, MediaAsset, MediaRole, MediaVariant, User, WaArticle, utcnow
 from app.services.access import accessible_article_ids
 from app.services.media_processing import MediaError, ProcessedMedia, process_upload
 
@@ -35,8 +35,9 @@ def parse_role(value: str) -> MediaRole:
         raise MediaError("invalid_role") from exc
 
 
-def default_title(role: MediaRole, article: WaArticle) -> str:
-    return ROLE_TITLES[role].format(title=article.title)[:MAX_TITLE_LENGTH]
+def default_title(role: MediaRole, owner: WaArticle | Character) -> str:
+    name = owner.title if isinstance(owner, WaArticle) else owner.name
+    return ROLE_TITLES[role].format(title=name)[:MAX_TITLE_LENGTH]
 
 
 def article_asset(db: Session, article_id: str, role: MediaRole) -> MediaAsset | None:
@@ -54,15 +55,26 @@ def _clean_filename(filename: str) -> str:
 def attach_media(
     db: Session,
     *,
-    article: WaArticle,
+    article: WaArticle | None = None,
+    character: Character | None = None,
     role: MediaRole,
     data: bytes,
     filename: str,
     title: str | None = None,
 ) -> AttachResult:
+    owner = article if article is not None else character
+    if owner is None or (article is not None and character is not None):
+        raise ValueError("give exactly one of article or character")
     digest = hashlib.sha256(data).hexdigest()
-    title = (title or default_title(role, article)).strip()[:MAX_TITLE_LENGTH]
-    asset = article_asset(db, article.wa_id, role)
+    title = (title or default_title(role, owner)).strip()[:MAX_TITLE_LENGTH]
+    if article is not None:
+        asset = article_asset(db, article.wa_id, role)
+    else:
+        asset = db.scalar(
+            select(MediaAsset).where(
+                MediaAsset.character_id == character.id, MediaAsset.role == role
+            )
+        )
     if asset is not None and asset.sha256 == digest:
         if asset.title != title:
             asset.title = title
@@ -72,7 +84,11 @@ def attach_media(
     status: AttachStatus = "replaced"
     if asset is None:
         status = "created"
-        asset = MediaAsset(wa_article_id=article.wa_id, role=role)
+        asset = MediaAsset(
+            wa_article_id=article.wa_id if article is not None else None,
+            character_id=character.id if character is not None else None,
+            role=role,
+        )
         db.add(asset)
     else:
         db.execute(delete(MediaVariant).where(MediaVariant.asset_id == asset.id))
@@ -101,6 +117,8 @@ def attach_media(
             )
         )
     db.commit()
+    if character is not None:
+        db.refresh(character, ["media"])
     return AttachResult(asset, status, processed)
 
 
@@ -140,6 +158,9 @@ def asset_for_user(db: Session, user: User, asset_id: int) -> MediaAsset | None:
     asset = db.get(MediaAsset, asset_id)
     if asset is None or user.is_dm:
         return asset
+    if asset.character_id is not None:
+        character = db.get(Character, asset.character_id)
+        return asset if character is not None and character.player_id == user.id else None
     if asset.wa_article_id is None or asset.wa_article_id not in accessible_article_ids(db, user):
         return None
     return asset

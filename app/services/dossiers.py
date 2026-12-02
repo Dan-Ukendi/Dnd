@@ -22,6 +22,7 @@ from app.models import (
     CharacterJournalEntry,
     CharacterProfile,
     CharacterRelation,
+    Npc,
     WaArticle,
     utcnow,
 )
@@ -261,6 +262,7 @@ class Dossier:
     events_edited_at: datetime | None = None
     guest: bool = False
     sheet: dict[str, Any] = field(default_factory=dict)
+    sheet_sections: list[tuple[str, Markup]] = field(default_factory=list)
 
     @property
     def dated_events(self) -> list[EventView]:
@@ -537,6 +539,13 @@ def _short(entry: dict[str, Any], key: str, limit: int) -> str | None:
     return value or None
 
 
+def _sheet(data: dict[str, Any]) -> dict[str, Any]:
+    sheet = data.get("sheet", {})
+    if not isinstance(sheet, dict):
+        raise DossierError("'sheet' must be a table")
+    return sheet
+
+
 def _combat(data: dict[str, Any]) -> dict[str, Any]:
     combat = data.get("combat", {})
     if not isinstance(combat, dict):
@@ -638,7 +647,15 @@ def format_alias(alias: dict[str, Any]) -> str:
 
 
 def relation_values(db: Session, entry: dict[str, Any]) -> dict[str, Any]:
+    npc_key = _text(entry, "npc", limit=80)
+    linked: dict[str, Any] = {}
+    if npc_key:
+        npc = db.scalar(select(Npc).where(Npc.key == npc_key))
+        if npc is None:
+            raise DossierError(f"unknown NPC '{npc_key}'", "npc")
+        linked["npc_id"] = npc.id
     return {
+        **linked,
         "category": normalize_category(_text(entry, "category", required=True, limit=60)),
         "name": _text(entry, "name", required=True),
         "role": _text(entry, "role") or None,
@@ -719,6 +736,8 @@ def import_dossier(
         )
 
     combat = _combat(data)
+    if sheet := _sheet(data):
+        combat["sheet"] = sheet
     actions = _actions(data)
     aliases = _aliases(data)
     journal = _journal(data)
@@ -915,6 +934,7 @@ def event_view(
     article_href: Callable[[WaArticle], str | None],
     *,
     dm: bool = False,
+    people_hrefs: dict[str, str] | None = None,
 ) -> EventView:
     def href(article: WaArticle | None) -> str | None:
         return article_href(article) if article is not None else None
@@ -932,7 +952,12 @@ def event_view(
         ),
         place=place,
         people=[
-            EventLinkView(person.name, href(person.article), person.role) for person in event.people
+            EventLinkView(
+                person.name,
+                href(person.article) or (people_hrefs or {}).get(person.name),
+                person.role,
+            )
+            for person in event.people
         ],
         organizations=[
             EventLinkView(organization.name, href(organization.article))
@@ -968,11 +993,22 @@ def build_dossier(
         character.events,
         key=lambda event: (event.world_year is None, event.world_year or 0, event.position),
     )
-    events = [event_view(event, context, article_href, dm=dm) for event in ordered]
+    root = "/mj" if dm else "/joueur"
+    npc_hrefs = {
+        relation.name: f"{root}/pnj/{relation.npc.key}"
+        for relation in character.relations
+        if relation.npc is not None
+    }
+    events = [
+        event_view(event, context, article_href, dm=dm, people_hrefs=npc_hrefs) for event in ordered
+    ]
     grouped: dict[str, list[RelationView]] = {}
     labels: dict[str, str] = {}
     for relation in character.relations:
         href = article_href(relation.article) if relation.article is not None else None
+        article = relation.article if href else None
+        if href is None and relation.npc is not None:
+            href = f"{root}/pnj/{relation.npc.key}"
         key = category_key(relation.category)
         labels.setdefault(key, category_label(relation.category))
         form = (
@@ -992,7 +1028,7 @@ def build_dossier(
                 relation.role,
                 relation.status,
                 render_bbcode(relation.text, context),
-                relation.article if href else None,
+                article,
                 href,
                 _gm_html(relation.gm_notes, context, dm),
                 form,
@@ -1050,6 +1086,7 @@ def build_dossier(
         for key, label in ACTION_KINDS
         if key in by_kind
     ]
+    details = combat.get("sheet") if isinstance(combat.get("sheet"), dict) else {}
     return Dossier(
         character=character,
         combat_stats=combat_stats,
@@ -1067,5 +1104,9 @@ def build_dossier(
         relations_edited_at=profile.relations_edited_at if profile else None,
         events_edited_at=profile.events_edited_at if profile else None,
         guest=character.is_guest,
-        sheet=combat.get("sheet") if isinstance(combat.get("sheet"), dict) else {},
+        sheet=details,
+        sheet_sections=[
+            (str(section.get("title", "")), render_bbcode(str(section.get("text", "")), context))
+            for section in details.get("sections", [])
+        ],
     )
