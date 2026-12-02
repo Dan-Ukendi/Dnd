@@ -228,6 +228,7 @@
       {% if action.uses %}<div><dt>Utilisation</dt><dd>{{ action.uses }}</dd></div>{% endif %}
     </dl>
     {% endif %}
+    {% if action.definition %}{% with entry = action.definition %}{% include "components/rules_entry.html" %}{% endwith %}{% endif %}
     {% if action.html | trim %}<div class="prose">{{ action.html }}</div>{% endif %}
     {% if action.id and action.spell and action.spell.options %}
     {% set options = action.spell.options %}
@@ -261,16 +262,24 @@
 </ul>
 {% endmacro %}
 
-{% call tab_panel(prefix, "actions", "Actions") %}
-  {% set play = dossier.play %}
-  {% if dossier.combat_stats %}
-  <dl class="combat-strip">
-    {% for stat in dossier.combat_stats if not (play and play.max_hp and stat.key == "hit_points") %}
-    <div class="combat-strip__stat"><dt>{{ stat.label }}</dt><dd>{% if stat.roll %}{{ roll_button(stat.value, stat.roll, stat.roll_kind, stat.label) }}{% else %}{{ stat.value }}{% endif %}</dd></div>
-    {% endfor %}
-  </dl>
-  {% endif %}
-  {% if play %}{% include "components/play_panel.html" %}{% endif %}
+{% macro combat_strip(stats, play, extra=[]) %}
+<dl class="combat-strip">
+  {% for stat in stats if not (play and play.max_hp and stat.key == "hit_points") %}
+  <div class="combat-strip__stat"><dt>{{ stat.label }}</dt><dd>{% if stat.roll %}{{ roll_button(stat.value, stat.roll, stat.roll_kind, stat.label) }}{% else %}{{ stat.value }}{% endif %}</dd></div>
+  {% endfor %}
+  {% for label, value in extra %}<div class="combat-strip__stat"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+</dl>
+{% endmacro %}
+
+{% macro roll_row(roll, show_level=True) %}
+<li class="jet-roll">
+  <span class="jet-roll__label">{{ roll.label }}{% if roll.english %}<span class="jet-roll__en" lang="en">{{ roll.english }}</span>{% endif %}</span>
+  {% if show_level %}<span class="pill jet-roll__level jet-roll__level--{{ roll.level }}">{{ roll.level_label }}</span>{% endif %}
+  <span class="jet-roll__value">{{ roll_button(roll.modifier, roll.modifier, roll.kind, roll.label) }}</span>
+</li>
+{% endmacro %}
+
+{% macro action_groups_block() %}
   {% if dossier.action_groups %}
   {% set actions_id = prefix ~ "-action-groups" %}
   {{ disclosure_toolbar(actions_id, "Menus des actions") }}
@@ -306,7 +315,111 @@
     <p>Armes, sorts et capacités utilisables en combat apparaîtront ici.{{ dm_hint }}</p>
   </div>
   {% endif %}
+{% endmacro %}
+
+{% set play = dossier.play %}
+{% if player_mode %}
+{% set rolls = dossier.rolls %}
+{% call tab_panel(prefix, "stats", "Stats") %}
+<div class="dice-scope player-stats" data-dice-scope>
+  {% set extra = [] %}
+  {% if rolls and rolls.proficiency_bonus %}{% set _ = extra.append(("Bonus de maîtrise", rolls.proficiency_bonus)) %}{% endif %}
+  {% if play and play.hit_dice and play.hit_die %}{% set _ = extra.append(("Dés de vie", play.hit_dice_left ~ " / " ~ play.hit_dice ~ " d" ~ play.hit_die)) %}{% endif %}
+  {% if dossier.combat_stats or extra %}{{ combat_strip(dossier.combat_stats, play, extra) }}{% endif %}
+  {% if play %}{% with play_part = "hp" %}{% include "components/play_panel.html" %}{% endwith %}{% endif %}
+  {% if rolls %}
+  <h3 class="player-stats__title">Caractéristiques</h3>
+  <ul class="ability-grid">
+    {% for ability in rolls.abilities %}
+    <li class="ability-tile">
+      <span class="ability-tile__abbr">{{ ability.abbreviation }}</span>
+      <span class="ability-tile__mod">{{ ability.modifier }}</span>
+      {% if ability.score %}<span class="ability-tile__score">{{ ability.score }}</span>{% endif %}
+      <span class="ability-tile__name">{{ ability.name }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% set info = dossier.sheet %}
+  {% set passives = [] %}
+  {% if rolls %}{% for ability in rolls.abilities %}{% for passive in ability.passives %}{% set _ = passives.append((passive.label, passive.value)) %}{% endfor %}{% endfor %}{% endif %}
+  {% set facts = [("Classe et niveau", info.class_level), ("Espèce", info.species), ("Sens", info.senses), ("Défenses", info.defenses)] | selectattr("1") | list %}
+  {% if facts or passives or info.identity %}
+  <h3 class="player-stats__title">Profil</h3>
+  <dl class="facts">
+    {% for label, value in facts + passives %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+    {% for row in info.identity or [] %}<div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>{% endfor %}
+  </dl>
+  {% endif %}
+  {% for title, body in dossier.sheet_sections %}
+  <details class="sheet-section">
+    <summary class="sheet-section__summary"><span>{{ title }}</span>{{ ui("chevron", "icon sheet-section__chevron") }}</summary>
+    <div class="prose sheet-section__body">{{ body }}</div>
+  </details>
+  {% endfor %}
+  {% if not (dossier.combat_stats or rolls or play and play.tracks_anything) %}
+  <div class="empty-state">
+    {{ ui("candle") }}
+    <h3 class="empty-state__title">Statistiques à venir</h3>
+    <p>Votre MJ n'a pas encore saisi les statistiques de {{ dossier.character.name }}.</p>
+  </div>
+  {% endif %}
+</div>
 {% endcall %}
+
+{% call tab_panel(prefix, "jets", "Jets") %}
+{% if rolls %}
+<p class="jets__hint">Touchez une caractéristique pour voir ses jets. Sans maîtrise, le bonus est celui de la caractéristique{% if rolls.proficiency_bonus %} ; une maîtrise ajoute {{ rolls.proficiency_bonus }}, une expertise le double{% endif %}. Touchez un bonus pour lancer le dé.</p>
+<div class="jets dice-scope" data-dice-scope>
+  {% for ability in rolls.abilities %}
+  <details class="jet" name="{{ prefix }}-jets" data-exclusive="{{ prefix }}-jets">
+    <summary class="jet__summary">
+      <span class="jet__abbr">{{ ability.abbreviation }}</span>
+      <span class="jet__name">{{ ability.name }}{% if ability.score %}<span class="jet__score">Valeur {{ ability.score }}</span>{% endif %}</span>
+      <span class="jet__mod">{{ ability.modifier }}</span>
+      {{ ui("chevron", "icon jet__chevron") }}
+    </summary>
+    <div class="jet__body">
+      <ul class="jet__rolls">
+        {{ roll_row(ability.check, False) }}
+        {{ roll_row(ability.save) }}
+        {% for roll in ability.extras %}{{ roll_row(roll) }}{% endfor %}
+      </ul>
+      {% if ability.skills %}
+      <h4 class="jet__subtitle">Compétences</h4>
+      <ul class="jet__rolls">
+        {% for roll in ability.skills %}{{ roll_row(roll) }}{% endfor %}
+      </ul>
+      {% endif %}
+      {% if ability.passives %}
+      <p class="jet__passives">{% for passive in ability.passives %}<span>{{ passive.label }} <strong>{{ passive.value }}</strong></span>{% endfor %}</p>
+      {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+  {{ ui("candle") }}
+  <h3 class="empty-state__title">Jets à venir</h3>
+  <p>Les caractéristiques et compétences de {{ dossier.character.name }} n'ont pas encore été saisies par votre MJ.</p>
+</div>
+{% endif %}
+{% endcall %}
+
+{% call tab_panel(prefix, "actions", "Actions") %}
+  {% set spell_stats = dossier.combat_stats | selectattr("key", "in", ["spell_save_dc", "spell_attack"]) | list %}
+  {% if spell_stats %}{{ combat_strip(spell_stats, play) }}{% endif %}
+  {% if play %}{% with play_part = "res" %}{% include "components/play_panel.html" %}{% endwith %}{% endif %}
+  {{ action_groups_block() }}
+{% endcall %}
+{% else %}
+{% call tab_panel(prefix, "actions", "Actions") %}
+  {% if dossier.combat_stats %}{{ combat_strip(dossier.combat_stats, play) }}{% endif %}
+  {% if play %}{% include "components/play_panel.html" %}{% endif %}
+  {{ action_groups_block() }}
+{% endcall %}
+{% endif %}
 
 {% if not dossier.guest %}
 {% call tab_panel(prefix, "relations", "Relations") %}

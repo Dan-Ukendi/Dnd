@@ -178,7 +178,9 @@ def test_player_sees_own_character_and_shared_articles(client: TestClient, world
     login(client, "alice")
     home = client.get("/joueur")
     assert home.status_code == 200
-    assert "Elle fréquente" in home.text
+    assert 'data-tab="jets"' in home.text and 'data-tab="fiche"' not in home.text
+    own = client.get(f"/joueur/articles/{world.alice_main.wa_id}")
+    assert "Elle fréquente" in own.text and 'data-tab="fiche"' in own.text
     listing = client.get("/joueur/articles")
     assert world.alice_extra.title in listing.text
     for hidden in (world.unassigned, world.hidden_assigned, world.removed_assigned, world.bob_main):
@@ -211,9 +213,10 @@ def test_cross_player_access_is_denied_both_ways(
     assert client.get(f"/joueur/articles/{world.bob_main.wa_id}").status_code == 404
     assert other_client.get(f"/joueur/articles/{world.alice_main.wa_id}").status_code == 404
     assert other_client.get(f"/joueur/articles/{world.alice_extra.wa_id}").status_code == 404
-    bob_home = other_client.get("/joueur")
-    assert "Bob chante." in bob_home.text
-    assert "Elle fréquente" not in bob_home.text
+    bob_own = other_client.get(f"/joueur/articles/{world.bob_main.wa_id}")
+    assert "Bob chante." in bob_own.text
+    assert "Elle fréquente" not in bob_own.text
+    assert "Elle fréquente" not in other_client.get("/joueur").text
 
 
 def test_player_links_only_point_to_accessible_articles(client: TestClient, world: World) -> None:

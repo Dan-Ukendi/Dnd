@@ -24,10 +24,10 @@ method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ pid }}
   </form>
 </li>
 {% endmacro %}
-{% if not (play.tracks_anything or play.static_resources) %}
-<section class="play" id="{{ pid }}" hidden></section>
-{% else %}
-<section class="play" id="{{ pid }}" aria-label="Suivi de la partie">
+{% set part = play_part if play_part is defined else "all" %}
+{% set oob = play_oob if play_oob is defined else False %}
+{% if part in ("all", "hp") %}
+<section class="play" id="{{ pid }}" aria-label="Suivi de la partie"{% if not play.tracks_anything %} hidden{% endif %}>
   {% if play.max_hp %}
   <div class="play__block play__hp{% if play.hp == 0 %} play__hp--down{% endif %}">
     <div class="play__hp-head">
@@ -45,6 +45,27 @@ method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ pid }}
     </form>
   </div>
   {% endif %}
+  {% if play.tracks_anything %}
+  <div class="play__block play__rests">
+    <h3 class="play__title">Repos</h3>
+    <form class="play__rest" {{ htmx_form(base ~ "/repos-court") }}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if play.can_spend_hit_dice %}
+      <label class="play__rest-label" for="{{ pid }}-hit-dice">Dés de vie à dépenser <span class="field__hint">d{{ play.hit_die }}, {{ play.hit_dice_left }} sur {{ play.hit_dice }} disponibles</span></label>
+      <input class="play__amount" id="{{ pid }}-hit-dice" type="number" name="hit_dice" min="0" max="{{ play.hit_dice_left }}" value="0" inputmode="numeric">
+      {% endif %}
+      <button type="submit" class="btn btn--small">Repos court</button>
+    </form>
+    <form class="play__rest" {{ htmx_form(base ~ "/repos-long") }} hx-confirm="Terminer un repos long ? Points de vie, dés de vie, emplacements et ressources sont restaurés.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small">Repos long</button>
+    </form>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% if part in ("all", "res") %}
+<section class="play play--resources" id="{{ pid }}-ressources" aria-label="Emplacements et ressources"{% if oob %} hx-swap-oob="true"{% endif %}{% if not (play.slots or play.resources or play.static_resources) %} hidden{% endif %}>
   {% if play.slots %}
   <div class="play__block">
     <h3 class="play__title">Emplacements de sorts</h3>
@@ -66,23 +87,6 @@ method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ pid }}
       {% endfor %}
     </ul>
     {% endif %}
-  </div>
-  {% endif %}
-  {% if play.tracks_anything %}
-  <div class="play__block play__rests">
-    <h3 class="play__title">Repos</h3>
-    <form class="play__rest" {{ htmx_form(base ~ "/repos-court") }}>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {% if play.can_spend_hit_dice %}
-      <label class="play__rest-label" for="{{ pid }}-hit-dice">Dés de vie à dépenser <span class="field__hint">d{{ play.hit_die }}, {{ play.hit_dice_left }} sur {{ play.hit_dice }} disponibles</span></label>
-      <input class="play__amount" id="{{ pid }}-hit-dice" type="number" name="hit_dice" min="0" max="{{ play.hit_dice_left }}" value="0" inputmode="numeric">
-      {% endif %}
-      <button type="submit" class="btn btn--small">Repos court</button>
-    </form>
-    <form class="play__rest" {{ htmx_form(base ~ "/repos-long") }} hx-confirm="Terminer un repos long ? Points de vie, dés de vie, emplacements et ressources sont restaurés.">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="btn btn--small">Repos long</button>
-    </form>
   </div>
   {% endif %}
 </section>

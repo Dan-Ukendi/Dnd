@@ -69,7 +69,7 @@ def _respond(
     return render(
         request,
         "components/play_panel.html",
-        {"play": play_rules.play_view(character)},
+        {"play": play_rules.play_view(character), "play_oob": True},
         headers={"HX-Trigger": json.dumps({"play-message": payload})},
     )
 

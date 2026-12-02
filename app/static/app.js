@@ -1118,3 +1118,22 @@ document.addEventListener("load", (event) => {
     placeBattleTokens();
   }
 }, true);
+
+// Exclusive accordions (Jets tab): opening one ability closes the others, also on browsers that
+// ignore the `name` attribute of <details>.
+document.addEventListener(
+  "toggle",
+  (event) => {
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement) || !details.open || !details.dataset.exclusive) {
+      return;
+    }
+    const group = CSS.escape(details.dataset.exclusive);
+    document.querySelectorAll(`details[data-exclusive="${group}"][open]`).forEach((other) => {
+      if (other !== details) {
+        other.open = false;
+      }
+    });
+  },
+  true,
+);

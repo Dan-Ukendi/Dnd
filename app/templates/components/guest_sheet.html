@@ -21,9 +21,10 @@
 {% elif player_mode %}{{ page_head(dossier.character.name, eyebrow="Personnage invité" if dossier.guest else "Mon personnage", lead=lead or None) }}{% elif lead %}<p class="muted">{{ lead }}</p>{% endif %}
 {% set guest_prefix = "dossier-" ~ dossier.character.id %}
 <div class="fiche-main reveal reveal-delay-1">
-{% set sheet_tabs = [("fiche", "Fiche"), ("actions", "Actions")] %}
+{% set sheet_tabs = [("stats", "Stats"), ("jets", "Jets"), ("actions", "Actions")] if player_mode else [("fiche", "Fiche"), ("actions", "Actions")] %}
 {% if not dossier.guest %}{% set sheet_tabs = sheet_tabs + [("relations", "Relations"), ("histoire", "Histoire"), ("inventaire", "Inventaire")] %}{% endif %}
 {% call tabs(guest_prefix, "Dossier de " ~ dossier.character.name, sheet_tabs) %}
+{% if not player_mode %}
 {% call tab_panel(guest_prefix, "fiche", "Fiche", "fiche") %}
 <div class="dice-scope prose" data-dice-scope>
   {% set facts = [("Classe et niveau", info.class_level), ("Espèce", info.species), ("Bonus de maîtrise", info.proficiency_bonus), ("Sens", info.senses), ("Défenses", info.defenses)] | selectattr("1") | list %}
@@ -73,6 +74,7 @@
   {% endif %}
 </div>
 {% endcall %}
+{% endif %}
 {% include "components/dossier.html" %}
 {% endcall %}
 </div>

@@ -21,6 +21,7 @@
 {% set body_html = sheet.content_html %}
 {% set dossier = sheet.dossier %}
 {% set player_mode = True %}
+{% set companion = True %}
 {% include "components/fiche.html" %}
 {% elif sheet.dossier and (character.is_guest or (not character.main_article and character.profile)) %}
 {% set dossier = sheet.dossier %}

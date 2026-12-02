@@ -26,8 +26,9 @@ from app.models import (
     WaArticle,
     utcnow,
 )
-from app.services import dice
+from app.services import dice, rules_reference
 from app.services import play as play_rules
+from app.services import rolls as roll_rules
 from app.services.media import find_article
 from app.worldanvil.bbcode import RenderContext, render_bbcode, to_plain_text
 
@@ -263,6 +264,7 @@ class Dossier:
     guest: bool = False
     sheet: dict[str, Any] = field(default_factory=dict)
     sheet_sections: list[tuple[str, Markup]] = field(default_factory=list)
+    rolls: roll_rules.RollSheet | None = None
 
     @property
     def dated_events(self) -> list[EventView]:
@@ -314,6 +316,7 @@ class ActionView:
     damage_segments: list[tuple[str, str | None]] = field(default_factory=list)
     spell: play_rules.SpellInfo | None = None
     resource: play_rules.Pool | None = None
+    definition: rules_reference.RulesEntry | None = None
 
     @property
     def damage_rolls(self) -> list[str]:
@@ -1079,6 +1082,7 @@ def build_dossier(
                 dice.split_dice(action.damage),
                 play_rules.spell_info(sheet, action),
                 play_rules.linked_resource(sheet, action),
+                rules_reference.lookup(action.name),
             )
         )
     action_groups = [
@@ -1105,6 +1109,7 @@ def build_dossier(
         events_edited_at=profile.events_edited_at if profile else None,
         guest=character.is_guest,
         sheet=details,
+        rolls=roll_rules.build_rolls(details, stats),
         sheet_sections=[
             (str(section.get("title", "")), render_bbcode(str(section.get("text", "")), context))
             for section in details.get("sections", [])
