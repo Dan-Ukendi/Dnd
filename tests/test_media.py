@@ -615,7 +615,7 @@ def test_character_portrait_is_shown_only_to_its_player(client: TestClient, db: 
     owner = make_user(db, "alice")
     make_user(db, "bob")
     make_user(db, "maitre", Role.DM)
-    character = make_character(db, "Lilith Vaelorn", owner)
+    character = make_character(db, "Lilith Akkadien", owner)
     db.commit()
     result = attach_media(
         db, character=character, role=MediaRole.PORTRAIT, data=jpeg_bytes(), filename="l.jpg"

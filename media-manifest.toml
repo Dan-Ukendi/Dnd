@@ -68,7 +68,7 @@ title = "Zilvra Vhaelor - fiche de personnage"
 
 [[media]]
 file = "lilith_profil.png"
-character = "Lilith Vaelorn"
+character = "Lilith Akkadien"
 role = "portrait"
 
 [[players]]
@@ -94,5 +94,5 @@ login = "lilith"
 display_name = "Lilith"
 
 [[characters]]
-name = "Lilith Vaelorn"
+name = "Lilith Akkadien"
 player = "lilith"

@@ -443,7 +443,7 @@ def test_every_played_character_joins_new_battles(db: Session, battle_map: Battl
 
     make_character(db, "Zilvra", make_user(db, "alice"))
     make_character(db, "Khaetar Voss", make_user(db, "bob"))
-    lilith = make_character(db, "Lilith Vaelorn", make_user(db, "carol"))
+    lilith = make_character(db, "Lilith Akkadien", make_user(db, "carol"))
     make_character(db, "Absent", make_user(db, "dave", active=False))
     battle = create_battle(db, battle_map, "Combat", [])
     found = [(token.label, token.color, token.character_id) for token in battle.tokens]
@@ -461,11 +461,11 @@ def test_dm_adds_a_missing_played_character(
     make_user(db, "maitre", Role.DM)
     make_character(db, "Zilvra", make_user(db, "alice"))
     battle = create_battle(db, battle_map, "Combat", [])
-    lilith = make_character(db, "Lilith Vaelorn", make_user(db, "carol"))
+    lilith = make_character(db, "Lilith Akkadien", make_user(db, "carol"))
     db.commit()
     login(client, "maitre")
     page = client.get(f"/mj/combat/{battle.id}").text
-    assert "Ajouter Lilith Vaelorn au combat" in page
+    assert "Ajouter Lilith Akkadien au combat" in page
     response = client.post(
         f"/mj/combat/{battle.id}/invites/{lilith.id}",
         data={"csrf_token": csrf_token(client)},
