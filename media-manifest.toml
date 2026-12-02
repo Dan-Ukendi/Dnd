@@ -90,9 +90,9 @@ player = "zilvra"
 article = "Zilvra"
 
 [[players]]
-login = "dazen_guile"
-display_name = "Dazen_Guile"
+login = "lilith"
+display_name = "Lilith"
 
 [[characters]]
 name = "Lilith Vaelorn"
-player = "dazen_guile"
+player = "lilith"

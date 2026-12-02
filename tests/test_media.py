@@ -590,11 +590,11 @@ def test_import_characters_is_idempotent(db: Session) -> None:
     make_user(db, "existing")
     manifest = {
         "players": [
-            {"login": "Dazen_Guile", "display_name": "Dazen_Guile"},
+            {"login": "Lilith", "display_name": "Lilith"},
             {"login": "existing", "display_name": "Existing"},
         ],
         "characters": [
-            {"name": "Khaetar Voss", "player": "dazen_guile", "article": "Khaetar Voss"},
+            {"name": "Khaetar Voss", "player": "lilith", "article": "Khaetar Voss"},
             {"name": "Fantôme", "player": "nobody", "article": "Khaetar Voss"},
         ],
     }
@@ -602,12 +602,12 @@ def test_import_characters_is_idempotent(db: Session) -> None:
     assert [line.status for line in first] == ["created", "unchanged", "created", "failed"]
     second = import_characters(db, manifest)
     assert [line.status for line in second] == ["unchanged", "unchanged", "unchanged", "failed"]
-    player = db.scalar(select(User).where(User.login == "dazen_guile"))
+    player = db.scalar(select(User).where(User.login == "lilith"))
     assert player is not None
     assert player.role == Role.PLAYER
     assert player.must_change_password
     assert verify_password(player.password_hash, "0000")
-    assert player.display_name == "Dazen_Guile"
+    assert player.display_name == "Lilith"
     assert [c.main_article_id for c in player.characters] == [article.wa_id]
 
 
