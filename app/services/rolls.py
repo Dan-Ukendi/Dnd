@@ -101,6 +101,10 @@ class AbilityRolls:
     extras: list[Roll] = field(default_factory=list)
     passives: list[Passive] = field(default_factory=list)
 
+    @property
+    def of_name(self) -> str:
+        return of(self.name)
+
 
 @dataclass(frozen=True)
 class RollSheet:
@@ -109,6 +113,11 @@ class RollSheet:
 
     def ability(self, key: str) -> AbilityRolls | None:
         return next((item for item in self.abilities if item.key == key), None)
+
+
+def of(name: str) -> str:
+    """French « de » with elision: « de Force », « d'Intelligence »."""
+    return f"d'{name}" if _key(name[:1]) in "aeiouy" else f"de {name}"
 
 
 def _modifier(value: object) -> int | None:
@@ -212,9 +221,9 @@ def build_rolls(
                 abbreviation=abbreviation,
                 score=str(entry.get("score") or "") or None,
                 modifier=formatted,
-                check=Roll(f"Test de {name}", formatted, "check", "none", f"{english} check"),
+                check=Roll(f"Test {of(name)}", formatted, "check", "none", f"{english} check"),
                 save=Roll(
-                    f"Sauvegarde de {name}",
+                    f"Sauvegarde {of(name)}",
                     dice.format_modifier(save_bonus),
                     "save",
                     save_level,

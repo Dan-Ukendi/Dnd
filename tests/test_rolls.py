@@ -118,6 +118,14 @@ def test_toml_sheet_with_english_labels_and_expertise() -> None:
     ]
 
 
+def test_french_elision_in_labels() -> None:
+    sheet = build_rolls(TOML_SHEET)
+    assert sheet.ability("int").check.label == "Test d'Intelligence"
+    assert sheet.ability("int").save.label == "Sauvegarde d'Intelligence"
+    assert sheet.ability("wis").save.label == "Sauvegarde de Sagesse"
+    assert sheet.ability("dex").of_name == "de Dextérité"
+
+
 def test_no_abilities_means_no_rolls() -> None:
     assert build_rolls(None) is None
     assert build_rolls({"class_level": "Paladin 3"}) is None
@@ -164,7 +172,8 @@ def test_player_sees_stats_jets_and_actions_tabs(client: TestClient, db: Session
     # Only rolls that differ from the plain modifier are listed, plus an "any other roll" line.
     assert 'data-roll-label="Intuition"' not in page
     assert 'data-roll-label="Sauvegarde de Dextérité"' not in page
-    assert page.count("Tout autre jet de") == 3
+    assert page.count("Tout autre jet ") == 3
+    assert "Tout autre jet d&#39;Intelligence" in page and "Tout autre jet de Sagesse" in page
     assert "Aucune maîtrise en Dextérité." in page
     assert f'id="play-{character.id}"' in page and f'id="play-{character.id}-ressources"' in page
     assert "Bonus de maîtrise" in page and "Investigation passive" in page

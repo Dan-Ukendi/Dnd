@@ -396,7 +396,7 @@
       {% if not special and not skills %}<p class="jet__none">Aucune maîtrise en {{ ability.name }}.</p>{% endif %}
       <ul class="jet__rolls jet__rolls--base">
         <li class="jet-roll">
-          <span class="jet-roll__label">Tout autre jet de {{ ability.name }}<span class="jet-roll__en">Test, sauvegarde ou compétence sans maîtrise</span></span>
+          <span class="jet-roll__label">Tout autre jet {{ ability.of_name }}<span class="jet-roll__en">Test, sauvegarde ou compétence sans maîtrise</span></span>
           <span class="jet-roll__value">{{ roll_button(ability.modifier, ability.modifier, "check", ability.check.label) }}</span>
         </li>
       </ul>
