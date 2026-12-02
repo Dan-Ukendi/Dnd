@@ -5923,3 +5923,16 @@ a.autolink:focus-visible {
   color: var(--parchment-faint);
   font-size: var(--text-small);
 }
+
+.jet__none {
+  margin: 0 0.5rem 0.5rem;
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+  font-style: italic;
+}
+
+.jet__rolls--base {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--gold-hair);
+}

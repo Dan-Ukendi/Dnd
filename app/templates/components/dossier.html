@@ -369,7 +369,7 @@
 
 {% call tab_panel(prefix, "jets", "Jets") %}
 {% if rolls %}
-<p class="jets__hint">Touchez une caractéristique pour voir ses jets. Sans maîtrise, le bonus est celui de la caractéristique{% if rolls.proficiency_bonus %} ; une maîtrise ajoute {{ rolls.proficiency_bonus }}, une expertise le double{% endif %}. Touchez un bonus pour lancer le dé.</p>
+<p class="jets__hint">Touchez une caractéristique pour voir ses jets maîtrisés{% if rolls.proficiency_bonus %} (une maîtrise ajoute {{ rolls.proficiency_bonus }}, une expertise le double){% endif %}. Tout jet absent de la liste utilise simplement le modificateur de la caractéristique. Touchez un bonus pour lancer le dé.</p>
 <div class="jets dice-scope" data-dice-scope>
   {% for ability in rolls.abilities %}
   <details class="jet" name="{{ prefix }}-jets" data-exclusive="{{ prefix }}-jets">
@@ -380,17 +380,26 @@
       {{ ui("chevron", "icon jet__chevron") }}
     </summary>
     <div class="jet__body">
+      {% set special = ([ability.save] + ability.extras) | rejectattr("level", "equalto", "none") | list %}
+      {% set skills = ability.skills | rejectattr("level", "equalto", "none") | list %}
+      {% if special %}
       <ul class="jet__rolls">
-        {{ roll_row(ability.check, False) }}
-        {{ roll_row(ability.save) }}
-        {% for roll in ability.extras %}{{ roll_row(roll) }}{% endfor %}
-      </ul>
-      {% if ability.skills %}
-      <h4 class="jet__subtitle">Compétences</h4>
-      <ul class="jet__rolls">
-        {% for roll in ability.skills %}{{ roll_row(roll) }}{% endfor %}
+        {% for roll in special %}{{ roll_row(roll) }}{% endfor %}
       </ul>
       {% endif %}
+      {% if skills %}
+      <h4 class="jet__subtitle">Compétences maîtrisées</h4>
+      <ul class="jet__rolls">
+        {% for roll in skills %}{{ roll_row(roll) }}{% endfor %}
+      </ul>
+      {% endif %}
+      {% if not special and not skills %}<p class="jet__none">Aucune maîtrise en {{ ability.name }}.</p>{% endif %}
+      <ul class="jet__rolls jet__rolls--base">
+        <li class="jet-roll">
+          <span class="jet-roll__label">Tout autre jet de {{ ability.name }}<span class="jet-roll__en">Test, sauvegarde ou compétence sans maîtrise</span></span>
+          <span class="jet-roll__value">{{ roll_button(ability.modifier, ability.modifier, "check", ability.check.label) }}</span>
+        </li>
+      </ul>
       {% if ability.passives %}
       <p class="jet__passives">{% for passive in ability.passives %}<span>{{ passive.label }} <strong>{{ passive.value }}</strong></span>{% endfor %}</p>
       {% endif %}

@@ -161,6 +161,11 @@ def test_player_sees_stats_jets_and_actions_tabs(client: TestClient, db: Session
     assert 'data-roll="+5" data-roll-kind="check" data-roll-label="Médecine"' in page
     assert "jet-roll__level--expertise" in page
     assert 'data-roll="+5" data-roll-kind="save"' in page
+    # Only rolls that differ from the plain modifier are listed, plus an "any other roll" line.
+    assert 'data-roll-label="Intuition"' not in page
+    assert 'data-roll-label="Sauvegarde de Dextérité"' not in page
+    assert page.count("Tout autre jet de") == 3
+    assert "Aucune maîtrise en Dextérité." in page
     assert f'id="play-{character.id}"' in page and f'id="play-{character.id}-ressources"' in page
     assert "Bonus de maîtrise" in page and "Investigation passive" in page
     client.cookies.clear()
