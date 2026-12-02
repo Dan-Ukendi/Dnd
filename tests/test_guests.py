@@ -233,4 +233,4 @@ def test_guests_join_new_battles_and_can_be_removed(client: TestClient, db: Sess
     assert guest.player.is_active is False
     assert db.scalar(select(BattleToken).where(BattleToken.character_id == guest.id)) is None
     later = create_battle(db, battle.map, "Combat 2", [])
-    assert [token.label for token in later.tokens] == ["Zilvra", "Khaetar"]
+    assert [token.label for token in later.tokens] == ["Zilvra"]

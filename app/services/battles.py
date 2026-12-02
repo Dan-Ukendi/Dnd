@@ -40,17 +40,8 @@ ENEMY_COLORS = (
 ENEMY_COLOR_BY_KEY = {color.key: color for color in ENEMY_COLORS}
 
 
-@dataclass(frozen=True)
-class PartyMember:
-    label: str
-    color: str
-    character_names: tuple[str, ...]
-
-
-PARTY = (
-    PartyMember("Zilvra", "#9a9a9a", ("zilvra",)),
-    PartyMember("Khaetar", "#c0392b", ("khaetar", "keator")),
-)
+PARTY_COLORS = {"zilvra": "#9a9a9a", "khaetar": "#c0392b"}
+PLAYER_COLORS = ("#d0bfff", "#ffd8a8", "#96f2d7", "#ffa8a8", "#748ffc", "#c0eb75")
 GUEST_COLORS = ("#f2c94c", "#e64980", "#15aabf", "#8d5524", "#f8f9fa", "#a9e34b")
 
 
@@ -398,12 +389,54 @@ def default_battle_name(db: Session) -> str:
     return f"Combat {number}"
 
 
-def _find_character(db: Session, names: tuple[str, ...]) -> Character | None:
-    query = select(Character).where(Character.is_guest.is_(False)).order_by(Character.id)
-    for character in db.scalars(query):
-        if character.name.casefold().startswith(names):
-            return character
-    return None
+def party_characters(db: Session) -> list[Character]:
+    """Every played character of an active player account, in creation order."""
+    query = (
+        select(Character)
+        .join(User, User.id == Character.player_id)
+        .options(selectinload(Character.player))
+        .where(Character.is_guest.is_(False), User.is_active.is_(True))
+        .order_by(Character.id)
+    )
+    return list(db.scalars(query))
+
+
+def _first_name(character: Character) -> str:
+    return (character.name.split() or ["?"])[0][:LABEL_LENGTH]
+
+
+def party_color(db: Session, character: Character) -> str:
+    known = PARTY_COLORS.get(_first_name(character).casefold())
+    if known is not None:
+        return known
+    others = [
+        member
+        for member in party_characters(db)
+        if _first_name(member).casefold() not in PARTY_COLORS
+    ]
+    index = next((i for i, member in enumerate(others) if member.id == character.id), len(others))
+    return PLAYER_COLORS[index % len(PLAYER_COLORS)]
+
+
+def _party_token(db: Session, battle: Battle, character: Character, taken: set[str]) -> BattleToken:
+    token = BattleToken(
+        label=_unique(_first_name(character), taken),
+        color=party_color(db, character),
+        size="medium",
+        character_id=character.id,
+        position=len(battle.tokens),
+    )
+    battle.tokens.append(token)
+    return token
+
+
+def missing_characters(db: Session, battle: Battle) -> list[Character]:
+    present = {token.character_id for token in battle.tokens}
+    return [
+        character
+        for character in party_characters(db) + guest_characters(db)
+        if character.id not in present
+    ]
 
 
 def guest_characters(db: Session, *, active_only: bool = True) -> list[Character]:
@@ -441,12 +474,14 @@ def _guest_token(db: Session, battle: Battle, character: Character, taken: set[s
 
 
 def add_guest(db: Session, battle: Battle, character: Character) -> BattleToken:
-    if not character.is_guest or not character.player.is_active:
-        raise BattleError("not an active guest")
+    if not character.player.is_active:
+        raise BattleError("not an active character")
     if any(token.character_id == character.id for token in battle.tokens):
         raise BattleError("already in the battle")
     taken = {token.label.casefold() for token in battle.tokens}
-    return _guest_token(db, battle, character, taken)
+    if character.is_guest:
+        return _guest_token(db, battle, character, taken)
+    return _party_token(db, battle, character, taken)
 
 
 def create_battle(
@@ -461,17 +496,8 @@ def create_battle(
     battle = Battle(name=name, map_id=battle_map.id)
     db.add(battle)
     taken: set[str] = set()
-    for member in PARTY:
-        character = _find_character(db, member.character_names)
-        battle.tokens.append(
-            BattleToken(
-                label=_unique(member.label, taken),
-                color=member.color,
-                size="medium",
-                character_id=character.id if character else None,
-                position=len(battle.tokens),
-            )
-        )
+    for character in party_characters(db):
+        _party_token(db, battle, character, taken)
     for guest in guest_characters(db):
         _guest_token(db, battle, guest, taken)
     for color_key, label in enemies:

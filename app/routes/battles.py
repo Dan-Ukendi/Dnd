@@ -17,9 +17,9 @@ from app.services.battles import (
     default_enemies,
     end_battle,
     enemy_counts,
-    guest_characters,
     list_battles,
     list_maps,
+    missing_characters,
     move_token,
     player_token,
     player_window,
@@ -50,12 +50,11 @@ def _battle(db: DbSession, battle_id: int) -> Battle:
 
 def _board(request: Request, db: DbSession, battle: Battle | None) -> Response:
     active = active_battle(db)
-    present = {token.character_id for token in battle.tokens} if battle else set()
     context = {
         "battle": battle,
         "battles": list_battles(db),
         "active_id": active.id if active else None,
-        "missing_guests": [guest for guest in guest_characters(db) if guest.id not in present]
+        "missing_guests": missing_characters(db, battle)
         if battle is not None and battle.ended_at is None
         else [],
     }

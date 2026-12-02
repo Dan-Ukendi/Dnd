@@ -202,8 +202,8 @@ def test_enemy_counts_are_capped_and_names_unique(db: Session, battle_map: Battl
     assert len(default_enemies(counts)) == MAX_ENEMIES_PER_COLOR + 2
     battle = create_battle(db, battle_map, "", [("vert", "Gobelin"), ("vert", "Gobelin")])
     assert battle.name == "Combat 1"
-    assert [token.label for token in battle.tokens][2:] == ["Gobelin", "Gobelin 2"]
-    assert battle.tokens[0].character_id is None
+    assert [token.label for token in battle.tokens] == ["Gobelin", "Gobelin 2"]
+    assert all(token.character_id is None for token in battle.tokens)
     again = create_battle(db, battle_map, "Combat 1", [])
     assert again.name == "Combat 1 2"
     with pytest.raises(BattleError):
@@ -436,3 +436,41 @@ def test_migration_moves_the_first_battle_map_into_the_library(db: Session) -> N
     finally:
         db.rollback()
         command.upgrade(config, "head")
+
+
+def test_every_played_character_joins_new_battles(db: Session, battle_map: BattleMap) -> None:
+    from app.services.battles import PLAYER_COLORS, create_battle
+
+    make_character(db, "Zilvra", make_user(db, "alice"))
+    make_character(db, "Khaetar Voss", make_user(db, "bob"))
+    lilith = make_character(db, "Lilith Vaelorn", make_user(db, "carol"))
+    make_character(db, "Absent", make_user(db, "dave", active=False))
+    battle = create_battle(db, battle_map, "Combat", [])
+    found = [(token.label, token.color, token.character_id) for token in battle.tokens]
+    assert found[0][:2] == ("Zilvra", "#9a9a9a")
+    assert found[1][:2] == ("Khaetar", "#c0392b")
+    assert found[2] == ("Lilith", PLAYER_COLORS[0], lilith.id)
+    assert len(found) == 3
+
+
+def test_dm_adds_a_missing_played_character(
+    client: TestClient, db: Session, battle_map: BattleMap
+) -> None:
+    from app.services.battles import create_battle
+
+    make_user(db, "maitre", Role.DM)
+    make_character(db, "Zilvra", make_user(db, "alice"))
+    battle = create_battle(db, battle_map, "Combat", [])
+    lilith = make_character(db, "Lilith Vaelorn", make_user(db, "carol"))
+    db.commit()
+    login(client, "maitre")
+    page = client.get(f"/mj/combat/{battle.id}").text
+    assert "Ajouter Lilith Vaelorn au combat" in page
+    response = client.post(
+        f"/mj/combat/{battle.id}/invites/{lilith.id}",
+        data={"csrf_token": csrf_token(client)},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    db.expire_all()
+    assert [token.label for token in battle.tokens] == ["Zilvra", "Lilith"]
