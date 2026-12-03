@@ -4,35 +4,35 @@
 {% include "chronology/_detail.html" %}
 {% elif year is defined %}
 <section class="chrono-year" aria-labelledby="annee-titre">
-  <p class="eyebrow">Une même année</p>
+  <p class="eyebrow">Same Year</p>
   <h2 class="chrono-detail__title" id="annee-titre" tabindex="-1">{{ year_label(year) }}</h2>
   {% if year_events %}
-  <p class="muted">{{ year_events | length }} événements datés de cette année.</p>
+  <p class="muted">{{ year_events | length }} events dated this year.</p>
   <ol class="chrono-year__list">
     {% for view in year_events %}
     <li>
       <a href="{{ base }}?{{ filters.query(evenement=view.id) }}" hx-get="{{ base }}?{{ filters.query(evenement=view.id) }}" hx-target="#chrono-panel" hx-push-url="true" class="chrono-year__item importance--{{ view.event.importance }}">
         <span class="chrono-year__mark" aria-hidden="true"></span>
         <span class="chrono-year__title">{{ view.event.title }}</span>
-        {% if view.event.chronicle and view.event.day %}<span class="chrono-year__day">{{ view.event.day }}</span>{% endif %}
+        {% if view.event.chronicle and view.event.day %}<span class="chrono-year__day">Day {{ view.event.day[1:] }}</span>{% endif %}
       </a>
     </li>
     {% endfor %}
   </ol>
   {% else %}
-  <p class="muted">Aucun événement ne correspond à cette année avec les filtres choisis.</p>
+  <p class="muted">No event matches this year with the chosen filters.</p>
   {% endif %}
 </section>
 {% else %}
 <section class="chrono-intro" aria-labelledby="legende-titre">
-  <h2 class="chrono-intro__title" id="legende-titre">Lire la frise</h2>
-  <p class="muted">Choisissez un événement sur la frise pour en lire le récit. Chaque ère garde une largeur lisible ; à l'intérieur, les années restent à l'échelle.</p>
+  <h2 class="chrono-intro__title" id="legende-titre">Reading the Timeline</h2>
+  <p class="muted">Choose an event on the timeline to read its account. Each era keeps a readable width; within it, the years stay to scale.</p>
   <ul class="legend">
-    <li><span class="legend__mark legend__mark--majeur" aria-hidden="true"></span>Événement majeur</li>
-    <li><span class="legend__mark legend__mark--notable" aria-hidden="true"></span>Événement notable</li>
-    <li><span class="legend__mark legend__mark--mineur" aria-hidden="true"></span>Événement mineur</li>
-    <li><span class="legend__mark legend__mark--range" aria-hidden="true"></span>Période (début et fin)</li>
-    <li><span class="legend__mark legend__mark--cluster" aria-hidden="true"></span>Plusieurs événements la même année</li>
+    <li><span class="legend__mark legend__mark--majeur" aria-hidden="true"></span>Major event</li>
+    <li><span class="legend__mark legend__mark--notable" aria-hidden="true"></span>Notable event</li>
+    <li><span class="legend__mark legend__mark--mineur" aria-hidden="true"></span>Minor event</li>
+    <li><span class="legend__mark legend__mark--range" aria-hidden="true"></span>Period (start and end)</li>
+    <li><span class="legend__mark legend__mark--cluster" aria-hidden="true"></span>Several events in the same year</li>
   </ul>
   <ul class="chrono-intro__eras">
     {% for era in eras %}

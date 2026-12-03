@@ -3,11 +3,11 @@
 {% from "components/ui.html" import page_head, breadcrumb, map_banner, chronology_entry %}
 {% set section = SECTIONS_BY_KEY["lore"] %}
 {% set section_key = section.key %}
-{% set view_titles = {"legendes": "Légendes", "artefacts": "Artefacts", "ouvrages": "Ouvrages", "frise": "Frise chronologique", "fiches": "Autres fiches"} %}
+{% set view_titles = {"legendes": "Legends", "artefacts": "Artifacts", "ouvrages": "Books", "frise": "Timeline", "fiches": "Other Articles"} %}
 {% block title %}{{ view_titles[view] ~ " · " ~ section.label if view else section.label }}{% endblock %}
 {% block main_attrs %}data-section="lore"{% endblock %}
 {% block content %}
-{% set crumbs = [("Accueil", "/mj")] if dm else [("Mon personnage", "/joueur"), ("Mes fiches", "/joueur/articles")] %}
+{% set crumbs = [("Home", "/mj")] if dm else [("My Character", "/joueur"), ("My Archives", "/joueur/articles")] %}
 {% if view %}
 {% set _ = crumbs.append((section.label, home_href)) %}
 {% set _ = crumbs.append((view_titles[view], "")) %}
@@ -16,22 +16,22 @@
 {% endif %}
 {{ breadcrumb(crumbs) }}
 {% if view %}
-{{ page_head(view_titles[view], eyebrow=("Archives · " if dm else "Archives partagées · ") ~ section.label) }}
+{{ page_head(view_titles[view], eyebrow=("Archives · " if dm else "Shared Archives · ") ~ section.label) }}
 {% elif dm %}
-{{ page_head(section.label, eyebrow="Archives", lead="Les légendes du monde d'un côté, les artefacts tels qu'on les joue de l'autre.") }}
+{{ page_head(section.label, eyebrow="Archives", lead="The legends of the world on one side, the artifacts as they are played on the other.") }}
 {% else %}
-{{ page_head(section.label, eyebrow="Archives partagées", lead="Les légendes que votre personnage connaît et les artefacts qu'il a croisés.") }}
+{{ page_head(section.label, eyebrow="Shared Archives", lead="The legends your character knows and the artifacts they have come across.") }}
 {% endif %}
 
-<nav class="lore-nav reveal reveal-delay-1" aria-label="Rubriques du Lore">
-  <a class="lore-nav__link" href="{{ home_href }}"{% if not view %} aria-current="page"{% endif %}>{{ ui("compass") }}Accueil du Lore</a>
-  {% for key, label in [("legendes", "Légendes"), ("artefacts", "Artefacts"), ("ouvrages", "Ouvrages")] %}
+<nav class="lore-nav reveal reveal-delay-1" aria-label="Lore sections">
+  <a class="lore-nav__link" href="{{ home_href }}"{% if not view %} aria-current="page"{% endif %}>{{ ui("compass") }}Lore Home</a>
+  {% for key, label in [("legendes", "Legends"), ("artefacts", "Artifacts"), ("ouvrages", "Books")] %}
   <a class="lore-nav__link lore-nav__link--minor" href="{{ view_href[key] }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
   <span class="lore-nav__spacer" aria-hidden="true"></span>
-  <a class="lore-nav__link" href="{{ view_href.frise }}"{% if view == "frise" %} aria-current="page"{% endif %}>{{ ui("hourglass") }}Frise chronologique</a>
-  <a class="lore-nav__link" href="{{ view_href.fiches }}"{% if view == "fiches" %} aria-current="page"{% endif %}>{{ ui("scroll") }}Autres fiches</a>
-  {% if dm %}<a class="lore-nav__link" href="/mj/lore/reglages">{{ ui("filter") }}Réglages</a>{% endif %}
+  <a class="lore-nav__link" href="{{ view_href.frise }}"{% if view == "frise" %} aria-current="page"{% endif %}>{{ ui("hourglass") }}Timeline</a>
+  <a class="lore-nav__link" href="{{ view_href.fiches }}"{% if view == "fiches" %} aria-current="page"{% endif %}>{{ ui("scroll") }}Other Articles</a>
+  {% if dm %}<a class="lore-nav__link" href="/mj/lore/reglages">{{ ui("filter") }}Settings</a>{% endif %}
 </nav>
 
 {% if not view %}

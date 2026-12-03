@@ -22,20 +22,20 @@ PLAYER_BASE = "/joueur/chronologie"
 PANEL_TARGET = "chrono-panel"
 
 ERROR_MESSAGES = {
-    "invalid_visibility": "Visibilité inconnue.",
-    "invalid_day": "Le jour doit être J1, J2 ou rester vide.",
-    "invalid_session": "La séance doit être un nombre entier positif.",
-    "invalid_order": "L'ordre doit être un nombre entier.",
-    "invalid_link": "Choisissez un autre événement de la chronologie.",
-    "duplicate_link": "Ces deux événements sont déjà liés.",
-    "unknown_link": "Ce lien n'existe pas ou provient de World Anvil.",
-    "invalid_fiche_article": "Cette fiche n'existe pas ou a été supprimée.",
-    "invalid_fiche_title": "Choisissez une fiche ou saisissez un titre (300 caractères au plus).",
-    "duplicate_fiche": "Cette fiche est déjà liée à l'événement.",
-    "unknown_fiche": "Cette fiche n'est pas liée à l'événement.",
-    "invalid_era_name": "Le nom de l'ère est obligatoire (100 caractères au plus).",
-    "invalid_era_subtitle": "Le sous-titre est trop long (300 caractères au plus).",
-    "invalid_era_color": "La couleur doit être au format #RRGGBB.",
+    "invalid_visibility": "Unknown visibility.",
+    "invalid_day": "The day must be Day 1, Day 2 or empty.",
+    "invalid_session": "The session must be a positive whole number.",
+    "invalid_order": "The order must be a whole number.",
+    "invalid_link": "Choose another event of the chronology.",
+    "duplicate_link": "These two events are already linked.",
+    "unknown_link": "This link does not exist or comes from World Anvil.",
+    "invalid_fiche_article": "This article does not exist or was deleted.",
+    "invalid_fiche_title": "Choose an article or type a title (300 characters at most).",
+    "duplicate_fiche": "This article is already linked to the event.",
+    "unknown_fiche": "This article is not linked to the event.",
+    "invalid_era_name": "The era name is required (100 characters at most).",
+    "invalid_era_subtitle": "The subtitle is too long (300 characters at most).",
+    "invalid_era_color": "The color must use the #RRGGBB format.",
 }
 
 
@@ -167,7 +167,7 @@ def _back(target: str, event: TimelineEvent | None = None) -> RedirectResponse:
 
 def _fail(request: Request, db: DbSession, exc: service.ChronologyError) -> None:
     db.rollback()
-    flash(request, ERROR_MESSAGES.get(exc.code, "Modification impossible."), "error")
+    flash(request, ERROR_MESSAGES.get(exc.code, "Could not save the change."), "error")
 
 
 Back = Annotated[str, Form(max_length=1000)]
@@ -190,9 +190,9 @@ def update_visibility(
     else:
         flash(
             request,
-            f"« {event.title} » est révélé aux joueurs."
+            f"“{event.title}” is revealed to the players."
             if visibility == EventVisibility.PLAYERS
-            else f"« {event.title} » est de nouveau réservé au MJ.",
+            else f"“{event.title}” is DM only again.",
         )
     return _back(retour, event)
 
@@ -217,7 +217,7 @@ def update_chronicle(
     except service.ChronologyError as exc:
         _fail(request, db, exc)
     else:
-        flash(request, f"Chronique de « {event.title} » enregistrée.")
+        flash(request, f"Chronicle of “{event.title}” saved.")
     return _back(retour, event)
 
 
@@ -236,7 +236,7 @@ def add_link(
     except service.ChronologyError as exc:
         _fail(request, db, exc)
     else:
-        flash(request, f"Lien vers « {target.title} » ajouté.")
+        flash(request, f"Link to “{target.title}” added.")
     return _back(retour, event)
 
 
@@ -255,7 +255,7 @@ def remove_link(
     except service.ChronologyError as exc:
         _fail(request, db, exc)
     else:
-        flash(request, "Lien retiré.")
+        flash(request, "Link removed.")
     return _back(retour, event)
 
 
@@ -275,7 +275,7 @@ def add_fiche(
     except service.ChronologyError as exc:
         _fail(request, db, exc)
     else:
-        flash(request, f"Fiche « {fiche.title} » liée.")
+        flash(request, f"Article “{fiche.title}” linked.")
     return _back(retour, event)
 
 
@@ -294,7 +294,7 @@ def remove_fiche(
     except service.ChronologyError as exc:
         _fail(request, db, exc)
     else:
-        flash(request, "Fiche retirée de l'événement.")
+        flash(request, "Article removed from the event.")
     return _back(retour, event)
 
 
@@ -320,7 +320,7 @@ def update_era(
             raise HTTPException(status_code=404) from exc
         _fail(request, db, exc)
     else:
-        flash(request, f"Ère « {name.strip()} » enregistrée.")
+        flash(request, f"Era “{name.strip()}” saved.")
     return RedirectResponse(f"{DM_BASE}/eres", status_code=303)
 
 
@@ -330,5 +330,5 @@ def reset_era(request: Request, slug: str, db: DbSession, dm: CurrentDm) -> Resp
         service.reset_era(db, slug)
     except service.ChronologyError as exc:
         raise HTTPException(status_code=404) from exc
-    flash(request, "Ère rétablie selon la configuration par défaut.")
+    flash(request, "Era restored to its defaults.")
     return RedirectResponse(f"{DM_BASE}/eres", status_code=303)

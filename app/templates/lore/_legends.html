@@ -9,9 +9,9 @@
   <span class="lore-story__title">{{ story.title }}</span>
   <span class="lore-story__meta">
     {% if item.type_label %}<span class="pill pill--lore">{{ item.type_label }}</span>{% endif %}
-    <span class="pill pill--muted">{{ item.parts | length }} partie{{ "s" if item.parts | length != 1 }}</span>
+    <span class="pill pill--muted">{{ item.parts | length }} part{{ "s" if item.parts | length != 1 }}</span>
     {% if dm %}
-    {% if story.gm_only %}<span class="pill pill--danger">MJ seulement</span>{% endif %}
+    {% if story.gm_only %}<span class="pill pill--danger">DM Only</span>{% endif %}
     {% endif %}
   </span>
 </a>
@@ -25,18 +25,18 @@
     <input type="hidden" name="vue" value="legendes">
     {% if filters.type_id %}<input type="hidden" name="type" value="{{ filters.type_id }}">{% endif %}
     {% if filters.sort == "alpha" %}<input type="hidden" name="tri" value="alpha">{% endif %}
-    <label class="visually-hidden" for="lore-q">Chercher un récit par son titre</label>
-    <input id="lore-q" type="search" name="q" value="{{ filters.query }}" placeholder="Chercher un titre…" maxlength="200" autocomplete="off">
-    <button type="submit" class="btn">{{ ui("search") }}Chercher</button>
+    <label class="visually-hidden" for="lore-q">Search for a tale by title</label>
+    <input id="lore-q" type="search" name="q" value="{{ filters.query }}" placeholder="Search for a title…" maxlength="200" autocomplete="off">
+    <button type="submit" class="btn">{{ ui("search") }}Search</button>
   </form>
-  <nav class="lore-sort" aria-label="Trier les récits">
+  <nav class="lore-sort" aria-label="Sort the tales">
     {% set type_param = "&type=" ~ filters.type_id if filters.type_id else "" %}
-    <a class="lore-filter" href="{{ list_base }}{{ type_param }}{{ query_param }}" {% if filters.sort == "chrono" %}aria-current="true"{% endif %}>Chronologique</a>
-    <a class="lore-filter" href="{{ list_base }}{{ type_param }}{{ query_param }}&amp;tri=alpha" {% if filters.sort == "alpha" %}aria-current="true"{% endif %}>Alphabétique</a>
+    <a class="lore-filter" href="{{ list_base }}{{ type_param }}{{ query_param }}" {% if filters.sort == "chrono" %}aria-current="true"{% endif %}>Chronological</a>
+    <a class="lore-filter" href="{{ list_base }}{{ type_param }}{{ query_param }}&amp;tri=alpha" {% if filters.sort == "alpha" %}aria-current="true"{% endif %}>Alphabetical</a>
   </nav>
 </div>
-<nav class="lore-filters" aria-label="Filtrer par type de récit">
-  <a class="lore-filter" href="{{ list_base }}{{ sort_param }}{{ query_param }}" {% if not filters.type_id %}aria-current="true"{% endif %}>Tous</a>
+<nav class="lore-filters" aria-label="Filter by tale type">
+  <a class="lore-filter" href="{{ list_base }}{{ sort_param }}{{ query_param }}" {% if not filters.type_id %}aria-current="true"{% endif %}>All</a>
   {% for lore_type in lore_types if type_counts.get(lore_type.id, 0) or filters.type_id == lore_type.id %}
   <a class="lore-filter" href="{{ list_base }}&amp;type={{ lore_type.id }}{{ sort_param }}{{ query_param }}" {% if filters.type_id == lore_type.id %}aria-current="true"{% endif %}>{{ lore_type.label }}</a>
   {% endfor %}
@@ -44,12 +44,12 @@
 
 {% if dm %}
 <details class="relation-edit relation-edit--new lore-new">
-  <summary class="btn">Nouveau récit</summary>
+  <summary class="btn">New Tale</summary>
   <form method="post" action="/mj/lore/recits" class="form relation-form lore-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="kind" value="legende">
     {{ story_fields(story_form, "story-new", none, "legende") }}
-    <div class="row"><button type="submit" class="btn btn--primary">Créer le récit</button></div>
+    <div class="row"><button type="submit" class="btn btn--primary">Create Tale</button></div>
   </form>
 </details>
 {% endif %}
@@ -60,16 +60,16 @@
   <section class="lore-block" aria-labelledby="lore-bloc-{{ block.group.id if block.group else 'libres' }}">
     {% if block.group %}
     <header class="lore-block__head">
-      <p class="eyebrow">Regroupement</p>
+      <p class="eyebrow">Grouping</p>
       <h2 class="lore-block__title" id="lore-bloc-{{ block.group.id }}">{{ block.group.title }}</h2>
       {% if block.group.description %}<p class="lore-block__desc">{{ block.group.description }}</p>{% endif %}
     </header>
     {% elif blocks | length > 1 %}
     <header class="lore-block__head">
-      <h2 class="lore-block__title" id="lore-bloc-libres">Autres récits</h2>
+      <h2 class="lore-block__title" id="lore-bloc-libres">Other Tales</h2>
     </header>
     {% else %}
-    <h2 class="visually-hidden" id="lore-bloc-libres">Récits</h2>
+    <h2 class="visually-hidden" id="lore-bloc-libres">Tales</h2>
     {% endif %}
     <ol class="lore-stories">
       {% for item in block.views %}
@@ -80,9 +80,9 @@
   {% endfor %}
 </div>
 {% elif legend_total %}
-{{ empty_state("Aucun récit", "Aucun récit ne correspond à cette recherche.", "search") }}
+{{ empty_state("No Tales", "No tale matches this search.", "search") }}
 {% elif dm %}
-{{ empty_state("Aucune légende", "Ajoutez un récit, ou utilisez « Ajouter au Lore » depuis une fiche synchronisée.", "quill") }}
+{{ empty_state("No Legends", "Add a tale, or use “Add to Lore” from a synced article.", "quill") }}
 {% else %}
-{{ empty_state("Les récits sont encore scellés", "Votre MJ n'a encore partagé aucune légende.", "hourglass") }}
+{{ empty_state("The Tales Are Still Sealed", "Your DM has not shared any legend yet.", "hourglass") }}
 {% endif %}

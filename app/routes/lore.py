@@ -27,47 +27,47 @@ LORE_SECTION = "lore"
 LORE_HOME = f"/articles?section={LORE_SECTION}"
 VIEWS = ("legendes", "artefacts", "ouvrages", "frise", "fiches")
 ERROR_MESSAGES = {
-    "title": "Le titre est obligatoire (300 caractères au plus).",
-    "text": "Le texte est trop long.",
-    "start_year": "L'année de début doit être un nombre entier (négatif avant l'An 0).",
-    "end_year": "L'année de fin doit suivre l'année de début.",
-    "era": "Ère inconnue.",
-    "era_mismatch": "L'année indiquée n'appartient pas à l'ère choisie.",
-    "event": "Cet événement de la Chronologie n'existe pas ou a été retiré.",
-    "date_conflict": "Une partie liée à un événement lit sa date sur l'événement : "
-    "laissez l'année et l'ère vides.",
-    "article": "Cette fiche n'existe pas ou a été supprimée.",
-    "source": "L'article source n'existe pas ou a été supprimé.",
-    "source_section": "La section source est obligatoire (300 caractères au plus).",
-    "sort_order": "L'ordre doit être un nombre entier.",
+    "title": "The title is required (300 characters at most).",
+    "text": "The text is too long.",
+    "start_year": "The start year must be a whole number (negative before Year 0).",
+    "end_year": "The end year must come after the start year.",
+    "era": "Unknown era.",
+    "era_mismatch": "The year given does not belong to the chosen era.",
+    "event": "This Chronology event does not exist or was removed.",
+    "date_conflict": "A part linked to an event reads its date from the event: "
+    "leave the year and the era empty.",
+    "article": "This article does not exist or was deleted.",
+    "source": "The source article does not exist or was deleted.",
+    "source_section": "The source section is required (300 characters at most).",
+    "sort_order": "The order must be a whole number.",
     "placement": "Emplacement inconnu.",
-    "fiche": "Une section de fiche doit être liée à une fiche d'artefact existante.",
-    "story": "Ce récit n'existe pas.",
-    "type": "Ce type de légende n'existe pas.",
-    "group": "Ce regroupement n'existe pas (titre de 300 caractères au plus).",
-    "group_taken": "Un autre regroupement porte déjà ce titre.",
-    "artefact": "Cet artefact n'existe pas.",
-    "legend": "Choisissez une légende existante.",
-    "intro": "La liste des sections d'en-tête est trop longue.",
-    "label": "Le nom du type est obligatoire (60 caractères au plus).",
-    "label_taken": "Ce type existe déjà.",
-    "type_used": "Ce type est encore utilisé par une légende : changez-la d'abord.",
-    "part_source": "Choisissez un article source ou écrivez le texte de la partie.",
-    "exists": "Cet article est déjà dans le Lore sous ce genre.",
-    "genre": "Choisissez Légende, Artefact ou Ouvrage.",
-    "kind": "Genre inconnu.",
+    "fiche": "An entry section must be linked to an existing artifact entry.",
+    "story": "This tale does not exist.",
+    "type": "This legend type does not exist.",
+    "group": "This grouping does not exist (title of 300 characters at most).",
+    "group_taken": "Another grouping already has this title.",
+    "artefact": "This artifact does not exist.",
+    "legend": "Choose an existing legend.",
+    "intro": "The list of header sections is too long.",
+    "label": "The type name is required (60 characters at most).",
+    "label_taken": "This type already exists.",
+    "type_used": "This type is still used by a legend: change it first.",
+    "part_source": "Choose a source article or write the text of the part.",
+    "exists": "This article is already in the Lore as this kind.",
+    "genre": "Choose Legend, Artifact or Book.",
+    "kind": "Unknown kind.",
 }
-ARTEFACT_ERROR = "Caractéristiques non enregistrées : un champ est trop long."
+ARTEFACT_ERROR = "Properties not saved: a field is too long."
 
 
 def _message(exc: service.LoreError) -> str:
-    message = ERROR_MESSAGES.get(exc.code, "Modification impossible.")
+    message = ERROR_MESSAGES.get(exc.code, "Could not save the change.")
     return f"{message[:1].lower()}{message[1:]}"
 
 
 def _fail(request: Request, db: DbSession, exc: service.LoreError, prefix: str) -> None:
     db.rollback()
-    flash(request, f"{prefix} : {_message(exc)}", "error")
+    flash(request, f"{prefix}: {_message(exc)}", "error")
 
 
 def _scope(db: DbSession, player: User | None) -> service.Scope:
@@ -499,9 +499,9 @@ def update_entry(
     try:
         service.update_entry(db, entry, form)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Entrée non enregistrée")
+        _fail(request, db, exc, "Entry not saved")
     else:
-        flash(request, f"Entrée « {entry.title} » enregistrée.")
+        flash(request, f"Entry “{entry.title}” saved.")
     return RedirectResponse(f"/mj/lore/{entry_id}", status_code=303)
 
 
@@ -533,7 +533,7 @@ def delete_entry(request: Request, entry_id: int, db: DbSession, dm: CurrentDm) 
     else:
         target = _home(service.DM_SCOPE, "legendes")
     service.delete_entry(db, entry)
-    flash(request, f"Entrée « {title} » supprimée.")
+    flash(request, f"Entry “{title}” deleted.")
     return RedirectResponse(target, status_code=303)
 
 
@@ -616,9 +616,9 @@ def create_story(
     try:
         story = service.create_story(db, kind, form)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Récit non créé")
+        _fail(request, db, exc, "Tale not created")
         return RedirectResponse(_home(service.DM_SCOPE, view), status_code=303)
-    flash(request, f"« {story.title} » ajouté au Lore.")
+    flash(request, f"“{story.title}” added to the Lore.")
     return RedirectResponse(service.story_href(story, service.DM_SCOPE), status_code=303)
 
 
@@ -665,9 +665,9 @@ def update_story(
     try:
         service.update_story(db, story, form)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Récit non enregistré")
+        _fail(request, db, exc, "Tale not saved")
     else:
-        flash(request, f"« {story.title} » enregistré.")
+        flash(request, f"“{story.title}” saved.")
     return RedirectResponse(service.story_href(story, service.DM_SCOPE), status_code=303)
 
 
@@ -676,7 +676,7 @@ def delete_story(request: Request, story_id: int, db: DbSession, dm: CurrentDm) 
     story = _get_dm_story(db, story_id)
     title, kind = story.title, story.kind
     service.delete_story(db, story)
-    flash(request, f"« {title} » retiré du Lore.")
+    flash(request, f"“{title}” removed from the Lore.")
     view = "ouvrages" if kind == service.BOOK else "legendes"
     return RedirectResponse(_home(service.DM_SCOPE, view), status_code=303)
 
@@ -696,9 +696,9 @@ def add_part(
     try:
         entry = service.add_story_part(db, story, title, source_section, source_article_id, text)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Partie non ajoutée")
+        _fail(request, db, exc, "Part not added")
     else:
-        flash(request, f"Partie « {entry.title} » ajoutée (réservée au MJ).")
+        flash(request, f"Part “{entry.title}” added (DM only).")
     return RedirectResponse(
         f"{service.story_href(story, service.DM_SCOPE)}#parties", status_code=303
     )
@@ -714,10 +714,10 @@ def add_to_lore(
     try:
         result = service.add_to_lore(db, article, genre)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Article non ajouté au Lore")
+        _fail(request, db, exc, "Article not added to the Lore")
         return RedirectResponse(f"/mj/articles/{wa_id}", status_code=303)
     label = service.GENRE_LABELS[result.genre]
-    flash(request, f"« {article.title} » ajouté au Lore comme {label.lower()} (réservé au MJ).")
+    flash(request, f"“{article.title}” added to the Lore as {label} (DM only).")
     if result.story is not None:
         return RedirectResponse(service.story_href(result.story, service.DM_SCOPE), status_code=303)
     return RedirectResponse(f"/mj/articles/{wa_id}", status_code=303)
@@ -754,9 +754,9 @@ def add_type(request: Request, db: DbSession, dm: CurrentDm, label: Short = "") 
     try:
         lore_type = service.add_type(db, label)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Type non ajouté")
+        _fail(request, db, exc, "Type not added")
     else:
-        flash(request, f"Type « {lore_type.label} » ajouté.")
+        flash(request, f"Type “{lore_type.label}” added.")
     return RedirectResponse(SETTINGS, status_code=303)
 
 
@@ -780,9 +780,9 @@ def update_type(
     try:
         service.update_type(db, lore_type, label, position)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Type non enregistré")
+        _fail(request, db, exc, "Type not saved")
     else:
-        flash(request, f"Type « {lore_type.label} » enregistré.")
+        flash(request, f"Type “{lore_type.label}” saved.")
     return RedirectResponse(SETTINGS, status_code=303)
 
 
@@ -793,9 +793,9 @@ def delete_type(request: Request, type_id: int, db: DbSession, dm: CurrentDm) ->
     try:
         service.delete_type(db, lore_type)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Type non supprimé")
+        _fail(request, db, exc, "Type not deleted")
     else:
-        flash(request, f"Type « {label} » supprimé.")
+        flash(request, f"Type “{label}” deleted.")
     return RedirectResponse(SETTINGS, status_code=303)
 
 
@@ -820,9 +820,9 @@ def update_group(
     try:
         service.update_group(db, group, title, description, position)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Regroupement non enregistré")
+        _fail(request, db, exc, "Grouping not saved")
     else:
-        flash(request, f"Regroupement « {group.title} » enregistré.")
+        flash(request, f"Grouping “{group.title}” saved.")
     return RedirectResponse(SETTINGS, status_code=303)
 
 
@@ -831,7 +831,7 @@ def delete_group(request: Request, group_id: int, db: DbSession, dm: CurrentDm) 
     group = _get_group(db, group_id)
     title = group.title
     service.delete_group(db, group)
-    flash(request, f"Regroupement « {title} » supprimé ; ses récits sont conservés.")
+    flash(request, f"Grouping “{title}” deleted; its tales are kept.")
     return RedirectResponse(SETTINGS, status_code=303)
 
 
@@ -885,7 +885,7 @@ def update_artefact(
         db.rollback()
         flash(request, ARTEFACT_ERROR, "error")
     else:
-        flash(request, "Caractéristiques enregistrées.")
+        flash(request, "Properties saved.")
     return RedirectResponse(f"/mj/articles/{wa_id}", status_code=303)
 
 
@@ -903,9 +903,9 @@ def add_fiche_section(
     try:
         entry = service.add_fiche_section(db, artefact, title, source_section, placement)
     except service.LoreError as exc:
-        _fail(request, db, exc, "Section non ajoutée")
+        _fail(request, db, exc, "Section not added")
     else:
-        flash(request, f"Section « {entry.title} » ajoutée à la fiche (réservée au MJ).")
+        flash(request, f"Section “{entry.title}” added to the entry (DM only).")
     return RedirectResponse(f"/mj/articles/{wa_id}#sections", status_code=303)
 
 

@@ -376,22 +376,22 @@ def test_lore_home_has_two_halves_and_books_for_dm_and_player(
         "lore-half--legendes",
         "lore-half--artefacts",
         "lore-books",
-        "Frise chronologique",
-        "Autres fiches",
-        "3 récits",
-        "2 artefacts",
-        "1 ouvrage",
+        "Timeline",
+        "Other Articles",
+        "3 tales",
+        "2 artifacts",
+        "1 book",
     ):
         assert text in page.text, text
     login(other_client, "alice")
     player = other_client.get("/joueur/articles?section=lore")
     assert player.status_code == 200
-    for text in ("lore-half--legendes", "lore-half--artefacts", "Aucun récit pour l'instant"):
+    for text in ("lore-half--legendes", "lore-half--artefacts", "No tales yet"):
         assert text in player.text, text
-    assert "2 artefacts" in player.text
+    assert "2 artifacts" in player.text
     assert "Le Joug de Malvaar" in player.text or "lore-gem" in player.text
     _share(db, world.joug)
-    assert "1 récit" in other_client.get("/joueur/articles?section=lore").text
+    assert "1 tale" in other_client.get("/joueur/articles?section=lore").text
 
 
 def test_malvaar_group_holds_the_joug_legend_with_seven_parts_and_navigation(
@@ -489,20 +489,20 @@ def test_legend_and_artefact_show_each_other_as_cards(
 ) -> None:
     login(client, "maitre")
     legend = client.get(f"/mj/lore/recits/{world.joug.id}")
-    assert "Artefact associé" in legend.text
+    assert "Related Artifact" in legend.text
     assert f'href="/mj/articles/{JOUG_ID}"' in legend.text
-    assert "Ouvrage associé" in legend.text
+    assert "Related Book" in legend.text
     assert f'href="/mj/lore/ouvrages/{world.feuillets.id}"' in legend.text
     fiche = client.get(f"/mj/articles/{JOUG_ID}")
-    assert "Légende associée" in fiche.text
+    assert "Related Legend" in fiche.text
     assert f'href="/mj/lore/recits/{world.joug.id}"' in fiche.text
-    assert "Ouvrage associé" in fiche.text
+    assert "Related Book" in fiche.text
     assert "Récit du sorcier." not in fiche.text
     assert "Une amulette de fer noir." in fiche.text
     assert "Elle plie les volontés." in fiche.text
     book = client.get(f"/mj/lore/ouvrages/{world.feuillets.id}")
-    assert "Légende associée" in book.text
-    assert "Artefact associé" in book.text
+    assert "Related Legend" in book.text
+    assert "Related Artifact" in book.text
     assert "Un petit volume de cuir sombre." in book.text
     assert "recueil manuscrit" in book.text
     assert "Je ne garantis rien." in book.text
@@ -515,7 +515,7 @@ def test_gage_is_an_artefact_without_legend(client: TestClient, world: World) ->
     assert bare_numbers(grid.text) == []
     assert "Le Joug de Malvaar" in grid.text
     fiche = client.get(f"/mj/articles/{GAGE_ID}")
-    assert "Légende associée" not in fiche.text
+    assert "Related Legend" not in fiche.text
     assert "Bénie par Arès." in fiche.text
     assert "Un disque de bronze." in fiche.text
     assert "Le démon guette." in fiche.text
@@ -570,21 +570,21 @@ def test_gm_only_content_and_dm_notes_never_reach_players(
     titles = re.findall(r'class="lore-parts__title">([^<]+)<', story.text)
     assert len(titles) == 6
     assert "Le règne du Dompteur" not in story.text
-    assert "Non daté" in story.text
+    assert "Undated" in story.text
     assert "523" not in story.text
     for text in (
         "À vérifier",
         "DM Only",
-        "Modifier",
-        "Ajouter une partie",
+        "Edit",
+        "Add a Part",
     ):
         assert text not in story.text, text
     assert client.get(f"/joueur/lore/recits/{world.joug.id}/parties/7").status_code == 404
     assert client.get(f"/joueur/lore/{secret_part.id}").status_code == 404
     redirect = client.get(f"/joueur/lore/{_parts(db, world.joug)[0].id}", follow_redirects=False)
     assert redirect.headers["location"] == f"/joueur/lore/recits/{world.joug.id}/parties/1"
-    assert "Artefact associé" in story.text
-    assert "Ouvrage associé" not in story.text
+    assert "Related Artifact" in story.text
+    assert "Related Book" not in story.text
     assert client.get(f"/joueur/lore/ouvrages/{world.feuillets.id}").status_code == 404
     assert client.get(f"/joueur/lore/recits/{world.empire.id}").status_code == 404
     fiche = client.get(f"/joueur/articles/{JOUG_ID}")
@@ -596,11 +596,11 @@ def test_gm_only_content_and_dm_notes_never_reach_players(
         "La dispute au marché",
         "un temps antérieur",
         "Ajouter au Lore",
-        "Modifier les caractéristiques",
+        "Edit Properties",
     ):
         assert text not in fiche.text, text
     assert "Une amulette de fer noir." in fiche.text
-    assert "Légende associée" in fiche.text
+    assert "Related Legend" in fiche.text
     gage = client.get(f"/joueur/articles/{GAGE_ID}")
     for text in ("Khaetar la porte", "Le démon guette", "Le secret du Gage"):
         assert text not in gage.text, text
@@ -644,7 +644,7 @@ def test_add_to_lore_is_dm_only_and_creates_gm_only_entries(
     )
     login(client, "maitre")
     page = client.get(f"/mj/articles/{clergy.wa_id}")
-    assert "Ajouter au Lore" in page.text
+    assert "Add to Lore" in page.text
     response = post_form(client, f"/mj/lore/ajouter/{clergy.wa_id}", {"genre": "legende"}, "/mj")
     assert response.status_code == 303
     story = db.scalar(select(LoreStory).where(LoreStory.wa_article_id == clergy.wa_id))

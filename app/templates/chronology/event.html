@@ -4,13 +4,13 @@
 {% block main_attrs %}data-section="lore"{% endblock %}
 {% block content %}
 {% if dm %}
-{{ breadcrumb([("Accueil", "/mj"), ("Chronologie", base), (detail.event.title, "")]) }}
+{{ breadcrumb([("Home", "/mj"), ("Chronology", base), (detail.event.title, "")]) }}
 {% else %}
-{{ breadcrumb([("Mon personnage", "/joueur"), ("Chronologie", base), (detail.event.title, "")]) }}
+{{ breadcrumb([("My Character", "/joueur"), ("Chronology", base), (detail.event.title, "")]) }}
 {% endif %}
 <div class="chrono-page panel reveal">
   {% set standalone = True %}
   {% include "chronology/_detail.html" %}
 </div>
-<p class="chrono-page__back"><a class="btn" href="{{ base }}?evenement={{ detail.id }}">Voir sur la frise</a></p>
+<p class="chrono-page__back"><a class="btn" href="{{ base }}?evenement={{ detail.id }}">View on the Timeline</a></p>
 {% endblock %}

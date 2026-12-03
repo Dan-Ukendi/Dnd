@@ -5,7 +5,7 @@
 {% block title %}{{ entry.title }}{% endblock %}
 {% block main_attrs %}data-section="lore"{% endblock %}
 {% block content %}
-{{ breadcrumb([("Accueil", "/mj"), ("Lore", "/mj/articles?section=lore"), (entry.title, "")]) }}
+{{ breadcrumb([("Home", "/mj"), ("Lore", "/mj/articles?section=lore"), (entry.title, "")]) }}
 <article class="lore-entry panel reveal">
   <header class="lore-entry__head">
     <p class="eyebrow">Lore · {{ placement_labels[entry.placement] }}</p>
@@ -13,35 +13,35 @@
     <p class="lore-entry__date">{{ date_label }}</p>
     <div class="chips">
       {% if entry.story %}<a class="pill pill--lore" href="{{ back_href }}">{{ entry.story.title }}</a>{% endif %}
-      {% if entry.gm_only or entry.placement == "dm_note" %}<span class="pill pill--danger">MJ seulement</span>{% endif %}
+      {% if entry.gm_only or entry.placement == "dm_note" %}<span class="pill pill--danger">DM Only</span>{% endif %}
     </div>
   </header>
 
   {% if text.html | trim %}
   <div class="prose prose--story">{{ text.html }}</div>
   {% else %}
-  <p class="muted">Aucun texte à afficher.</p>
+  <p class="muted">No text to show.</p>
   {% endif %}
-  {% if text.status == text_status.LIVE %}<p class="field__hint">Texte lu en direct dans World Anvil{% if entry.source_section %}, section « {{ entry.source_section }} »{% endif %}.</p>
-  {% elif text.status == text_status.STORED %}<p class="field__hint">Texte enregistré dans l'app{% if entry.source_article_id %} : section « {{ entry.source_section }} » introuvable dans l'article World Anvil{% endif %}.</p>
-  {% elif text.status == text_status.FORBIDDEN %}<p class="field__hint">Section réservée au MJ : jamais rendue hors des notes du MJ.</p>{% endif %}
+  {% if text.status == text_status.LIVE %}<p class="field__hint">Text read live from World Anvil{% if entry.source_section %}, section “{{ entry.source_section }}”{% endif %}.</p>
+  {% elif text.status == text_status.STORED %}<p class="field__hint">Text stored in the app{% if entry.source_article_id %}: section “{{ entry.source_section }}” not found in the World Anvil article{% endif %}.</p>
+  {% elif text.status == text_status.FORBIDDEN %}<p class="field__hint">DM-only section: never shown outside the DM notes.</p>{% endif %}
 </article>
 
 <div class="lore-entry__admin">
   <details class="relation-edit">
-    <summary class="btn">Modifier l'entrée</summary>
+    <summary class="btn">Edit Entry</summary>
     <form method="post" action="/mj/lore/{{ entry.id }}" class="form relation-form lore-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {{ entry_fields(entry_form, "lore-" ~ entry.id, entry) }}
       <div class="row">
-        <button type="submit" class="btn btn--primary">Enregistrer</button>
+        <button type="submit" class="btn btn--primary">Save</button>
       </div>
     </form>
-    <form method="post" action="/mj/lore/{{ entry.id }}/supprimer" class="relation-edit__delete" data-confirm="Supprimer l'entrée « {{ entry.title }} » ? L'article World Anvil n'est pas touché.">
+    <form method="post" action="/mj/lore/{{ entry.id }}/supprimer" class="relation-edit__delete" data-confirm="Delete the entry “{{ entry.title }}”? The World Anvil article is not affected.">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="btn btn--danger">Supprimer cette entrée</button>
+      <button type="submit" class="btn btn--danger">Delete This Entry</button>
     </form>
   </details>
 </div>
-<p class="chrono-page__back"><a class="btn" href="{{ back_href }}">{{ ui("back") }}Retour</a></p>
+<p class="chrono-page__back"><a class="btn" href="{{ back_href }}">{{ ui("back") }}Back</a></p>
 {% endblock %}

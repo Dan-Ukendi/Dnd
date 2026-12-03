@@ -1,6 +1,6 @@
 {% from "components/ui.html" import card, empty_state %}
 {% if dm %}
-<p class="lore-intro">Toutes les fiches synchronisées : ouvrez-en une pour l'« Ajouter au Lore » comme légende, artefact ou ouvrage.</p>
+<p class="lore-intro">Every synced article: open one to “Add to Lore” as a legend, artifact or book.</p>
 {% set search_view = "fiches" %}
 {% include "dm/_article_search.html" %}
 {% elif other_articles %}
@@ -10,5 +10,5 @@
   {% endfor %}
 </ul>
 {% else %}
-{{ empty_state("Aucune autre fiche", "Votre MJ ne vous a partagé aucune autre fiche du Lore.", "scroll") }}
+{{ empty_state("No Other Articles", "Your DM has not shared any other Lore article with you.", "scroll") }}
 {% endif %}

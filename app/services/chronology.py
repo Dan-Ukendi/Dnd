@@ -308,9 +308,9 @@ class EraView:
     @property
     def range_label(self) -> str:
         if self.start is None and self.end is not None:
-            return f"Jusqu'en {format_year(self.end)}"
+            return f"Until {format_year(self.end)}"
         if self.end is None and self.start is not None:
-            return f"Depuis {format_year(self.start)}"
+            return f"Since {format_year(self.start)}"
         return f"{format_year(self.start or 0)} – {format_year(self.end or 0)}"
 
 

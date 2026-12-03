@@ -214,7 +214,7 @@ def test_frise_clusters_show_no_bare_count(client: TestClient, db: Session) -> N
     login(client, "maitre")
     page = client.get("/mj/chronologie").text
     assert 'class="frise__cluster' in page
-    assert re.search(r'frise__tip-years">Year 829</span>\d+ événements</span>', page)
+    assert re.search(r'frise__tip-years">Year 829</span>\d+ events</span>', page)
     assert bare_numbers(page) == []
 
 
@@ -311,8 +311,8 @@ def test_player_only_receives_revealed_events(client: TestClient, chrono: Chrono
     listing = html.unescape(client.get("/joueur/chronologie").text)
     for title in ("Création de l'Empire", "Révolte des Échos", "Dispute pour l'amulette"):
         assert title in listing
-    assert "3 événements" in listing
-    assert "Gestion du MJ" not in listing
+    assert "3 events" in listing
+    assert "DM Controls" not in listing
     chronicle = html.unescape(client.get("/joueur/chronologie?vue=chronique").text)
     assert "Dispute pour l'amulette" in chronicle
 
@@ -340,7 +340,7 @@ def test_player_sees_a_sober_empty_state_until_something_is_revealed(
     load_seed(db, [validate_event_data(event_row("H1", "Complot des Ombres", 120))])
     login(client, "alice")
     page = client.get("/joueur/chronologie").text
-    assert "Les annales sont encore scellées" in page
+    assert "The Annals Are Still Sealed" in page
     assert "Complot des Ombres" not in page
 
 
@@ -460,7 +460,7 @@ def test_dm_sees_hidden_events_and_world_anvil_link(
         "68065f12-ac60-4e14-b568-a3e211b3741a/edit"
     ) in page
     search = client.get("/mj/chronologie?q=joug").text
-    assert "1 événement sur 6" in search
+    assert "1 event of 6" in search
 
 
 def test_world_anvil_links_cannot_be_removed_in_the_app(

@@ -1,84 +1,84 @@
 {% macro entry_fields(options, id, entry) %}
 <div class="lore-form__grid">
   <div class="field lore-form__wide">
-    <label for="{{ id }}-title">Titre</label>
+    <label for="{{ id }}-title">Title</label>
     <input id="{{ id }}-title" type="text" name="title" value="{{ entry.title }}" required maxlength="300" autocomplete="off">
   </div>
   <div class="field">
-    <label for="{{ id }}-placement">Emplacement</label>
+    <label for="{{ id }}-placement">Placement</label>
     <select id="{{ id }}-placement" name="placement">
       {% for value, label in options.placements %}<option value="{{ value }}" {% if value == entry.placement %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
-    <p class="field__hint">Une section de fiche appartient à l'artefact de la fiche liée. Les notes du MJ ne sont jamais montrées aux joueurs.</p>
+    <p class="field__hint">An entry section belongs to the artifact of the linked article. DM notes are never shown to players.</p>
   </div>
   <div class="field">
-    <label for="{{ id }}-story">Récit ou ouvrage</label>
+    <label for="{{ id }}-story">Tale or Book</label>
     <select id="{{ id }}-story" name="story_id">
-      <option value="">Aucun</option>
-      {% for story in options.stories %}<option value="{{ story.id }}" {% if story.id == entry.story_id %}selected{% endif %}>{{ "Ouvrage" if story.kind == "ouvrage" else "Légende" }} · {{ story.title }}</option>{% endfor %}
+      <option value="">None</option>
+      {% for story in options.stories %}<option value="{{ story.id }}" {% if story.id == entry.story_id %}selected{% endif %}>{{ "Book" if story.kind == "ouvrage" else "Legend" }} · {{ story.title }}</option>{% endfor %}
     </select>
   </div>
   <div class="field">
-    <label for="{{ id }}-position">Ordre</label>
+    <label for="{{ id }}-position">Order</label>
     <input id="{{ id }}-position" type="number" name="position" value="{{ entry.position }}" step="1" inputmode="numeric">
   </div>
   <div class="field">
-    <label for="{{ id }}-article">Fiche liée</label>
+    <label for="{{ id }}-article">Linked Article</label>
     <select id="{{ id }}-article" name="article_id">
-      <option value="">Aucune fiche</option>
+      <option value="">No article</option>
       {% for item in options.articles %}<option value="{{ item.wa_id }}" {% if item.wa_id == entry.wa_article_id %}selected{% endif %}>{{ item.title }}</option>{% endfor %}
     </select>
   </div>
   <div class="field">
-    <label for="{{ id }}-source">Article source du texte</label>
+    <label for="{{ id }}-source">Text Source Article</label>
     <select id="{{ id }}-source" name="source_article_id">
-      <option value="">Aucun (texte enregistré)</option>
+      <option value="">None (stored text)</option>
       {% for item in options.articles %}<option value="{{ item.wa_id }}" {% if item.wa_id == entry.source_article_id %}selected{% endif %}>{{ item.title }}</option>{% endfor %}
     </select>
   </div>
   <div class="field">
-    <label for="{{ id }}-section">Section source</label>
+    <label for="{{ id }}-section">Source Section</label>
     <input id="{{ id }}-section" type="text" name="source_section" value="{{ entry.source_section or '' }}" maxlength="300" autocomplete="off">
-    <p class="field__hint">Intitulé exact ; vide = article entier.</p>
+    <p class="field__hint">Exact heading; empty = the whole article.</p>
   </div>
 </div>
 <fieldset class="lore-form__date">
-  <legend>Position chronologique</legend>
-  <p class="field__hint">Année seule, plage, ère seule, ou rien. Une partie liée à un événement de la Chronologie lit sa date sur l'événement.</p>
+  <legend>Chronological Position</legend>
+  <p class="field__hint">A single year, a range, an era only, or nothing. A part linked to a Chronology event reads its date from the event.</p>
   <div class="lore-form__grid">
     <div class="field">
-      <label for="{{ id }}-start">Année (début)</label>
+      <label for="{{ id }}-start">Start Year</label>
       <input id="{{ id }}-start" type="number" name="start_year" value="{{ entry.start_year if entry.start_year is not none else '' }}" step="1" inputmode="numeric">
     </div>
     <div class="field">
-      <label for="{{ id }}-end">Année de fin</label>
+      <label for="{{ id }}-end">End Year</label>
       <input id="{{ id }}-end" type="number" name="end_year" value="{{ entry.end_year if entry.end_year is not none else '' }}" step="1" inputmode="numeric">
     </div>
     <div class="field">
-      <label for="{{ id }}-era">Ère seule</label>
+      <label for="{{ id }}-era">Era Only</label>
       <select id="{{ id }}-era" name="era">
         <option value="">—</option>
         {% for era in options.eras %}<option value="{{ era.slug }}" {% if entry.era == era.slug %}selected{% endif %}>{{ era.name }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">
-      <label for="{{ id }}-event">Événement de la Chronologie</label>
+      <label for="{{ id }}-event">Chronology Event</label>
       <select id="{{ id }}-event" name="event_id">
-        <option value="">Aucun</option>
+        <option value="">None</option>
         {% for option in options.events %}<option value="{{ option.event.id }}" {% if option.event.id == entry.timeline_event_id %}selected{% endif %}>{{ option.event.code }} · {{ span_label(option.event.start_year, option.event.end_year) }} · {{ option.event.title }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">
-      <label for="{{ id }}-order">Ordre à date égale</label>
+      <label for="{{ id }}-order">Order on the Same Date</label>
       <input id="{{ id }}-order" type="number" name="sort_order" value="{{ entry.sort_order }}" step="1" inputmode="numeric">
     </div>
-    <label class="check lore-form__check"><input type="checkbox" name="approximate" value="1" {% if entry.approximate %}checked{% endif %}> Date approximative</label>
+    <label class="check lore-form__check"><input type="checkbox" name="approximate" value="1" {% if entry.approximate %}checked{% endif %}> Approximate date</label>
   </div>
 </fieldset>
 <div class="field">
-  <label for="{{ id }}-text">Texte enregistré dans l'app</label>
+  <label for="{{ id }}-text">Text Stored in the App</label>
   <textarea id="{{ id }}-text" name="text" rows="8">{{ entry.text }}</textarea>
-  <p class="field__hint">Affiché seulement quand la section source est introuvable ou absente. BBCode World Anvil accepté.</p>
+  <p class="field__hint">Shown only when the source section is missing or not set. World Anvil BBCode accepted.</p>
 </div>
-<label class="check"><input type="checkbox" name="gm_only" value="1" {% if entry.gm_only %}checked{% endif %}> Réservée au MJ (jamais montrée aux joueurs)</label>
+<label class="check"><input type="checkbox" name="gm_only" value="1" {% if entry.gm_only %}checked{% endif %}> DM only (never shown to players)</label>
 {% endmacro %}

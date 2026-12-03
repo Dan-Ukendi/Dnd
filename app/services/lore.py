@@ -32,13 +32,13 @@ LEGEND = "legende"
 BOOK = "ouvrage"
 ARTEFACT = "artefact"
 GENRES = (LEGEND, ARTEFACT, BOOK)
-GENRE_LABELS = {LEGEND: "Légende", ARTEFACT: "Artefact", BOOK: "Ouvrage"}
+GENRE_LABELS = {LEGEND: "Legend", ARTEFACT: "Artifact", BOOK: "Book"}
 DEFAULT_LEGEND_TYPE = "Légende"
 PLACEMENT_LABELS = {
-    "part": "Partie d'un récit",
-    "physical": "Description physique (fiche)",
-    "characteristic": "Caractéristique (fiche)",
-    "dm_note": "Note du MJ (fiche)",
+    "part": "Part of a tale",
+    "physical": "Physical description (entry)",
+    "characteristic": "Property (entry)",
+    "dm_note": "DM note (entry)",
 }
 FICHE_PLACEMENTS = ("physical", "characteristic", "dm_note")
 TEMPLATE_ELEMENTS = {
@@ -77,14 +77,27 @@ ARTEFACT_LIMITS = {
 }
 ERA_INDEX = {era.slug: index for index, era in enumerate(ERAS)}
 RARITIES = (
-    ("commun", "Commun"),
-    ("peu-commun", "Peu commun"),
+    ("commun", "Common"),
+    ("peu-commun", "Uncommon"),
     ("rare", "Rare"),
-    ("tres-rare", "Très rare"),
-    ("legendaire", "Légendaire"),
-    ("artefact", "Artefact"),
+    ("tres-rare", "Very Rare"),
+    ("legendaire", "Legendary"),
+    ("artefact", "Artifact"),
 )
-RARITY_RE = re.compile(r"\b(?:peu commun|tres rare|legendaire|artefact|commun|rare)\b")
+RARITY_WORDS = {
+    "peu commun": "peu-commun",
+    "tres rare": "tres-rare",
+    "very rare": "tres-rare",
+    "legendaire": "legendaire",
+    "legendary": "legendaire",
+    "artefact": "artefact",
+    "artifact": "artefact",
+    "uncommon": "peu-commun",
+    "commun": "commun",
+    "common": "commun",
+    "rare": "rare",
+}
+RARITY_RE = re.compile(r"\b(?:" + "|".join(RARITY_WORDS) + r")\b")
 TYPE_SPLIT_RE = re.compile(r"[,(;:]")
 
 
@@ -233,7 +246,7 @@ def date_label(date: EntryDate, eras: Mapping[str, EraView]) -> str:
         era = eras.get(date.era_slug)
         label = era.name if era else ERAS_BY_SLUG[date.era_slug].name
     else:
-        return "Non daté"
+        return "Undated"
     return f"≈ {label}" if date.approximate else label
 
 
@@ -434,7 +447,7 @@ def get_artefact(db: Session, wa_id: str) -> Artefact | None:
 
 
 def rarity_keys(rarity: str) -> list[str]:
-    found = {match.group(0).replace(" ", "-") for match in RARITY_RE.finditer(fold(rarity))}
+    found = {RARITY_WORDS[match.group(0)] for match in RARITY_RE.finditer(fold(rarity))}
     return [key for key, _ in RARITIES if key in found]
 
 

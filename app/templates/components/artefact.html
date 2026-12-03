@@ -6,34 +6,34 @@
 {% set entry = item.entry %}
 <section class="artefact-block{% if gm %} panel panel--gm prose-panel{% endif %}" aria-labelledby="section-{{ entry.id }}">
   <h3 class="{{ 'panel__title' if gm else 'artefact-block__title' }}" id="section-{{ entry.id }}">{{ entry.title }}</h3>
-  {% if item.text.html | trim %}<div class="prose">{{ item.text.html }}</div>{% else %}<p class="muted">Texte introuvable dans l'article World Anvil.</p>{% endif %}
+  {% if item.text.html | trim %}<div class="prose">{{ item.text.html }}</div>{% else %}<p class="muted">Text not found in the World Anvil article.</p>{% endif %}
   {% if editable %}
   <p class="artefact-block__tools">
-    {% if entry.gm_only and not gm %}<span class="pill pill--danger">MJ seulement</span>{% endif %}
-    {% if item.text.status == status.STORED and entry.source_article_id %}<span class="field__hint">Section introuvable : texte enregistré affiché.</span>{% endif %}
-    <a class="btn btn--compact" href="/mj/lore/{{ entry.id }}">Modifier</a>
+    {% if entry.gm_only and not gm %}<span class="pill pill--danger">DM Only</span>{% endif %}
+    {% if item.text.status == status.STORED and entry.source_article_id %}<span class="field__hint">Section not found: showing the stored text.</span>{% endif %}
+    <a class="btn btn--compact" href="/mj/lore/{{ entry.id }}">Edit</a>
   </p>
   {% endif %}
 </section>
 {%- endmacro %}
 <div class="artefact">
   {% if artefact %}
-  {% if editable and artefact.gm_only %}<p class="alert alert--warn">Fiche réservée au MJ : les joueurs ne la voient pas dans le Lore.</p>{% endif %}
+  {% if editable and artefact.gm_only %}<p class="alert alert--warn">DM-only entry: players do not see it in the Lore.</p>{% endif %}
   {% set holder = artefact_fiche.holders | join(", ") if artefact_fiche.holders else artefact.holder %}
   {% set rows = [
-    ("Type d'objet", artefact.object_type),
-    ("Autres noms", artefact.other_names),
-    ("Rareté", artefact.rarity),
-    ("Harmonisation", artefact.attunement),
+    ("Item Type", artefact.object_type),
+    ("Other Names", artefact.other_names),
+    ("Rarity", artefact.rarity),
+    ("Attunement", artefact.attunement),
     ("Charges", artefact.charges),
     ("Recharge", artefact.recharge),
-    ("Contrainte ou malédiction", artefact.curse),
-    ("Détenteur actuel", holder),
-    ("Localisation actuelle", artefact.location),
-    ("Statut", artefact.status),
+    ("Restriction or Curse", artefact.curse),
+    ("Current Holder", holder),
+    ("Current Location", artefact.location),
+    ("Status", artefact.status),
   ] %}
   <section class="artefact-sheet" aria-labelledby="caracteristiques">
-    <h2 class="artefact-sheet__title" id="caracteristiques">Caractéristiques</h2>
+    <h2 class="artefact-sheet__title" id="caracteristiques">Properties</h2>
     {% set filled = rows | selectattr(1) | list %}
     {% if filled %}
     <dl class="artefact-stats">
@@ -44,7 +44,7 @@
     {% endif %}
     {% if artefact_fiche.properties_html | trim %}
     <section class="artefact-block" aria-labelledby="proprietes">
-      <h3 class="artefact-block__title" id="proprietes">Propriétés et effets</h3>
+      <h3 class="artefact-block__title" id="proprietes">Properties and Effects</h3>
       <div class="prose">{{ artefact_fiche.properties_html }}</div>
     </section>
     {% endif %}
@@ -56,30 +56,30 @@
     {% endif %}
     {% for item in artefact_fiche.characteristics %}{{ fiche_section(item, editable, artefact_fiche.text_status) }}{% endfor %}
     {% if not filled and not artefact_fiche.properties_html | trim and not artefact_fiche.bonuses_html | trim and not artefact_fiche.characteristics %}
-    <p class="muted">Aucune caractéristique n'est encore renseignée.</p>
+    <p class="muted">No property is filled in yet.</p>
     {% endif %}
   </section>
 
   {% if artefact_fiche.physical %}
   <section class="artefact-sheet" aria-labelledby="description-physique">
-    <h2 class="artefact-sheet__title" id="description-physique">Description physique</h2>
+    <h2 class="artefact-sheet__title" id="description-physique">Physical Description</h2>
     {% for item in artefact_fiche.physical %}{{ fiche_section(item, editable, artefact_fiche.text_status) }}{% endfor %}
   </section>
   {% endif %}
 
   {% if artefact_fiche.legends or artefact_fiche.books %}
   <section class="lore-links" aria-labelledby="lore-associe">
-    <h2 class="artefact-sheet__title" id="lore-associe">Dans le Lore</h2>
+    <h2 class="artefact-sheet__title" id="lore-associe">In the Lore</h2>
     <ul class="lore-related__list">
       {% for item in artefact_fiche.legends %}
       <li>
-        <p class="lore-related__label">Légende associée</p>
+        <p class="lore-related__label">Related Legend</p>
         <a class="lore-linked" href="{{ item.href }}"><span class="lore-linked__icon" aria-hidden="true">{{ ui("quill") }}</span><span class="lore-linked__title">{{ item.story.title }}</span>{{ ui("chevron", "icon lore-link__chevron") }}</a>
       </li>
       {% endfor %}
       {% for item in artefact_fiche.books %}
       <li>
-        <p class="lore-related__label">Ouvrage associé</p>
+        <p class="lore-related__label">Related Book</p>
         <a class="lore-linked" href="{{ item.href }}"><span class="lore-linked__icon" aria-hidden="true">{{ ui("scroll") }}</span><span class="lore-linked__title">{{ item.story.title }}</span>{{ ui("chevron", "icon lore-link__chevron") }}</a>
       </li>
       {% endfor %}
@@ -93,42 +93,42 @@
   </div>
 
   <details class="relation-edit">
-    <summary class="btn">Ajouter une section de l'article</summary>
+    <summary class="btn">Add an Article Section</summary>
     <form method="post" action="/mj/artefacts/{{ article.wa_id }}/sections" class="form relation-form lore-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="lore-form__grid">
         <div class="field">
-          <label for="fiche-section">Section de l'article World Anvil</label>
+          <label for="fiche-section">World Anvil Article Section</label>
           <select id="fiche-section" name="source_section" required>
             {% for item in artefact_fiche.source_sections %}<option value="{{ item.title }}">{{ "— " * (item.level - 1) if item.level > 1 }}{{ item.title }}</option>{% endfor %}
           </select>
         </div>
         <div class="field">
-          <label for="fiche-placement">Place sur la fiche</label>
+          <label for="fiche-placement">Place on the Entry</label>
           <select id="fiche-placement" name="placement">
             {% for value in ("characteristic", "physical", "dm_note") %}<option value="{{ value }}">{{ artefact_fiche.placement_labels[value] }}</option>{% endfor %}
           </select>
         </div>
         <div class="field lore-form__wide">
-          <label for="fiche-section-title">Titre affiché (facultatif)</label>
+          <label for="fiche-section-title">Displayed Title (optional)</label>
           <input id="fiche-section-title" type="text" name="title" maxlength="300" autocomplete="off">
         </div>
       </div>
-      <p class="field__hint">Le texte reste lu en direct sur World Anvil ; la section ajoutée est réservée au MJ jusqu'à ce que vous la partagiez. Aucune histoire ici : elle va dans les Légendes.</p>
-      <div class="row"><button type="submit" class="btn btn--primary">Ajouter</button></div>
+      <p class="field__hint">The text is still read live from World Anvil; the added section is DM only until you share it. No history here: it goes in the Legends.</p>
+      <div class="row"><button type="submit" class="btn btn--primary">Add</button></div>
     </form>
   </details>
 
   <details class="relation-edit">
-    <summary class="btn">Modifier les caractéristiques</summary>
+    <summary class="btn">Edit Properties</summary>
     <form method="post" action="/mj/artefacts/{{ article.wa_id }}" class="form relation-form lore-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="field">
-        <label for="artefact-tagline">Description (une ligne)</label>
+        <label for="artefact-tagline">Description (one line)</label>
         <input id="artefact-tagline" type="text" name="tagline" value="{{ artefact.tagline }}" maxlength="300" autocomplete="off">
       </div>
       <div class="lore-form__grid">
-        {% for name, label, size in [("object_type", "Type d'objet", 300), ("other_names", "Autres noms", 500), ("rarity", "Rareté", 300), ("attunement", "Harmonisation", 300), ("charges", "Charges", 100), ("recharge", "Recharge", 200), ("holder", "Détenteur (si aucun inventaire ne le porte)", 200), ("location", "Localisation actuelle", 300), ("status", "Statut", 200)] %}
+        {% for name, label, size in [("object_type", "Item Type", 300), ("other_names", "Other Names", 500), ("rarity", "Rarity", 300), ("attunement", "Attunement", 300), ("charges", "Charges", 100), ("recharge", "Recharge", 200), ("holder", "Holder (if no inventory carries it)", 200), ("location", "Current Location", 300), ("status", "Status", 200)] %}
         <div class="field">
           <label for="artefact-{{ name }}">{{ label }}</label>
           <input id="artefact-{{ name }}" type="text" name="{{ name }}" value="{{ artefact[name] }}" maxlength="{{ size }}" autocomplete="off">
@@ -136,21 +136,21 @@
         {% endfor %}
       </div>
       <div class="field">
-        <label for="artefact-curse">Contrainte ou malédiction</label>
+        <label for="artefact-curse">Restriction or Curse</label>
         <textarea id="artefact-curse" name="curse" rows="2">{{ artefact.curse }}</textarea>
       </div>
       <div class="field">
-        <label for="artefact-properties">Propriétés et effets mécaniques</label>
+        <label for="artefact-properties">Properties and Mechanical Effects</label>
         <textarea id="artefact-properties" name="properties" rows="12">{{ artefact.properties }}</textarea>
-        <p class="field__hint">BBCode World Anvil accepté. Aucune histoire ici : elle va dans les Légendes.</p>
+        <p class="field__hint">World Anvil BBCode accepted. No history here: it goes in the Legends.</p>
       </div>
       <div class="field">
         <label for="artefact-bonuses">Bonus</label>
         <textarea id="artefact-bonuses" name="bonuses" rows="3">{{ artefact.bonuses }}</textarea>
       </div>
-      <label class="check"><input type="checkbox" name="gm_only" value="1" {% if artefact.gm_only %}checked{% endif %}> Fiche réservée au MJ (absente du Lore des joueurs)</label>
+      <label class="check"><input type="checkbox" name="gm_only" value="1" {% if artefact.gm_only %}checked{% endif %}> DM-only entry (absent from the players' Lore)</label>
       <div class="row">
-        <button type="submit" class="btn btn--primary">Enregistrer</button>
+        <button type="submit" class="btn btn--primary">Save</button>
       </div>
     </form>
   </details>
@@ -158,11 +158,11 @@
   {% else %}
   <div class="empty-state">
     {{ ui("candle") }}
-    <h2 class="empty-state__title">Aucune caractéristique</h2>
+    <h2 class="empty-state__title">No Properties</h2>
     {% if editable %}
-    <p>Cet objet n'est pas encore dans le Lore : utilisez « Ajouter au Lore » ci-dessous pour créer sa fiche d'artefact.</p>
+    <p>This item is not in the Lore yet: use “Add to Lore” below to create its artifact entry.</p>
     {% else %}
-    <p>Votre MJ n'a pas encore partagé la fiche de cet artefact.</p>
+    <p>Your DM has not shared this artifact's entry yet.</p>
     {% endif %}
   </div>
   {% endif %}

@@ -1,12 +1,12 @@
 {% from "components/ui.html" import empty_state %}
-<p class="lore-intro reveal reveal-delay-1">Vue d'ensemble : seules les légendes datées y figurent, rangées par ère. Les récits non datés restent dans la liste des légendes.</p>
+<p class="lore-intro reveal reveal-delay-1">Overview: only dated legends appear here, sorted by era. Undated tales stay in the list of legends.</p>
 {% if groups %}
 <div class="lore-frise">
   {% for group in groups %}
   <section class="era-group" data-color="{{ group.era.color }}" aria-labelledby="lore-ere-{{ group.era.slug }}">
     <header class="era-group__head">
       <h2 class="era-group__name" id="lore-ere-{{ group.era.slug }}">{{ group.era.name }}</h2>
-      <p class="era-group__range">{{ group.era.range_label }} · {{ group.views | length }} récit{{ "s" if group.views | length != 1 }}</p>
+      <p class="era-group__range">{{ group.era.range_label }} · {{ group.views | length }} tale{{ "s" if group.views | length != 1 }}</p>
     </header>
     <p class="era-group__subtitle">{{ group.era.subtitle }}</p>
     <ol class="chrono-cards">
@@ -20,7 +20,7 @@
           {% if item.group %}<span class="chrono-card__place">{{ item.group.title }}</span>{% endif %}
           <span class="chrono-card__meta">
             {% if item.type_label %}<span class="pill pill--muted">{{ item.type_label }}</span>{% endif %}
-            {% if dm and story.gm_only %}<span class="pill pill--danger">MJ seulement</span>{% endif %}
+            {% if dm and story.gm_only %}<span class="pill pill--danger">DM Only</span>{% endif %}
           </span>
         </a>
       </li>
@@ -30,7 +30,7 @@
   {% endfor %}
 </div>
 {% elif dm %}
-{{ empty_state("Frise encore vide", "Datez une légende, ou liez ses parties à des événements de la Chronologie.", "hourglass") }}
+{{ empty_state("Empty Timeline", "Date a legend, or link its parts to events of the Chronology.", "hourglass") }}
 {% else %}
-{{ empty_state("Les récits sont encore scellés", "Votre MJ n'a encore partagé aucune légende datée.", "hourglass") }}
+{{ empty_state("The Tales Are Still Sealed", "Your DM has not shared any dated legend yet.", "hourglass") }}
 {% endif %}

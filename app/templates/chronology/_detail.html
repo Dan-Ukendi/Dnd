@@ -17,20 +17,20 @@
   </div>
   {% endif %}
   <dl class="facts chrono-detail__facts">
-    <div><dt>Ère</dt><dd>{{ detail.era.name }}</dd></div>
+    <div><dt>Era</dt><dd>{{ detail.era.name }}</dd></div>
     <div><dt>Importance</dt><dd>{{ IMPORTANCE_LABELS[event.importance] }}</dd></div>
     {% if dm %}
-    <div><dt>Origine</dt><dd>{{ ORIGIN_LABELS[event.origin] }}</dd></div>
+    <div><dt>Origin</dt><dd>{{ ORIGIN_LABELS[event.origin] }}</dd></div>
     <div><dt>Code</dt><dd>{{ event.code }}</dd></div>
     {% endif %}
     {% if event.chronicle %}
-    <div><dt>Chronique</dt><dd>{% if event.session %}Séance {{ event.session }}{% else %}Séance à préciser{% endif %}{% if event.day %}, jour {{ event.day }}{% endif %}</dd></div>
+    <div><dt>Chronicle</dt><dd>{% if event.session %}Session {{ event.session }}{% else %}Session not set{% endif %}{% if event.day %}, day {{ event.day[1:] }}{% endif %}</dd></div>
     {% endif %}
   </dl>
 
   {% if linked %}
   <section class="chrono-detail__block" aria-labelledby="evenements-lies">
-    <h3 class="chrono-detail__subtitle" id="evenements-lies">Événements liés</h3>
+    <h3 class="chrono-detail__subtitle" id="evenements-lies">Related Events</h3>
     <ul class="chrono-links">
       {% for item in linked %}
       {% set href = (base ~ "/evenements/" ~ item.view.id) if standalone else (base ~ "?" ~ filters.query(evenement=item.view.id)) %}
@@ -43,7 +43,7 @@
         <form method="post" action="{{ base }}/evenements/{{ event.id }}/liens/{{ item.view.id }}/supprimer" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="retour" value="{{ current_url }}">
-          <button type="submit" class="chrono-links__remove" aria-label="Retirer le lien vers {{ item.view.event.title }}">{{ ui("close") }}</button>
+          <button type="submit" class="chrono-links__remove" aria-label="Remove the link to {{ item.view.event.title }}">{{ ui("close") }}</button>
         </form>
         {% endif %}
       </li>
@@ -54,7 +54,7 @@
 
   {% if fiches %}
   <section class="chrono-detail__block" aria-labelledby="fiches-liees-evenement">
-    <h3 class="chrono-detail__subtitle" id="fiches-liees-evenement">Fiches liées</h3>
+    <h3 class="chrono-detail__subtitle" id="fiches-liees-evenement">Related Articles</h3>
     <ul class="chrono-links">
       {% for item in fiches %}
       <li>
@@ -64,7 +64,7 @@
         <form method="post" action="{{ base }}/evenements/{{ event.id }}/fiches/{{ item.fiche.id }}/supprimer" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="retour" value="{{ current_url }}">
-          <button type="submit" class="chrono-links__remove" aria-label="Retirer la fiche {{ item.fiche.title }}">{{ ui("close") }}</button>
+          <button type="submit" class="chrono-links__remove" aria-label="Remove the article {{ item.fiche.title }}">{{ ui("close") }}</button>
         </form>
         {% endif %}
       </li>
@@ -74,15 +74,15 @@
   {% endif %}
 
   {% if not standalone %}
-  <p class="chrono-detail__permalink"><a href="{{ base }}/evenements/{{ event.id }}">Ouvrir la page de l'événement</a></p>
+  <p class="chrono-detail__permalink"><a href="{{ base }}/evenements/{{ event.id }}">Open the Event Page</a></p>
   {% endif %}
 
   {% if dm %}
   <section class="chrono-admin" aria-labelledby="gestion-evenement">
-    <h3 class="chrono-admin__title" id="gestion-evenement">Gestion du MJ</h3>
+    <h3 class="chrono-admin__title" id="gestion-evenement">DM Controls</h3>
     {% if edit_url %}
-    <a class="chrono-admin__wa" href="{{ edit_url }}" target="_blank" rel="noopener noreferrer">{{ ui("external") }}Modifier sur World Anvil</a>
-    <p class="field__hint">Titre, dates, lieu, résumé et importance se modifient sur World Anvil, puis Synchroniser.</p>
+    <a class="chrono-admin__wa" href="{{ edit_url }}" target="_blank" rel="noopener noreferrer">{{ ui("external") }}Edit on World Anvil</a>
+    <p class="field__hint">Title, dates, place, summary and importance are edited on World Anvil, then Sync.</p>
     {% endif %}
     <div class="chrono-admin__actions">
       <form method="post" action="{{ base }}/evenements/{{ event.id }}/visibilite" class="inline-form">
@@ -90,76 +90,76 @@
         <input type="hidden" name="retour" value="{{ current_url }}">
         {% if event.visibility == "mj" %}
         <input type="hidden" name="visibility" value="joueurs">
-        <button type="submit" class="btn">Révéler aux joueurs</button>
+        <button type="submit" class="btn">Reveal to Players</button>
         {% else %}
         <input type="hidden" name="visibility" value="mj">
-        <button type="submit" class="btn btn--danger">Masquer</button>
+        <button type="submit" class="btn btn--danger">Hide</button>
         {% endif %}
       </form>
     </div>
 
     <details class="chrono-admin__section">
-      <summary>Chronique et ordre {{ ui("chevron") }}</summary>
+      <summary>Chronicle and Order {{ ui("chevron") }}</summary>
       <form method="post" action="{{ base }}/evenements/{{ event.id }}/chronique" class="form chrono-admin__form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="retour" value="{{ current_url }}">
-        <label class="checkbox"><input type="checkbox" name="chronicle" value="1" {% if event.chronicle %}checked{% endif %}> Chronique de la campagne</label>
+        <label class="checkbox"><input type="checkbox" name="chronicle" value="1" {% if event.chronicle %}checked{% endif %}> Campaign chronicle</label>
         <div class="chrono-admin__grid">
           <div class="field">
-            <label for="chrono-session-{{ event.id }}">Séance</label>
+            <label for="chrono-session-{{ event.id }}">Session</label>
             <input id="chrono-session-{{ event.id }}" type="number" name="session" min="1" max="999" inputmode="numeric" value="{{ event.session or '' }}">
           </div>
           <div class="field">
-            <label for="chrono-day-{{ event.id }}">Jour</label>
+            <label for="chrono-day-{{ event.id }}">Day</label>
             <select id="chrono-day-{{ event.id }}" name="day">
               <option value="">—</option>
-              {% for day in ("J1", "J2") %}<option value="{{ day }}" {% if event.day == day %}selected{% endif %}>{{ day }}</option>{% endfor %}
+              {% for day in ("J1", "J2") %}<option value="{{ day }}" {% if event.day == day %}selected{% endif %}>Day {{ day[1:] }}</option>{% endfor %}
             </select>
           </div>
           <div class="field">
-            <label for="chrono-order-{{ event.id }}">Ordre</label>
+            <label for="chrono-order-{{ event.id }}">Order</label>
             <input id="chrono-order-{{ event.id }}" type="number" name="order" step="1" inputmode="numeric" value="{{ event.sort_order }}" required>
           </div>
         </div>
-        <p class="field__hint">L'ordre départage les événements d'une même année et d'un même jour.</p>
-        <button type="submit" class="btn btn--primary">Enregistrer</button>
+        <p class="field__hint">The order breaks ties between events of the same year and day.</p>
+        <button type="submit" class="btn btn--primary">Save</button>
       </form>
     </details>
 
     <details class="chrono-admin__section">
-      <summary>Lier un événement {{ ui("chevron") }}</summary>
+      <summary>Link an Event {{ ui("chevron") }}</summary>
       <form method="post" action="{{ base }}/evenements/{{ event.id }}/liens" class="form chrono-admin__form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="retour" value="{{ current_url }}">
         <div class="field">
-          <label for="chrono-link-{{ event.id }}">Événement</label>
+          <label for="chrono-link-{{ event.id }}">Event</label>
           <select id="chrono-link-{{ event.id }}" name="target_id" required>
-            <option value="">Choisir…</option>
+            <option value="">Choose…</option>
             {% for option in link_options %}<option value="{{ option.id }}">{{ year_label(option.event.start_year) }} · {{ option.event.title }}</option>{% endfor %}
           </select>
         </div>
-        <button type="submit" class="btn">{{ ui("link") }}Lier</button>
+        <button type="submit" class="btn">{{ ui("link") }}Link</button>
       </form>
-      <p class="field__hint">Les liens « Lié à » venus de World Anvil se modifient sur World Anvil.</p>
+      <p class="field__hint">“Related to” links that come from World Anvil are edited on World Anvil.</p>
     </details>
 
     <details class="chrono-admin__section">
-      <summary>Lier une fiche {{ ui("chevron") }}</summary>
+      <summary>Link an Article {{ ui("chevron") }}</summary>
       <form method="post" action="{{ base }}/evenements/{{ event.id }}/fiches" class="form chrono-admin__form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="retour" value="{{ current_url }}">
         <div class="field">
-          <label for="chrono-fiche-{{ event.id }}">Fiche World Anvil</label>
+          <label for="chrono-fiche-{{ event.id }}">World Anvil Article</label>
           <select id="chrono-fiche-{{ event.id }}" name="article_id">
-            <option value="">Aucune (titre libre ci-dessous)</option>
+            <option value="">None (free title below)</option>
             {% for article in fiche_options %}<option value="{{ article.wa_id }}">{{ article.title }}</option>{% endfor %}
           </select>
         </div>
         <div class="field">
-          <label for="chrono-fiche-titre-{{ event.id }}">Ou titre libre</label>
+          <label for="chrono-fiche-titre-{{ event.id }}">Or a free title</label>
           <input id="chrono-fiche-titre-{{ event.id }}" type="text" name="title" maxlength="300" autocomplete="off">
         </div>
-        <button type="submit" class="btn">{{ ui("scroll") }}Lier la fiche</button>
+        <button type="submit" class="btn">{{ ui("scroll") }}Link Article</button>
       </form>
     </details>
   </section>

@@ -1,15 +1,15 @@
 {% from "components/icons.html" import ui %}
 {% from "components/ui.html" import empty_state %}
 {% from "lore/_story_form.html" import story_fields %}
-<p class="lore-intro reveal reveal-delay-1">Ce qu'on lit dans les livres du monde : des sources en jeu, écrites par des mains du monde, pas forcément exactes.</p>
+<p class="lore-intro reveal reveal-delay-1">What the books of the world say: in-game sources, written by hands of the world, not always accurate.</p>
 {% if dm %}
 <details class="relation-edit relation-edit--new lore-new">
-  <summary class="btn">Nouvel ouvrage</summary>
+  <summary class="btn">New Book</summary>
   <form method="post" action="/mj/lore/recits" class="form relation-form lore-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="kind" value="ouvrage">
     {{ story_fields(story_form, "book-new", none, "ouvrage") }}
-    <div class="row"><button type="submit" class="btn btn--primary">Créer l'ouvrage</button></div>
+    <div class="row"><button type="submit" class="btn btn--primary">Create Book</button></div>
   </form>
 </details>
 {% endif %}
@@ -23,8 +23,8 @@
       <span class="lore-book__body">
         <span class="lore-book__title">{{ story.title }}</span>
         <span class="lore-book__meta">
-          <span class="pill pill--muted">{{ item.parts | length }} partie{{ "s" if item.parts | length != 1 }}</span>
-          {% if dm and story.gm_only %}<span class="pill pill--danger">MJ seulement</span>{% endif %}
+          <span class="pill pill--muted">{{ item.parts | length }} part{{ "s" if item.parts | length != 1 }}</span>
+          {% if dm and story.gm_only %}<span class="pill pill--danger">DM Only</span>{% endif %}
         </span>
       </span>
       <span class="lore-half__chevron" aria-hidden="true">{{ ui("chevron") }}</span>
@@ -33,7 +33,7 @@
   {% endfor %}
 </ol>
 {% elif dm %}
-{{ empty_state("Aucun ouvrage", "Ajoutez un ouvrage, ou utilisez « Ajouter au Lore » depuis la fiche d'un livre.", "scroll") }}
+{{ empty_state("No Books", "Add a book, or use “Add to Lore” from a book's article.", "scroll") }}
 {% else %}
-{{ empty_state("Aucun ouvrage", "Votre personnage n'a encore lu aucun livre que votre MJ a partagé.", "scroll") }}
+{{ empty_state("No Books", "Your character has not read any book your DM has shared yet.", "scroll") }}
 {% endif %}
