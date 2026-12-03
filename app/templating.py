@@ -115,11 +115,23 @@ def flash(request: Request, message: str, kind: str = "success") -> None:
     request.session[FLASH_SESSION_KEY] = {"message": message, "kind": kind}
 
 
+def _battle_dot(request: Request) -> bool:
+    """True when a battle is running with a token of the current player (Map dot)."""
+    user = getattr(request.state, "user", None)
+    db = getattr(request.state, "db", None)
+    if user is None or db is None or user.is_dm:
+        return False
+    from app.services.battles import player_token  # imported here: avoids an import cycle
+
+    return player_token(db, user) is not None
+
+
 def _context(request: Request) -> dict[str, Any]:
     return {
         "csrf_token": get_csrf_token(request),
         "current_user": getattr(request.state, "user", None),
         "pop_flash": lambda: request.session.pop(FLASH_SESSION_KEY, None),
+        "battle_dot": lambda: _battle_dot(request),
     }
 
 
@@ -154,7 +166,7 @@ templates.env.globals.update(
         "SECTIONS_BY_KEY": SECTIONS_BY_KEY,
         "ADVENTURE_KEY": ADVENTURE_KEY,
         "section_types": section_types,
-        "ASSET_VERSION": "29",
+        "ASSET_VERSION": "30",
         "year_label": format_year,
         "span_label": format_span,
         "duration_label": format_duration,

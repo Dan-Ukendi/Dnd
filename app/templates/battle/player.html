@@ -1,7 +1,6 @@
-{% extends "base.html" %}
-{% from "components/ui.html" import page_head %}
-{% block title %}Combat{% endblock %}
-{% block content %}
-{{ page_head(battle.name if battle else "Combat", eyebrow="Battlefield") }}
+{% extends "player/session_layout.html" %}
+{% block title %}Map{% endblock %}
+{% block session %}
+<h1 class="session-title">{{ battle.name if battle else "Map" }}</h1>
 {% include "battle/_player_view.html" %}
 {% endblock %}

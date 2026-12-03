@@ -175,14 +175,13 @@ def test_caracteristique_is_an_action_type() -> None:
     assert normalize_action_kind("sans action") == "free"
 
 
-@pytest.mark.parametrize("viewer", ["keator", "maitre"])
 def test_actions_tab_renders_nested_dropdowns(
-    client: TestClient, db: Session, table: Table, viewer: str
+    client: TestClient, db: Session, table: Table
 ) -> None:
+    """DM area accordion; players get the Session Actions grid (tests/test_player_session.py)."""
     import_dossier(db, copy.deepcopy(ACTIONS))
-    login(client, viewer)
-    path = "/joueur" if viewer == "keator" else f"/mj/articles/{table.khaetar.wa_id}"
-    page = client.get(path).text
+    login(client, "maitre")
+    page = client.get(f"/mj/articles/{table.khaetar.wa_id}").text
     block = _actions_block(page)
     groups = re.findall(r'<details class="action-group action-group--(\w+)"', block)
     assert groups == ["action", "bonus", "reaction", "free"]
@@ -218,7 +217,9 @@ def test_players_never_get_dm_only_content(
     db.add(CharacterArticle(character_id=table.zilvra.id, article_id=table.khaetar.wa_id))
     db.commit()
     login(client, "keator")
-    own = html.unescape(client.get("/joueur").text)
+    own = html.unescape(
+        client.get("/joueur/actions").text + client.get("/joueur/profil/histoire").text
+    )
     assert "Fiole d'acide" in own and "Le lynchage et le pacte" in own
     assert "Le patron est un secret." not in own
     assert "DM Notes" not in own

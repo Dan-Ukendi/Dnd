@@ -180,10 +180,10 @@ def test_owner_reads_his_events_with_links_to_accessible_fiches_only(
     db.add(CharacterArticle(character_id=table.keator.id, article_id=table.krateros.wa_id))
     db.commit()
     login(client, "keator")
-    for path in ("/joueur", f"/joueur/articles/{table.khaetar.wa_id}"):
+    for path in ("/joueur/profil/histoire",):
         page = client.get(path).text
         assert ">Backstory<" in page
-        assert "Notable Events" in page
+        assert "Key Events" in page
         assert "appelle Khaetar Voss." in page
         assert "Au Temple Blanc d&#39;Arès" in page
         assert "Le Gage d" in page
@@ -203,7 +203,7 @@ def test_other_players_never_see_the_events(client: TestClient, db: Session, tab
     db.add(CharacterArticle(character_id=table.zilvra.id, article_id=table.khaetar.wa_id))
     db.commit()
     login(client, "zilvra")
-    for path in ("/joueur", f"/joueur/articles/{table.khaetar.wa_id}"):
+    for path in ("/joueur/profil/histoire", f"/joueur/articles/{table.khaetar.wa_id}"):
         page = client.get(path).text
         assert "Au Temple Blanc" not in page
         assert "Un vieux prêtre le prend à part." not in page

@@ -22,17 +22,21 @@
   <link rel="stylesheet" href="/static/css/lore.css?v={{ ASSET_VERSION }}">
   <link rel="stylesheet" href="/static/css/monde.css?v={{ ASSET_VERSION }}">
   <link rel="stylesheet" href="/static/css/fiches.css?v={{ ASSET_VERSION }}">
+  <link rel="stylesheet" href="/static/css/session.css?v={{ ASSET_VERSION }}">
   <script src="/static/vendor/htmx.min.js?v=2.0.4" defer></script>
   <script src="/static/app.js?v={{ ASSET_VERSION }}" defer></script>
 </head>
-<body hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
+{% set is_player = current_user and not current_user.is_dm %}
+{% set is_session = is_player and session_mode is defined and session_mode %}
+{% set path = request.url.path %}
+{% if nav is defined and nav %}{% set nav_key = nav %}{% elif path.startswith("/joueur/combat") %}{% set nav_key = "map" %}{% else %}{% set nav_key = "profile" %}{% endif %}
+<body hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% if is_player %} class="player{% if is_session %} player--session{% endif %}"{% endif %}>
 {% block body %}
   <a class="skip-link" href="#contenu">Skip to content</a>
   <header class="site-header">
     <div class="site-header__inner">
       <a class="brand" href="/">{{ emblem() }}<span>{{ APP_TITLE }}</span></a>
       {% if current_user %}
-      {% set path = request.url.path %}
       <nav class="nav" aria-label="Main navigation">
         {% if current_user.is_dm %}
         <a href="/mj" {% if path == "/mj" %}aria-current="page"{% endif %}>{{ ui("hearth") }}Home</a>
@@ -42,12 +46,15 @@
         <a href="/mj/joueurs" {% if path.startswith("/mj/joueurs") %}aria-current="page"{% endif %}>{{ ui("users") }}Players</a>
         <a href="/mj/personnages" {% if path.startswith("/mj/personnages") %}aria-current="page"{% endif %}>{{ ui("mask") }}Player Characters</a>
         {% else %}
-        <a href="/joueur" {% if path == "/joueur" %}aria-current="page"{% endif %}>{{ ui("mask") }}My Character</a>
+        <a href="/joueur/jets" {% if nav_key == "rolls" %}aria-current="page"{% endif %}>{{ ui("dice") }}Rolls</a>
+        <a href="/joueur/actions" {% if nav_key == "actions" %}aria-current="page"{% endif %}>{{ ui("sword") }}Actions</a>
+        <a href="/joueur/fiche" {% if nav_key == "sheet" %}aria-current="page"{% endif %}>{{ ui("sheet") }}Sheet</a>
+        <a href="/joueur/combat" {% if nav_key == "map" %}aria-current="page"{% endif %}>{{ ui("map") }}Map</a>
+        <a href="/joueur/profil" {% if path.startswith("/joueur/profil") %}aria-current="page"{% endif %}>{{ ui("mask") }}Profile</a>
         <a href="/joueur/articles?section={{ ADVENTURE_KEY }}" {% if path == "/joueur/articles" and request.query_params.get("section") == ADVENTURE_KEY %}aria-current="page"{% endif %}>{{ ui("compass") }}{{ SECTIONS_BY_KEY[ADVENTURE_KEY].label }}</a>
         <a href="/joueur/articles?section=personnage" {% if path == "/joueur/articles" and request.query_params.get("section") == "personnage" %}aria-current="page"{% endif %}>{{ ui("users") }}{{ SECTIONS_BY_KEY["personnage"].label }}</a>
         <a href="/joueur/articles" {% if path.startswith("/joueur/articles") and request.query_params.get("section") not in (ADVENTURE_KEY, "personnage") %}aria-current="page"{% endif %}>{{ ui("scroll") }}My Archives</a>
         <a href="/joueur/chronologie" {% if path.startswith("/joueur/chronologie") %}aria-current="page"{% endif %}>{{ ui("hourglass") }}Chronology</a>
-        <a href="/joueur/combat" {% if path.startswith("/joueur/combat") %}aria-current="page"{% endif %}>{{ ui("map") }}Combat</a>
         {% if not is_master_key_session(request) %}<a href="/joueur/mot-de-passe" {% if path == "/joueur/mot-de-passe" %}aria-current="page"{% endif %}>{{ ui("key") }}PIN</a>{% endif %}
         {% endif %}
         <form method="post" action="/deconnexion">
@@ -66,6 +73,24 @@
   <footer class="site-footer">
     <a href="/credits"{% if request.url.path == "/credits" %} aria-current="page"{% endif %}>Credits and Licenses</a>
   </footer>
+  {% endif %}
+  {% if is_player %}
+  <div class="toast" role="status" aria-live="polite" data-toast>
+    <div class="toast__panel" data-toast-panel hidden>
+      <p class="toast__message" data-toast-message></p>
+      <button type="button" class="toast__undo" data-toast-undo hidden>Undo</button>
+      <button type="button" class="toast__close" data-toast-close aria-label="Dismiss">{{ ui("close") }}</button>
+    </div>
+  </div>
+  {% set map_dot = battle_dot() %}
+  <nav class="bottom-nav" aria-label="Player">
+    {% for key, href, icon, label in [("rolls", "/joueur/jets", "dice", "Rolls"), ("actions", "/joueur/actions", "sword", "Actions"), ("sheet", "/joueur/fiche", "sheet", "Sheet"), ("map", "/joueur/combat", "map", "Map"), ("profile", "/joueur/profil", "mask", "Profile")] %}
+    <a class="bottom-nav__item" href="{{ href }}"{% if nav_key == key %} aria-current="page"{% endif %}>
+      <span class="bottom-nav__icon">{{ ui(icon) }}{% if key == "map" and map_dot %}<span class="bottom-nav__dot"></span>{% endif %}</span>
+      <span class="bottom-nav__label">{{ label }}{% if key == "map" and map_dot %}<span class="visually-hidden"> (battle in progress)</span>{% endif %}</span>
+    </a>
+    {% endfor %}
+  </nav>
   {% endif %}
 {% endblock %}
 </body>

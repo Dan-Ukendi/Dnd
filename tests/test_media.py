@@ -238,7 +238,7 @@ def test_pdf_is_served_as_attachment(client: TestClient, media_world: MediaWorld
 
 def test_player_fiche_shows_portrait_and_sheet(client: TestClient, media_world: MediaWorld) -> None:
     login(client, "alice")
-    page = client.get("/joueur").text
+    page = client.get("/joueur/profil").text
     assert f"/media/{media_world.alice_portrait.id}/thumb" in page
     assert f"/media/{media_world.alice_sheet.id}/full" in page
     assert "Character Sheet (PDF)" in page

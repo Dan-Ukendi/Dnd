@@ -318,6 +318,8 @@ class ActionView:
     spell: play_rules.SpellInfo | None = None
     resource: play_rules.Pool | None = None
     definition: rules_reference.RulesEntry | None = None
+    kind: str = "action"
+    text_source: str = ""
 
     @property
     def damage_rolls(self) -> list[str]:
@@ -1086,6 +1088,8 @@ def build_dossier(
                 play_rules.spell_info(sheet, action),
                 play_rules.linked_resource(sheet, action),
                 rules_reference.lookup(action.name),
+                action.kind,
+                action.text or "",
             )
         )
     action_groups = [

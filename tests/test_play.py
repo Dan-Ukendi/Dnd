@@ -1,7 +1,6 @@
 import copy
 import json
 import random
-import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -421,8 +420,8 @@ def test_roll_endpoint_returns_the_detailed_result(
     client: TestClient, db: Session, table: Table, rolls: list[int]
 ) -> None:
     _imported(db, KHAETAR)
-    login(client, "keator")
-    token = _token(client)
+    login(client, "maitre")
+    token = csrf_token(client, "/mj")
     rolls.extend([20])
     response = _htmx(
         client,
@@ -465,9 +464,8 @@ def test_owner_changes_hit_points_through_htmx(
     path = f"/jeu/{table.keator.id}/pv"
     response = _htmx(client, path, {"operation": "degats", "amount": "7"}, token)
     assert response.status_code == 200
-    assert (
-        f'id="play-{table.keator.id}"' in response.text and "<strong>17</strong>" in response.text
-    )
+    assert f'id="pl-hp-{table.keator.id}"' in response.text
+    assert "<strong>17</strong>" in response.text
     message = json.loads(response.headers["HX-Trigger"])["play-message"]
     assert message["kind"] == "success" and "17 / 24 HP" in message["text"]
     refused = _htmx(client, path, {"operation": "degats", "amount": "0"}, token)
@@ -477,7 +475,7 @@ def test_owner_changes_hit_points_through_htmx(
         data={"operation": "soins", "amount": "3", "csrf_token": token},
         follow_redirects=False,
     )
-    assert plain.status_code == 303 and plain.headers["location"] == "/joueur#actions"
+    assert plain.status_code == 303 and plain.headers["location"] == "/joueur/fiche"
     db.expire_all()
     assert db.get(CharacterPlayState, table.keator.id).current_hp == 20
 
@@ -593,38 +591,34 @@ def test_passwordless_sessions_can_play(
         ).status_code
         == 404
     )
-    assert _htmx(client, "/des", {"expression": "1d6"}, token).status_code == 200
+    assert _htmx(client, "/des", {"expression": "1d6"}, token).status_code == 404
 
 
 # Rendering
 
 
-def test_dossier_shows_roll_buttons_and_the_play_panel(
+def test_session_pages_show_roll_values_and_record_controls(
     client: TestClient, db: Session, table: Table
 ) -> None:
     _imported(db, KHAETAR)
     login(client, "keator")
-    page = client.get("/joueur").text
-    assert f'id="play-{table.keator.id}"' in page
-    attack = (
-        'data-roll="+5" data-roll-kind="attack" data-roll-label="Arme de pacte : grande hache"'
-        ' data-roll-damage="1d12+3"'
+    actions = client.get("/joueur/actions").text
+    assert "d20 + 5 · 1d12 + 3 tranchants (+2 contre la cible maudite)" in actions
+    assert (
+        "Cast with" in actions
+        and 'value="free:represailles-infernales-sans-emplacement"' in actions
     )
-    assert attack in page
-    assert re.search(
-        r'data-roll="1d12\+3" data-roll-kind="damage"[^>]*>1d12 \+ 3</button> tranchants', page
-    )
-    assert 'data-roll="2d10"' in page and 'data-roll="3d10"' in page
-    assert 'data-roll="+1" data-roll-kind="initiative"' in page
-    assert "Cast with" in page and 'value="free:represailles-infernales-sans-emplacement"' in page
     assert (
         f'action="/jeu/{table.keator.id}/ressources/malediction-de-la-lame-maudite/utiliser"'
-        in page
+        in actions
     )
-    assert "Hit Dice to spend" in page and "data-dice-scope" in page
-    assert "Inspiration" in page
+    sheet = client.get("/joueur/fiche").text
+    assert "Hit Dice to spend" in sheet and "Inspiration" in sheet
+    assert "d20 + 1" in sheet
+    for page in (actions, sheet):
+        assert "data-roll" not in page and "data-dice-scope" not in page
     fiche = client.get(f"/joueur/articles/{table.khaetar.wa_id}").text
-    assert f'id="play-{table.keator.id}"' in fiche
+    assert f'id="play-{table.keator.id}"' not in fiche and "Occultiste." in fiche
 
 
 def test_dm_page_has_the_panel_without_bare_numbers(

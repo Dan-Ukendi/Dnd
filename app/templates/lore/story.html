@@ -6,7 +6,7 @@
 {% block title %}{{ (current.entry.title ~ " · " if current and parts | length > 1 else "") ~ story.title }}{% endblock %}
 {% block main_attrs %}data-section="lore"{% endblock %}
 {% block content %}
-{% set crumbs = [("Home", "/mj")] if dm else [("My Character", "/joueur"), ("My Archives", "/joueur/articles")] %}
+{% set crumbs = [("Home", "/mj")] if dm else [("Profile", "/joueur/profil"), ("My Archives", "/joueur/articles")] %}
 {% set _ = crumbs.append(("Lore", lore_home)) %}
 {% set _ = crumbs.append(("Books" if is_book else "Legends", list_href)) %}
 {% if view.group %}{% set _ = crumbs.append((view.group.title, list_href ~ "#lore-bloc-" ~ view.group.id)) %}{% endif %}

@@ -52,6 +52,20 @@ class Table:
     khaetar: WaArticle
 
 
+PLAYER_PAGES = (
+    "/joueur/actions",
+    "/joueur/fiche",
+    "/joueur/profil",
+    "/joueur/profil/histoire",
+    "/joueur/profil/relations",
+)
+
+
+def _player_pages(client: TestClient) -> str:
+    """Everything the player sees of their character (Session and Profile pages)."""
+    return "".join(client.get(path).text for path in PLAYER_PAGES)
+
+
 @pytest.fixture
 def table(db: Session) -> Table:
     make_user(db, "maitre", Role.DM)
@@ -136,7 +150,7 @@ def test_invalid_dossiers_are_rejected(db: Session, table: Table, change: dict[s
 def test_owner_sees_the_dossier_tabs(client: TestClient, db: Session, table: Table) -> None:
     import_dossier(db, copy.deepcopy(DOSSIER))
     login(client, "keator")
-    page = client.get("/joueur").text
+    page = _player_pages(client)
     for label in ("Relationships", "Story", "Inventory"):
         assert f">{label}<" in page
     assert "Né orphelin dans le Khaanat." in page
@@ -144,7 +158,7 @@ def test_owner_sees_the_dossier_tabs(client: TestClient, db: Session, table: Tab
     assert "<script>alert" not in page
     assert f'href="/joueur/articles/{table.krateros.wa_id}"' not in page
     own = client.get(f"/joueur/articles/{table.khaetar.wa_id}").text
-    assert "Né orphelin dans le Khaanat." in own
+    assert "Occultiste tieffelin." in own
 
 
 def test_relation_links_only_to_accessible_fiches(
@@ -154,7 +168,7 @@ def test_relation_links_only_to_accessible_fiches(
     db.add(CharacterArticle(character_id=table.keator.id, article_id=table.krateros.wa_id))
     db.commit()
     login(client, "keator")
-    assert f'href="/joueur/articles/{table.krateros.wa_id}"' in client.get("/joueur").text
+    assert f'href="/joueur/articles/{table.krateros.wa_id}"' in _player_pages(client)
 
 
 def test_other_players_never_see_the_dossier(client: TestClient, db: Session, table: Table) -> None:
@@ -184,7 +198,7 @@ def test_empty_dossier_shows_placeholders_for_characters(
     client: TestClient, db: Session, table: Table
 ) -> None:
     login(client, "keator")
-    page = client.get("/joueur").text
+    page = _player_pages(client)
     assert "No Relationships Recorded" in page
     assert "Story Not Yet Written" in page
     assert "Empty Pack" in page
@@ -285,10 +299,10 @@ def test_actions_tab_is_shown_to_owner_and_dm_only(
     db.add(CharacterArticle(character_id=table.zilvra.id, article_id=table.khaetar.wa_id))
     db.commit()
     login(client, "keator")
-    page = client.get("/joueur").text
+    page = _player_pages(client)
     assert ">Actions<" in page
     assert "Trait de feu" in page
-    assert "Emplacements de pacte (niv. 2)" in page
+    assert "Pact Magic, Level 2" in page
     login(other_client, "zilvra")
     shared = other_client.get(f"/joueur/articles/{table.khaetar.wa_id}").text
     assert "Trait de feu" not in shared
@@ -346,8 +360,7 @@ def test_aliases_are_shown_to_the_dm_and_the_owner_only(
     db.add(CharacterArticle(character_id=table.zilvra.id, article_id=table.khaetar.wa_id))
     db.commit()
     login(client, "keator")
-    assert "Maelys (faux nom), Le Cornu" in client.get("/joueur").text
-    assert "Maelys (faux nom)" in client.get(f"/joueur/articles/{table.khaetar.wa_id}").text
+    assert "Maelys (faux nom), Le Cornu" in client.get("/joueur/profil").text
     login(other_client, "zilvra")
     assert "Maelys" not in other_client.get(f"/joueur/articles/{table.khaetar.wa_id}").text
     client.post("/deconnexion", data={"csrf_token": csrf_token(client, "/joueur")})
@@ -362,8 +375,7 @@ def test_gm_notes_never_reach_players(
     db.add(CharacterArticle(character_id=table.zilvra.id, article_id=table.khaetar.wa_id))
     db.commit()
     login(client, "keator")
-    for path in ("/joueur", f"/joueur/articles/{table.khaetar.wa_id}"):
-        page = client.get(path).text
+    for page in (_player_pages(client),):
         assert "Vieux et discret." in page
         assert "Vend ses secrets" not in page
         assert "Murmure la nuit." not in page

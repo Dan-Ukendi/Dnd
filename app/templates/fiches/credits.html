@@ -2,7 +2,7 @@
 {% from "components/ui.html" import breadcrumb, page_head %}
 {% block title %}Credits{% endblock %}
 {% block content %}
-{{ breadcrumb([("Home" if home == "/mj" else "My Character", home), ("Credits", "")]) }}
+{{ breadcrumb([("Home" if home == "/mj" else "Profile", "/mj" if home == "/mj" else "/joueur/profil"), ("Credits", "")]) }}
 {{ page_head("Credits", eyebrow="Archives", lead="The sources of the stat blocks and their licenses.") }}
 <div class="credits">
   <p class="credits__intro">The stat blocks come from the books below, mostly through the <a href="{{ catalogue_url }}" rel="noopener noreferrer" target="_blank">{{ catalogue_name }}</a> catalog. Each stat block names its source in its footer.</p>

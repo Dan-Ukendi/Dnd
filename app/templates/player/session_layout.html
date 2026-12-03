@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% import "components/session.html" as s with context %}
+{% block main_attrs %}data-session{% endblock %}
+{% block content %}
+{% if view %}{{ s.vitals(view.vitals) }}{% endif %}
+{% block session %}{% endblock %}
+{% if view %}{{ s.session_sheets(view) }}{% endif %}
+{% endblock %}

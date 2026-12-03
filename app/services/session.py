@@ -1,0 +1,511 @@
+"""View models of the player's Session mode (Rolls, Actions, Sheet) and Profile pages.
+
+Players roll physical dice: these views only say what to roll and what to add, and the play state
+records what they spend. Built from a `Dossier` (app/services/dossiers.py) and the play rules.
+"""
+
+import re
+from dataclasses import dataclass, field
+
+from markupsafe import Markup
+
+from app.models import Character
+from app.services import dice
+from app.services import play as play_rules
+from app.services.dossiers import ActionView, Dossier
+from app.services.rolls import SKILLS, Roll, RollSheet
+from app.services.units import metric
+from app.worldanvil.bbcode import RenderContext, render_bbcode
+
+MINUS = "−"
+ECONOMY: tuple[tuple[str, str], ...] = (
+    ("action", "Action"),
+    ("bonus", "Bonus Action"),
+    ("reaction", "Reaction"),
+    ("free", "Features"),
+)
+GROUPS: tuple[tuple[str, str], ...] = (
+    ("attack", "Attacks"),
+    ("spell", "Spells"),
+    ("other", "Other"),
+    ("feature", "Features"),
+)
+IDENTITY_SECTIONS = ("Appearance", "Personality", "Themes", "Allies & Organizations")
+FACT_RE = re.compile(
+    r"\[b\](Casting Time|Components|Duration):\[/b\]\s*(.+?)\.(?=\s*\[b\]|\s*\n|\s*$)"
+)
+HIGHER_RE = re.compile(
+    r"^\[b\](Using a Higher-Level Spell Slot|Cantrip Upgrade):?\[/b\]:?\s*", re.I
+)
+NOTE_RE = re.compile(r"^\[i\](.*)\[/i\]$", re.S)
+ITEM_CATEGORY_RE = re.compile(r"^(?:homebrew\s+)?item\b", re.I)
+
+
+def d20(modifier: str | int | None) -> str:
+    """« d20 + 5 », « d20 - 1 » (with a real minus sign), « d20 + 0 »."""
+    value = modifier if isinstance(modifier, int) else dice.parse_modifier(str(modifier or ""))
+    value = value or 0
+    return f"d20 {'+' if value >= 0 else MINUS} {abs(value)}"
+
+
+def save_text(save: str | None) -> str | None:
+    """« WIS 14 » -> « WIS, DC 14 »."""
+    if not save:
+        return None
+    match = re.match(r"^\s*([A-Za-z]{3})\s+(\d{1,2})\s*$", save)
+    return f"{match.group(1).upper()}, DC {match.group(2)}" if match else save
+
+
+@dataclass(frozen=True)
+class PoolChip:
+    key: str
+    label: str
+    short: str
+    left: int
+    total: int
+    pips: list[bool]
+    large: bool
+    is_slot: bool
+
+
+@dataclass(frozen=True)
+class CastChoice:
+    value: str
+    label: str
+    button: str
+    pool: PoolChip | None
+    available: bool
+
+
+@dataclass(frozen=True)
+class ActionTile:
+    id: int
+    name: str
+    category: str
+    economy: str
+    group: str
+    level: int | None
+    icon: str
+    tone: str
+    concentration: bool
+    key_line: str
+    cost: str
+    available: bool
+    reason: str | None
+    to_hit: str | None
+    damage: str | None
+    save: str | None
+    facts: list[tuple[str, str]]
+    choices: list[CastChoice]
+    resource: PoolChip | None
+    at_will: bool
+    rules_html: Markup
+    higher_label: str | None
+    higher_html: Markup
+    note_html: Markup
+    reference: object | None = None
+
+    @property
+    def default_choice(self) -> CastChoice | None:
+        return next((choice for choice in self.choices if choice.available), None)
+
+
+@dataclass(frozen=True)
+class TileGroup:
+    key: str
+    label: str
+    tiles: list[ActionTile]
+
+
+@dataclass(frozen=True)
+class Vitals:
+    character_id: int
+    hp: int | None
+    max_hp: int | None
+    temp_hp: int
+    hp_percent: int
+    armor_class: str | None
+    slots: list[PoolChip]
+
+    @property
+    def down(self) -> bool:
+        return self.hp == 0
+
+
+@dataclass(frozen=True)
+class RollEntry:
+    name: str
+    ability: str
+    level: str
+    level_label: str | None
+    value: str
+    kind: str
+
+
+@dataclass(frozen=True)
+class AbilityPanel:
+    key: str
+    name: str
+    abbreviation: str
+    score: str | None
+    modifier: str
+    value: str
+    special: list[RollEntry]
+    skills: list[RollEntry]
+    passives: list[tuple[str, int]]
+
+
+@dataclass(frozen=True)
+class RollsView:
+    initiative: str | None
+    finder: list[RollEntry]
+    proficiencies: list[RollEntry]
+    abilities: list[AbilityPanel]
+    proficiency_bonus: str | None
+
+
+@dataclass(frozen=True)
+class SessionView:
+    character: Character
+    dossier: Dossier
+    vitals: Vitals
+    tiles: list[ActionTile]
+    groups: list[TileGroup]
+    economy_counts: list[tuple[str, str, int]]
+    strip: list[PoolChip]
+    rolls: RollsView | None
+    combat_cells: list[tuple[str, str]]
+    sheet_sections: list[tuple[str, Markup]]
+    identity_sections: list[tuple[str, Markup]]
+    identity_rows: list[tuple[str, str]]
+    items: list = field(default_factory=list)
+
+
+def _chip(pool: play_rules.PoolView) -> PoolChip:
+    if pool.label.startswith("Pact"):
+        short = "Pact"
+    elif pool.label.startswith("Level "):
+        short = "L" + pool.label.split(" ", 1)[1]
+    else:
+        short = pool.name
+    return PoolChip(
+        pool.key,
+        pool.label,
+        short,
+        pool.left,
+        pool.total,
+        pool.pips,
+        pool.large,
+        pool.label != pool.name,
+    )
+
+
+def vitals_of(dossier: Dossier) -> Vitals:
+    play = dossier.play
+    armor = next((stat.value for stat in dossier.combat_stats if stat.key == "armor_class"), None)
+    return Vitals(
+        dossier.character.id,
+        play.hp if play else None,
+        play.max_hp if play else None,
+        play.temp_hp if play else 0,
+        play.hp_percent if play else 0,
+        armor,
+        [_chip(pool) for pool in (play.slots if play else [])],
+    )
+
+
+def _split_text(
+    text: str, context: RenderContext
+) -> tuple[list[tuple[str, str]], Markup, str | None, Markup, Markup]:
+    """Facts (Casting Time, Components, Duration), rules text, higher-level text, DM's note."""
+    facts: list[tuple[str, str]] = []
+    rules: list[str] = []
+    higher_label: str | None = None
+    higher: list[str] = []
+    notes: list[str] = []
+    for paragraph in re.split(r"\n\s*\n", text or ""):
+        paragraph = paragraph.strip()
+        if not paragraph:
+            continue
+        found = FACT_RE.findall(paragraph)
+        if found and paragraph.startswith("[b]"):
+            facts.extend((label, metric(value)) for label, value in found)
+            rest = FACT_RE.sub("", paragraph).strip(" .")
+            if rest:
+                rules.append(rest)
+            continue
+        higher_match = HIGHER_RE.match(paragraph)
+        if higher_match:
+            higher_label = (
+                "Cantrip Upgrade"
+                if "cantrip" in higher_match.group(1).lower()
+                else "Using a Higher-Level Spell Slot"
+            )
+            higher.append(paragraph[higher_match.end() :])
+            continue
+        note = NOTE_RE.match(paragraph)
+        if note and "[i]" not in note.group(1):
+            notes.append(note.group(1))
+            continue
+        rules.append(paragraph)
+
+    def html(parts: list[str]) -> Markup:
+        return render_bbcode(metric("\n\n".join(parts)), context) if parts else Markup("")
+
+    return facts, html(rules), higher_label, html(higher), html(notes)
+
+
+def _icon(action: ActionView, level: int | None) -> tuple[str, str]:
+    if action.family == "attack":
+        return "sword", "crimson"
+    if action.kind == "reaction":
+        return "shield", "teal"
+    if level == 0:
+        return "spark", "gold"
+    if level:
+        return "star", "gold"
+    if ITEM_CATEGORY_RE.match(action.category or ""):
+        return "flask", "bronze"
+    if action.kind == "free":
+        return "sigil", "indigo"
+    return "sigil", "indigo"
+
+
+def _group(action: ActionView, level: int | None) -> str:
+    if action.kind == "free" and level is None:
+        return "feature"
+    if action.family == "attack":
+        return "attack"
+    if action.family == "spell" or level is not None:
+        return "spell"
+    return "other"
+
+
+def build_tiles(dossier: Dossier, context: RenderContext) -> list[ActionTile]:
+    play = dossier.play
+    pools = {pool.key: _chip(pool) for pool in ((play.slots + play.resources) if play else [])}
+    tiles = []
+    for group in dossier.action_groups:
+        for action in group.actions:
+            if action.id is None:
+                continue
+            level = play_rules.spell_level(action.category)
+            spell = action.spell
+            at_will = bool(spell and spell.at_will) or level == 0
+            choices: list[CastChoice] = []
+            if spell and not spell.at_will:
+                for option in spell.options:
+                    if option.value == "ritual":
+                        choices.append(
+                            CastChoice("ritual", "As a Ritual", "Cast — As a Ritual", None, True)
+                        )
+                        continue
+                    pool = pools.get(option.value.split(":", 1)[1])
+                    if option.value.startswith("free:"):
+                        label, button = "Free", "Cast — Free"
+                    else:
+                        label, button = option.label, f"Cast {option.label}"
+                    choices.append(
+                        CastChoice(option.value, label, button, pool, bool(pool and pool.left))
+                    )
+            resource = pools.get(action.resource.key) if action.resource else None
+            to_hit = (
+                d20(action.hit)
+                if action.hit and dice.parse_modifier(action.hit) is not None
+                else action.hit
+            )
+            damage = metric(action.damage) if action.damage else None
+            save = save_text(action.save)
+            reach = metric(action.range) if action.range else None
+            facts, rules_html, higher_label, higher_html, note_html = _split_text(
+                action.text_source, context
+            )
+            facts = ([("Range", reach)] if reach else []) + facts
+            if action.uses:
+                facts.append(("Uses", action.uses))
+
+            available, reason = True, None
+            if choices and not any(choice.available for choice in choices):
+                available = False
+                if any(choice.pool and choice.pool.short == "Pact" for choice in choices):
+                    reason = "No Pact Magic Slot left"
+                else:
+                    reason = f"No Level {level} Spell Slot left" if level else "No Spell Slot left"
+            elif resource is not None and resource.left == 0:
+                available, reason = False, f"No {resource.label} left"
+
+            if at_will:
+                cost = "At Will"
+            elif choices:
+                slot = next(
+                    (choice.pool for choice in choices if choice.pool and choice.pool.is_slot), None
+                )
+                if slot is None:
+                    cost = (
+                        "As a Ritual"
+                        if any(choice.value == "ritual" for choice in choices)
+                        else (action.uses or "")
+                    )
+                elif slot.short == "Pact":
+                    cost = "Pact Slot"
+                else:
+                    cost = f"Level {level} Slot" if level else "Spell Slot"
+            elif resource is not None:
+                cost = f"{resource.left} / {resource.total}"
+            else:
+                cost = action.uses or ""
+
+            if to_hit and damage:
+                key_line = f"{to_hit} · {damage}"
+            elif save:
+                key_line = f"Save {action.save}" + (f" · {reach}" if reach else "")
+            elif damage:
+                key_line = damage
+            else:
+                key_line = reach or ""
+            icon, tone = _icon(action, level)
+            tiles.append(
+                ActionTile(
+                    id=action.id,
+                    name=action.name,
+                    category=action.category or "",
+                    economy=action.kind,
+                    group=_group(action, level),
+                    level=level,
+                    icon=icon,
+                    tone=tone,
+                    concentration=action.concentration,
+                    key_line=key_line,
+                    cost=cost,
+                    available=available,
+                    reason=reason,
+                    to_hit=to_hit,
+                    damage=damage,
+                    save=save,
+                    facts=facts,
+                    choices=choices,
+                    resource=resource,
+                    at_will=at_will or (not choices and resource is None),
+                    rules_html=rules_html,
+                    higher_label=higher_label,
+                    higher_html=higher_html,
+                    note_html=note_html,
+                    reference=action.definition,
+                )
+            )
+    return tiles
+
+
+def group_tiles(tiles: list[ActionTile]) -> list[TileGroup]:
+    groups = []
+    for key, label in GROUPS:
+        members = [tile for tile in tiles if tile.group == key]
+        if key == "spell":
+            members.sort(key=lambda tile: tile.level if tile.level is not None else 10)
+        if members:
+            groups.append(TileGroup(key, label, members))
+    return groups
+
+
+def _entry(name: str, ability: str, roll: Roll, kind: str | None = None) -> RollEntry:
+    level = roll.level if roll is not None else "none"
+    label = roll.level_label if roll is not None and level != "none" else None
+    return RollEntry(name, ability, level, label, d20(roll.modifier), kind or roll.kind)
+
+
+def build_rolls(rolls: RollSheet | None, initiative: str | None) -> RollsView | None:
+    if rolls is None:
+        return None
+    finder: list[RollEntry] = []
+    panels = []
+    for ability in rolls.abilities:
+        save = _entry(ability.save.label, ability.abbreviation, ability.save)
+        skills = [_entry(skill.label, ability.abbreviation, skill) for skill in ability.skills]
+        listed = {skill.label for skill in ability.skills}
+        # Skills the sheet does not list use the plain ability modifier (DM's rule).
+        missing = [
+            RollEntry(name, ability.abbreviation, "none", None, d20(ability.modifier), "check")
+            for _, name, key in SKILLS
+            if key == ability.key and name not in listed
+        ]
+        extras = [_entry(extra.label, ability.abbreviation, extra) for extra in ability.extras]
+        finder.extend([save, *skills, *missing])
+        panels.append(
+            AbilityPanel(
+                ability.key,
+                ability.name,
+                ability.abbreviation,
+                ability.score,
+                ability.modifier,
+                d20(ability.modifier),
+                [entry for entry in [save, *extras] if entry.level != "none"],
+                [entry for entry in skills if entry.level != "none"],
+                [(passive.label, passive.value) for passive in ability.passives],
+            )
+        )
+    dex = next((panel for panel in panels if panel.key == "dex"), None)
+    initiative_value = d20(initiative) if initiative else (dex.value if dex else None)
+    if initiative_value:
+        finder.append(RollEntry("Initiative", "DEX", "none", None, initiative_value, "initiative"))
+    finder.sort(key=lambda entry: entry.name.lower())
+    proficiencies = [entry for entry in finder if entry.level != "none"]
+    return RollsView(initiative_value, finder, proficiencies, panels, rolls.proficiency_bonus)
+
+
+def build_session(dossier: Dossier, context: RenderContext) -> SessionView:
+    tiles = build_tiles(dossier, context)
+    stats = {stat.key: stat.value for stat in dossier.combat_stats}
+    play = dossier.play
+    cells: list[tuple[str, str]] = []
+    for key, label in (("armor_class", "Armor Class"), ("speed", "Speed")):
+        if stats.get(key):
+            cells.append((label, stats[key]))
+    if stats.get("initiative"):
+        cells.append(("Initiative", d20(stats["initiative"])))
+    if stats.get("spell_save_dc"):
+        cells.append(("Spell Save DC", stats["spell_save_dc"]))
+    if stats.get("spell_attack"):
+        cells.append(("Spell Attack", d20(stats["spell_attack"])))
+    if dossier.rolls and dossier.rolls.proficiency_bonus:
+        cells.append(("Proficiency Bonus", dossier.rolls.proficiency_bonus))
+    if play and play.hit_dice and play.hit_die:
+        cells.append(("Hit Dice", f"{play.hit_dice_left} / {play.hit_dice} d{play.hit_die}"))
+    if dossier.rolls:
+        for ability in dossier.rolls.abilities:
+            cells.extend((passive.label, str(passive.value)) for passive in ability.passives)
+    senses = dossier.sheet.get("senses") if dossier.sheet else None
+    if senses:
+        cells.append(("Senses", str(senses)))
+    sheet_sections = [
+        (title, body) for title, body in dossier.sheet_sections if title not in IDENTITY_SECTIONS
+    ]
+    identity_sections = [
+        (title, body) for title, body in dossier.sheet_sections if title in IDENTITY_SECTIONS
+    ]
+    identity_rows = [
+        (str(row.get("label", "")), str(row.get("value", "")))
+        for row in (dossier.sheet.get("identity") or [])
+        if isinstance(row, dict)
+    ]
+    economy = [
+        (key, label, sum(1 for tile in tiles if tile.economy == key)) for key, label in ECONOMY
+    ]
+    strip = [_chip(pool) for pool in ((play.slots + play.resources) if play else [])]
+    items = sorted(
+        dossier.items, key=lambda item: 0 if (item.category or "").lower() == "money" else 1
+    )
+    return SessionView(
+        character=dossier.character,
+        dossier=dossier,
+        vitals=vitals_of(dossier),
+        tiles=tiles,
+        groups=group_tiles(tiles),
+        economy_counts=economy,
+        strip=strip,
+        rolls=build_rolls(dossier.rolls, stats.get("initiative")),
+        combat_cells=cells,
+        sheet_sections=sheet_sections,
+        identity_sections=identity_sections,
+        identity_rows=identity_rows,
+        items=items,
+    )

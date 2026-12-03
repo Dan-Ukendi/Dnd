@@ -6,7 +6,7 @@
 {% block main_attrs %}data-section="monde"{% endblock %}
 {% block content %}
 <div data-section="monde" class="fiche-page">
-  {{ crumbs(home, "Home" if dm else "My Character", page.crumbs, page.name) }}
+  {{ crumbs(home if dm else "/joueur/profil", "Home" if dm else "Profile", page.crumbs, page.name) }}
   {% set pills %}<span class="pill">{{ page.kind_label }}</span>{{ gm_pill(page.visibility) }}{% endset %}
   {{ hero("Place", page.name, page.location, pills, "map") }}
   {% set facts = [("Type", {"label": page.kind_label})] %}

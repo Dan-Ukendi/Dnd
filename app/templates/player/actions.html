@@ -1,0 +1,29 @@
+{% extends "player/session_layout.html" %}
+{% import "components/session.html" as s with context %}
+{% from "components/ui.html" import empty_state %}
+{% block title %}Actions{% endblock %}
+{% block session %}
+<h1 class="session-title">Actions</h1>
+{% if view and view.tiles %}
+{% if view.strip %}{{ s.strip(view) }}{% endif %}
+<div class="filter-chips" role="group" aria-label="Filter by action type" data-action-filter>
+  <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">All <span class="filter-chip__count">{{ view.tiles | length }}<span class="visually-hidden"> actions</span></span></button>
+  {% for key, label, count in view.economy_counts if count %}
+  <button type="button" class="filter-chip" data-filter="{{ key }}" aria-pressed="false">{{ label }} <span class="filter-chip__count">{{ count }}<span class="visually-hidden"> actions</span></span></button>
+  {% endfor %}
+</div>
+<div class="action-board" data-action-board>
+  {% for group in view.groups %}
+  <section class="tile-group" data-tile-group aria-labelledby="group-{{ group.key }}">
+    <h2 class="tile-group__title" id="group-{{ group.key }}">{{ group.label }}</h2>
+    <ul class="tile-grid">
+      {% for t in group.tiles %}{{ s.tile(t) }}{% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% for t in view.tiles %}{{ s.action_sheet(t, view.character.id) }}{% endfor %}
+{% else %}
+{{ empty_state("No actions yet", "Weapons, spells and features usable in combat will appear here.", "candle") }}
+{% endif %}
+{% endblock %}

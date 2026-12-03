@@ -21,10 +21,10 @@
 {% elif player_mode %}{{ page_head(dossier.character.name, eyebrow="Guest character" if dossier.guest else "My character", lead=lead or None) }}{% elif lead %}<p class="muted">{{ lead }}</p>{% endif %}
 {% set guest_prefix = "dossier-" ~ dossier.character.id %}
 <div class="fiche-main reveal reveal-delay-1">
-{% set sheet_tabs = [("stats", "Stats"), ("jets", "Rolls"), ("actions", "Actions")] if player_mode else [("fiche", "Sheet"), ("actions", "Actions")] %}
-{% if not dossier.guest %}{% set sheet_tabs = sheet_tabs + ([("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")] if player_mode else [("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")]) %}{% endif %}
+{# DM area only: players see their character through the Session and Profile pages. #}
+{% set sheet_tabs = [("fiche", "Sheet"), ("actions", "Actions")] %}
+{% if not dossier.guest %}{% set sheet_tabs = sheet_tabs + [("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")] %}{% endif %}
 {% call tabs(guest_prefix, dossier.character.name ~ "'s dossier", sheet_tabs) %}
-{% if not player_mode %}
 {% call tab_panel(guest_prefix, "fiche", "Sheet", "fiche") %}
 <div class="dice-scope prose" data-dice-scope>
   {% set facts = [("Class & Level", info.class_level), ("Species", info.species), ("Proficiency Bonus", info.proficiency_bonus), ("Senses", info.senses), ("Defenses", info.defenses)] | selectattr("1") | list %}
@@ -74,7 +74,6 @@
   {% endif %}
 </div>
 {% endcall %}
-{% endif %}
 {% include "components/dossier.html" %}
 {% endcall %}
 </div>

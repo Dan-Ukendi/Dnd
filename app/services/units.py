@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable
 
 NUMBER = r"(\d+(?:[.,]\d+)?)"
-FOOT_ADJECTIVE_RE = re.compile(NUMBER + r"-(?:foot|feet)\b", re.I)
+FOOT_ADJECTIVE_RE = re.compile(NUMBER + r"-(?:foot\b|feet\b|ft\b\.?)", re.I)
 FEET_RE = re.compile(NUMBER + r"\s*(?:ft\b(\.)?|feet\b|foot\b)", re.I)
 POUNDS_RE = re.compile(NUMBER + r"\s*(?:lbs?\b(\.)?|pounds?\b)", re.I)
 SENTENCE_END_RE = re.compile(r"\s*(?:$|\n|[A-Z«\[])")
@@ -47,7 +47,7 @@ def _converter(convert: Callable[[float], float], unit: str) -> Callable[[re.Mat
 
 
 def metric(text: str | None) -> str:
-    """Convert every « N ft. », « N feet », « N-foot » and « N lb. » in a text."""
+    """Convert every « N ft. », « N feet », « N-foot », « N-ft. » and « N lb. » in a text."""
     if not text:
         return text or ""
     text = FOOT_ADJECTIVE_RE.sub(

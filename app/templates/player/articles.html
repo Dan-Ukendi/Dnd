@@ -7,10 +7,10 @@
 {% block main_attrs %}{% if section %}data-section="{{ section.key }}"{% endif %}{% endblock %}
 {% block content %}
 {% if section %}
-{{ breadcrumb([("My Character", "/joueur"), ("My Archives", "/joueur/articles"), (section.label, "")]) }}
+{{ breadcrumb([("Profile", "/joueur/profil"), ("My Archives", "/joueur/articles"), (section.label, "")]) }}
 {{ page_head(section.label, eyebrow="Shared Archives", lead=section.description) }}
 {% else %}
-{{ breadcrumb([("My Character", "/joueur"), ("My Archives", "")]) }}
+{{ breadcrumb([("Profile", "/joueur/profil"), ("My Archives", "")]) }}
 {{ page_head("My Archives", eyebrow="Shared Archives", lead="The archive pages your DM chose to share with you.") }}
 {% endif %}
 {% if banner %}{{ map_banner(banner) }}{% endif %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb, empty_state %}
+{% from "player/_profile_macros.html" import relation_row %}
+{% block title %}Relationships{% endblock %}
+{% block content %}
+{{ breadcrumb([("Profile", "/joueur/profil"), ("Relationships", "")]) }}
+<h1 class="page-title reading-title">Relationships</h1>
+{% if dossier.relation_groups %}
+{% for group in dossier.relation_groups %}
+<section class="relation-group" aria-labelledby="groupe-{{ group.key }}">
+  <h2 class="relation-group__title" id="groupe-{{ group.key }}">{{ group.label }}</h2>
+  <ul class="relation-list">
+    {% for person in group.people %}{{ relation_row(person) }}{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% else %}
+{{ empty_state("No Relationships Recorded", "Family, friends, acquaintances and enemies will appear here.", "users") }}
+{% endif %}
+{% endblock %}

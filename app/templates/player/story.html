@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb, empty_state %}
+{% from "components/tabs.html" import tabs, tab_panel %}
+{% from "components/icons.html" import ui %}
+{% from "player/_profile_macros.html" import event_card %}
+{% block title %}Story{% endblock %}
+{% block content %}
+{{ breadcrumb([("Profile", "/joueur/profil"), ("Story", "")]) }}
+<h1 class="page-title reading-title">{{ dossier.character.name }}'s Story</h1>
+{% set story = "histoire" %}
+{% set story_tabs = [("recit", "Backstory"), ("evenements", "Key Events")] %}
+{% if dossier.journal %}{% set story_tabs = story_tabs + [("journal", "Journal")] %}{% endif %}
+{% call tabs(story, dossier.character.name ~ "'s story", story_tabs, "sub") %}
+{% call tab_panel(story, "recit", "Backstory") %}
+  {% if dossier.backstory | trim %}
+  <div class="prose prose--story">{{ dossier.backstory }}</div>
+  {% else %}
+  {{ empty_state("Story Not Yet Written", dossier.character.name ~ "'s past is not recorded yet.", "candle") }}
+  {% endif %}
+{% endcall %}
+{% call tab_panel(story, "evenements", "Key Events") %}
+  {% if dossier.events %}
+  {% if dossier.dated_events %}
+  <section class="dossier-block" aria-labelledby="story-dates">
+    <h3 class="dossier-block__title" id="story-dates">Timeline</h3>
+    <ol class="saga">{% for event in dossier.dated_events %}{{ event_card(event) }}{% endfor %}</ol>
+  </section>
+  {% endif %}
+  {% if dossier.undated_events %}
+  <section class="dossier-block" aria-labelledby="story-undated">
+    <h3 class="dossier-block__title" id="story-undated">Undated</h3>
+    <ol class="saga saga--undated">{% for event in dossier.undated_events %}{{ event_card(event) }}{% endfor %}</ol>
+  </section>
+  {% endif %}
+  {% else %}
+  {{ empty_state("No Key Events", "The moments that marked " ~ dossier.character.name ~ "'s life will appear here.", "hourglass") }}
+  {% endif %}
+{% endcall %}
+{% if dossier.journal %}
+{% call tab_panel(story, "journal", "Adventure Journal") %}
+  <ol class="journal-index">
+    {% for entry in dossier.journal | reverse %}
+    <li>
+      <a class="journal-index__link" href="/joueur/journal/{{ dossier.character.id }}/{{ entry.episode }}">
+        <span class="journal-index__episode">Episode {{ entry.episode }}{% if entry.days %} · {{ entry.days }}{% endif %}</span>
+        <span class="journal-index__title">{{ entry.title }}</span>
+        {{ ui("chevron", "icon journal-index__chevron") }}
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+{% endcall %}
+{% endif %}
+{% endcall %}
+{% endblock %}

@@ -1,0 +1,111 @@
+{% extends "player/session_layout.html" %}
+{% import "components/session.html" as s with context %}
+{% from "components/icons.html" import ui %}
+{% from "components/ui.html" import empty_state %}
+{% block title %}Rolls{% endblock %}
+
+{% macro level_pill(entry) -%}
+{% if entry.level_label %}<span class="pill jet-roll__level jet-roll__level--{{ entry.level }}">{{ entry.level_label }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro roll_line(entry) -%}
+<li class="roll-row">
+  <span class="roll-row__name">{{ entry.name }}</span>
+  {{ level_pill(entry) }}
+  {{ s.roll_value(entry.value) }}
+</li>
+{%- endmacro %}
+
+{% macro ability_body(a) -%}
+{% if a.special %}<ul class="roll-list">{% for entry in a.special %}{{ roll_line(entry) }}{% endfor %}</ul>{% endif %}
+{% if a.skills %}
+<h4 class="jet__subtitle">Proficient Skills</h4>
+<ul class="roll-list">{% for entry in a.skills %}{{ roll_line(entry) }}{% endfor %}</ul>
+{% endif %}
+{% if not a.special and not a.skills %}<p class="jet__none">No {{ a.name }} proficiencies.</p>{% endif %}
+<ul class="roll-list roll-list--base">
+  <li class="roll-row">
+    <span class="roll-row__name">Any other {{ a.name }} roll<span class="roll-row__hint">Check, save or skill without proficiency</span></span>
+    {{ s.roll_value(a.value) }}
+  </li>
+</ul>
+{% if a.passives %}<p class="jet__passives">{% for label, value in a.passives %}<span>{{ label }} <strong>{{ value }}</strong></span>{% endfor %}</p>{% endif %}
+{%- endmacro %}
+
+{% block session %}
+{% set r = view.rolls if view else none %}
+<h1 class="session-title">Rolls</h1>
+{% if r %}
+<p class="session-hint">Roll your own d20 and add the number shown. Any roll not listed uses the ability modifier.</p>
+
+<div class="finder" data-finder>
+  <label class="visually-hidden" for="roll-finder">Find a skill or Saving Throw</label>
+  <div class="search-field finder__field">
+    {{ ui("search") }}
+    <input id="roll-finder" type="search" placeholder="Skill or Saving Throw…" autocomplete="off" data-finder-input>
+  </div>
+  <ul class="roll-list finder__results" data-finder-results hidden>
+    {% for entry in r.finder %}
+    <li class="roll-row" data-finder-name="{{ entry.name | lower }} {{ entry.ability | lower }}">
+      <span class="roll-row__name">{{ entry.name }}<span class="roll-row__ability">{{ entry.ability }}</span></span>
+      {{ level_pill(entry) }}
+      {{ s.roll_value(entry.value) }}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="finder__empty" data-finder-empty hidden>No skill or Saving Throw matches.</p>
+</div>
+
+{% if r.initiative %}
+<div class="roll-row roll-row--wide"><span class="roll-row__name">Initiative</span>{{ s.roll_value(r.initiative) }}</div>
+{% endif %}
+
+<h2 class="session-subtitle">Abilities</h2>
+<ul class="ability-grid only-narrow">
+  {% for a in r.abilities %}
+  <li>
+    <button type="button" class="ability-tile ability-tile--button" data-sheet-open="sheet-ability-{{ a.key }}">
+      <span class="ability-tile__abbr">{{ a.abbreviation }}</span>
+      <span class="ability-tile__mod">{{ a.modifier }}</span>
+      {% if a.score %}<span class="ability-tile__score">Score {{ a.score }}</span>{% endif %}
+    </button>
+  </li>
+  {% endfor %}
+</ul>
+<div class="jets only-wide">
+  {% for a in r.abilities %}
+  <details class="jet" name="rolls-abilities" data-exclusive="rolls-abilities">
+    <summary class="jet__summary">
+      <span class="jet__abbr">{{ a.abbreviation }}</span>
+      <span class="jet__name">{{ a.name }}{% if a.score %}<span class="jet__score">Score {{ a.score }}</span>{% endif %}</span>
+      <span class="jet__mod">{{ a.modifier }}</span>
+      {{ ui("chevron", "icon jet__chevron") }}
+    </summary>
+    <div class="jet__body">{{ ability_body(a) }}</div>
+  </details>
+  {% endfor %}
+</div>
+
+{% if r.proficiencies %}
+<h2 class="session-subtitle">Your proficiencies</h2>
+<ul class="prof-grid">
+  {% for entry in r.proficiencies %}
+  <li class="prof-cell">
+    <span class="prof-cell__name">{{ entry.name }}</span>
+    <span class="prof-cell__meta">{{ entry.ability }} · {{ entry.level_label }}</span>
+    {{ s.roll_value(entry.value) }}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{% for a in r.abilities %}
+{% call s.bottom_sheet("sheet-ability-" ~ a.key, a.name) %}
+<p class="sheet-lead">Modifier <strong>{{ a.modifier }}</strong>{% if a.score %} · Score {{ a.score }}{% endif %}</p>
+{{ ability_body(a) }}
+{% endcall %}
+{% endfor %}
+{% else %}
+{{ empty_state("Rolls coming soon", "Your DM has not entered your character's abilities and skills yet.", "candle") }}
+{% endif %}
+{% endblock %}

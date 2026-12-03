@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb, empty_state %}
+{% block title %}Identity{% endblock %}
+{% block content %}
+{{ breadcrumb([("Profile", "/joueur/profil"), ("Identity", "")]) }}
+<h1 class="page-title reading-title">Identity</h1>
+{% if view.identity_rows or view.identity_sections %}
+{% if view.identity_rows %}
+<dl class="facts identity-facts">
+  {% for label, value in view.identity_rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+</dl>
+{% endif %}
+{% for title, body in view.identity_sections %}
+<section class="identity-section" aria-labelledby="identite-{{ loop.index }}">
+  <h2 class="identity-section__title" id="identite-{{ loop.index }}">{{ title }}</h2>
+  <div class="prose prose--story">{{ body }}</div>
+</section>
+{% endfor %}
+{% else %}
+{{ empty_state("Identity Not Recorded", "Appearance, personality and themes will appear here.", "portrait") }}
+{% endif %}
+{% endblock %}

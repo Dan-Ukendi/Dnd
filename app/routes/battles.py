@@ -247,7 +247,15 @@ def _player_view(db: DbSession, player: User) -> dict[str, object]:
 
 @player_router.get("")
 def player_battle(request: Request, db: DbSession, player: CurrentPlayer) -> Response:
-    return render(request, "battle/player.html", _player_view(db, player))
+    from app.routes.player import current_session  # imported here: avoids an import cycle
+
+    context = {
+        **_player_view(db, player),
+        "view": current_session(db, player),
+        "nav": "map",
+        "session_mode": True,
+    }
+    return render(request, "battle/player.html", context)
 
 
 @player_router.get("/vue")

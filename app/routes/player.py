@@ -1,12 +1,13 @@
 from collections.abc import Callable
-from dataclasses import replace
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
+from sqlalchemy.orm import Session
 
 from app.deps import CurrentPlayer, DbSession, is_master_key_session, log_in
-from app.models import Character, WaArticle
+from app.models import Character, User, WaArticle
+from app.presentation import article_media
 from app.routes import monde
 from app.routes.lore import LORE_SECTION, artefact_fiche, lore_page_context
 from app.routes.personnage import PERSON_SECTION, player_page_context
@@ -20,6 +21,7 @@ from app.services.access import (
 )
 from app.services.accounts import AccountError, change_pin
 from app.services.articles import articles_by_ids
+from app.services.battles import player_token
 from app.services.characters import characters_of
 from app.services.dossiers import (
     build_dossier,
@@ -28,7 +30,8 @@ from app.services.dossiers import (
     journal_shelves,
 )
 from app.services.media import player_section_banner
-from app.services.person_tags import player_badge_index
+from app.services.person_tags import player_badge_index, player_view
+from app.services.session import SessionView, build_session
 from app.services.structures import Viewer, build_structure
 from app.services.world import player_articles, world_fiche
 from app.templating import flash, render
@@ -37,34 +40,104 @@ from app.worldanvil.bbcode import render_bbcode
 router = APIRouter(prefix="/joueur")
 
 
-@router.get("")
-def my_character(request: Request, db: DbSession, player: CurrentPlayer) -> Response:
+SESSION_PAGES = {
+    "rolls": "player/rolls.html",
+    "actions": "player/actions.html",
+    "sheet": "player/sheet.html",
+}
+
+
+def session_of(db: Session, player: User, character: Character) -> SessionView:
+    """The Session-mode view of one of the player's characters."""
     accessible = accessible_article_ids(db, player)
-    render_context = player_render_context(db, player)
-    article_href = _player_article_href(accessible)
-    sheets = []
-    for character in characters_of(db, player):
-        article = character.main_article
-        context = replace(render_context, current=article.wa_id if article else None)
-        content = None
-        if article is not None and article.wa_id in accessible:
-            content = render_bbcode(article.content, context)
-        sheets.append(
-            {
-                "character": character,
-                "content_html": content,
-                "dossier": build_dossier(character, context, article_href),
-            }
-        )
+    article = character.main_article
+    context = player_render_context(db, player, current=article.wa_id if article else None)
+    dossier = build_dossier(character, context, _player_article_href(accessible))
+    return build_session(dossier, context)
+
+
+def current_session(db: Session, player: User) -> SessionView | None:
+    characters = characters_of(db, player)
+    return session_of(db, player, characters[0]) if characters else None
+
+
+def _session_page(request: Request, db: Session, player: User, page: str) -> Response:
     return render(
         request,
-        "player/home.html",
-        {
-            "sheets": sheets,
-            "shared_count": len(player_shared_articles(db, player)),
-            "person_badges": player_badge_index(db, player),
-        },
+        SESSION_PAGES[page],
+        {"view": current_session(db, player), "nav": page, "session_mode": True},
     )
+
+
+@router.get("")
+def landing(db: DbSession, player: CurrentPlayer) -> Response:
+    """Actions while a battle is running with the player's token, otherwise Rolls."""
+    target = "/joueur/actions" if player_token(db, player) is not None else "/joueur/jets"
+    return RedirectResponse(target, status_code=303)
+
+
+@router.get("/jets")
+def rolls_page(request: Request, db: DbSession, player: CurrentPlayer) -> Response:
+    return _session_page(request, db, player, "rolls")
+
+
+@router.get("/actions")
+def actions_page(request: Request, db: DbSession, player: CurrentPlayer) -> Response:
+    return _session_page(request, db, player, "actions")
+
+
+@router.get("/fiche")
+def sheet_page(request: Request, db: DbSession, player: CurrentPlayer) -> Response:
+    return _session_page(request, db, player, "sheet")
+
+
+def _profile_context(db: Session, player: User) -> dict[str, Any]:
+    view = current_session(db, player)
+    if view is None:
+        return {"view": None, "nav": "profile"}
+    character = view.character
+    article = character.main_article
+    accessible = accessible_article_ids(db, player)
+    own_article = article if article is not None and article.wa_id in accessible else None
+    portrait = (article_media(article, "portrait") if article else None) or character.portrait
+    sheet = (article_media(article, "sheet") if article else None) or next(
+        (asset for asset in character.media if asset.role == "sheet"), None
+    )
+    links = next(
+        (group for group in player_view(db, player).groups if group.character.id == character.id),
+        None,
+    )
+    return {
+        "view": view,
+        "nav": "profile",
+        "character": character,
+        "own_article": own_article,
+        "portrait": portrait,
+        "sheet_pdf": sheet,
+        "shared_count": len(player_shared_articles(db, player)),
+        "linked_count": len(links.entries) if links else 0,
+    }
+
+
+@router.get("/profil")
+def profile(request: Request, db: DbSession, player: CurrentPlayer) -> Response:
+    return render(request, "player/profile.html", _profile_context(db, player))
+
+
+PROFILE_PAGES = {
+    "histoire": "player/story.html",
+    "relations": "player/relationships.html",
+    "identite": "player/identity.html",
+}
+
+
+@router.get("/profil/{page}")
+def profile_page(request: Request, page: str, db: DbSession, player: CurrentPlayer) -> Response:
+    template = PROFILE_PAGES.get(page)
+    view = current_session(db, player)
+    if template is None or view is None or (view.dossier.guest and page != "identite"):
+        raise HTTPException(status_code=404)
+    return render(request, template, {"view": view, "nav": "profile", "dossier": view.dossier})
 
 
 @router.get("/articles")
@@ -137,7 +210,7 @@ def journal_entry(
             "episodes": [item.episode for item in character.journal],
             "base_href": f"/joueur/journal/{character.id}",
             "crumbs": [
-                ("My Character", "/joueur"),
+                ("Profile", "/joueur/profil"),
                 ("Adventure", f"/joueur/articles?section={ADVENTURE_KEY}"),
             ],
             "back_href": f"/joueur/articles?section={ADVENTURE_KEY}",
@@ -165,11 +238,6 @@ def shared_article(
     ]
     render_context = player_render_context(db, player, current=wa_id)
     own = next((item for item in characters_of(db, player) if item.main_article_id == wa_id), None)
-    dossier = (
-        build_dossier(own, render_context, _player_article_href(accessible))
-        if own is not None
-        else None
-    )
     return render(
         request,
         "player/article.html",
@@ -177,7 +245,7 @@ def shared_article(
             "article": article,
             "content_html": render_bbcode(article.content, render_context),
             "linked": linked,
-            "dossier": dossier,
+            "own_character": own,
             "artefact_fiche": artefact_fiche(db, article, render_context, dm=False, player=player),
             "person_badges": player_badge_index(db, player),
             "structure": build_structure(

@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.deps import DbSession, require_player, require_user
+from app.deps import CurrentDm, DbSession, require_player, require_user
 from app.models import Character, CharacterAction, Role, User
 from app.services import dice
 from app.services import play as play_rules
@@ -39,12 +39,12 @@ def _character(db: DbSession, user: User, character_id: int) -> Character:
     return character
 
 
-def _dossier_url(user: User, character: Character) -> str:
+def _dossier_url(user: User, character: Character, player_page: str) -> str:
     if user.role == Role.DM:
         if character.main_article_id:
             return f"/mj/articles/{character.main_article_id}#actions"
         return f"/mj/personnages/{character.id}"
-    return "/joueur#actions"
+    return player_page
 
 
 def _respond(
@@ -56,7 +56,15 @@ def _respond(
     *,
     error: bool = False,
     details: list[str] | None = None,
+    undo: tuple[str, int] | None = None,
+    player_page: str = "/joueur/fiche",
 ) -> Response:
+    """Commit (or roll back) and answer.
+
+    DM: the whole play panel. Player (Session mode): out-of-band fragments of every place that
+    shows play state (vitals bar, Hit Points and Rests blocks, resource rows, strip, action tiles),
+    and a toast message with an Undo for a cast or a use.
+    """
     if error:
         db.rollback()
     else:
@@ -64,20 +72,42 @@ def _respond(
     db.refresh(character)
     if not is_htmx(request):
         flash(request, message, "error" if error else "success")
-        return RedirectResponse(_dossier_url(user, character), status_code=303)
-    payload = {"text": message, "kind": "error" if error else "success", "details": details or []}
+        return RedirectResponse(_dossier_url(user, character, player_page), status_code=303)
+    payload: dict[str, object] = {
+        "text": message,
+        "kind": "error" if error else "success",
+        "details": details or [],
+    }
+    headers = {"HX-Trigger": json.dumps({"play-message": payload})}
+    if user.role == Role.DM:
+        return render(
+            request,
+            "components/play_panel.html",
+            {"play": play_rules.play_view(character), "play_oob": True},
+            headers=headers,
+        )
+    from app.routes.player import session_of  # imported here: avoids an import cycle
+
+    if undo is not None and not error:
+        key, amount = undo
+        payload["undo"] = {
+            "url": f"/jeu/{character.id}/ressources/{key}/rendre",
+            "amount": amount,
+        }
+        payload["close"] = True
+    headers = {"HX-Trigger": json.dumps({"play-message": payload})}
     return render(
         request,
-        "components/play_panel.html",
-        {"play": play_rules.play_view(character), "play_oob": True},
-        headers={"HX-Trigger": json.dumps({"play-message": payload})},
+        "player/_play_oob.html",
+        {"view": session_of(db, user, character)},
+        headers=headers,
     )
 
 
 @router.post("/des")
 def roll_dice(
     request: Request,
-    user: Member,
+    user: CurrentDm,
     rng: Rng,
     expression: Annotated[str, Form(max_length=dice.MAX_EXPRESSION_LENGTH)] = "",
     kind: Annotated[str, Form(max_length=20)] = "free",
@@ -153,10 +183,26 @@ def take_short_rest(
     user: Member,
     rng: Rng,
     hit_dice: Annotated[int, Form(ge=0, le=play_rules.MAX_HIT_DICE_SPENT)] = 0,
+    regained: Annotated[str, Form(max_length=6)] = "",
 ) -> Response:
+    """Short Rest. Players roll their Hit Dice with physical dice and type the total
+    (`regained`); the DM area keeps the in-app roll."""
     character = _character(db, user, character_id)
+    total: int | None = None
+    if user.role != Role.DM and hit_dice:
+        value = regained.strip()
+        if not value.isdigit():
+            return _respond(
+                request,
+                db,
+                user,
+                character,
+                "Enter the Hit Points you regained (the total of your Hit Dice roll).",
+                error=True,
+            )
+        total = int(value)
     try:
-        report = play_rules.short_rest(character, hit_dice, rng)
+        report = play_rules.short_rest(character, hit_dice, rng, total)
     except play_rules.PlayError as exc:
         return _respond(request, db, user, character, str(exc), error=True)
     details = [_roll_line(roll) for roll in report.rolls]
@@ -187,7 +233,8 @@ def change_resource(
         message = change(character, key, amount)
     except play_rules.PlayError as exc:
         return _respond(request, db, user, character, str(exc), error=True)
-    return _respond(request, db, user, character, message)
+    undo = (key, amount) if operation == "utiliser" else None
+    return _respond(request, db, user, character, message, undo=undo, player_page="/joueur/actions")
 
 
 @router.post("/jeu/{character_id}/sorts/{action_id}")
@@ -203,10 +250,20 @@ def cast_spell(
     action = db.get(CharacterAction, action_id)
     if action is None or action.character_id != character.id:
         return _respond(
-            request, db, user, character, "This spell is no longer in the dossier.", error=True
+            request,
+            db,
+            user,
+            character,
+            "This spell is no longer in the dossier.",
+            error=True,
+            player_page="/joueur/actions",
         )
     try:
         message = play_rules.cast(character, action, option)
     except play_rules.PlayError as exc:
-        return _respond(request, db, user, character, str(exc), error=True)
-    return _respond(request, db, user, character, message)
+        return _respond(
+            request, db, user, character, str(exc), error=True, player_page="/joueur/actions"
+        )
+    kind, _, key = option.partition(":")
+    undo = (key, 1) if kind in {"slot", "free"} and key else None
+    return _respond(request, db, user, character, message, undo=undo, player_page="/joueur/actions")

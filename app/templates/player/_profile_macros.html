@@ -1,0 +1,101 @@
+{# Reading-page pieces of the player's Profile (Story, Relationships). Player data only: the
+   dossier was built with dm=False, so it carries no DM notes. #}
+{% from "components/icons.html" import ui %}
+
+{% macro event_link(item) -%}
+{% if item.href %}<a href="{{ item.href }}"{{ item.href | boost }}>{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}
+{%- endmacro %}
+
+{% macro event_card(event) %}
+<li class="saga__item">
+  <details class="event" id="{{ event.anchor }}">
+    <summary>
+      <span class="event__head">
+        {% if event.when or event.session %}
+        <span class="event__meta">
+          {% if event.when %}<span class="saga__session">{{ event.when }}</span>{% endif %}
+          {% if event.session %}<span class="pill pill--muted">{{ event.session }}</span>{% endif %}
+        </span>
+        {% endif %}
+        <span class="event__title">{{ event.title }}</span>
+        {% if event.place or event.people %}
+        <span class="event__summary">
+          {% if event.place %}<span class="event__chip">{{ ui("compass") }}{{ event.place.name }}</span>{% endif %}
+          {% if event.people %}<span class="event__chip">{{ ui("users") }}{{ event.people | map(attribute="name") | join(", ") }}</span>{% endif %}
+        </span>
+        {% endif %}
+      </span>
+      {{ ui("chevron", "icon event__chevron") }}
+    </summary>
+    <div class="event__body">
+      <dl class="event__facts">
+        <div><dt>When</dt><dd>{{ event.when or "Unknown date" }}</dd></div>
+        {% if event.session %}<div><dt>Session</dt><dd>{{ event.session }}</dd></div>{% endif %}
+        <div><dt>Where</dt><dd>{% if event.place %}{{ event_link(event.place) }}{% else %}Unknown place{% endif %}</dd></div>
+      </dl>
+      <section class="event__section">
+        <h4 class="event__label">What Happened</h4>
+        {% if event.html | trim %}<div class="prose prose--story">{{ event.html }}</div>{% else %}<p class="muted">Nothing more is recorded yet.</p>{% endif %}
+      </section>
+      {% if event.people %}
+      <section class="event__section">
+        <h4 class="event__label">Who Was Involved</h4>
+        <ul class="event__people">
+          {% for person in event.people %}
+          <li><span class="event__person">{{ event_link(person) }}</span>{% if person.role %}<span class="event__role">{{ person.role }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% if event.organizations %}
+      <section class="event__section">
+        <h4 class="event__label">Organizations Involved</h4>
+        <ul class="event__people">
+          {% for organization in event.organizations %}<li><span class="event__person">{{ event_link(organization) }}</span></li>{% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% if event.consequences_html | trim %}
+      <section class="event__section">
+        <h4 class="event__label">Consequences</h4>
+        <div class="prose prose--story">{{ event.consequences_html }}</div>
+      </section>
+      {% endif %}
+    </div>
+  </details>
+</li>
+{% endmacro %}
+
+{% macro relation_row(person) %}
+{% set portrait = (person.article | article_media("portrait")) if person.article else none %}
+<li>
+  <details class="relation">
+    <summary>
+      <span class="relation__avatar" aria-hidden="true">{% if portrait %}<img src="{{ portrait | media_url('thumb') }}" alt="" loading="lazy" decoding="async">{% else %}{{ person.name[:1] | upper }}{% endif %}</span>
+      <span class="relation__identity">
+        <span class="relation__name">{{ person.name }}</span>
+        {% if person.role %}<span class="relation__role">{{ person.role }}</span>{% endif %}
+      </span>
+      {% if person.status %}<span class="pill pill--muted relation__status">{{ person.status }}</span>{% endif %}
+      {{ ui("chevron", "icon relation__chevron") }}
+    </summary>
+    <div class="relation__body">
+      {% if person.html | trim %}<div class="prose prose--story">{{ person.html }}</div>{% else %}<p class="muted">Nothing more is recorded yet.</p>{% endif %}
+      {% if person.href %}<a class="btn" href="{{ person.href }}"{{ person.href | boost }}>Open page</a>{% endif %}
+    </div>
+  </details>
+</li>
+{% endmacro %}
+
+{% macro hub_row(href, title, text, icon) -%}
+<li>
+  <a class="hub-row" href="{{ href }}">
+    <span class="hub-row__icon" aria-hidden="true">{{ ui(icon) }}</span>
+    <span class="hub-row__text">
+      <span class="hub-row__title">{{ title }}</span>
+      <span class="hub-row__desc">{{ text }}</span>
+    </span>
+    {{ ui("chevron", "icon hub-row__chevron") }}
+  </a>
+</li>
+{%- endmacro %}

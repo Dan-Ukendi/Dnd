@@ -1,0 +1,19 @@
+{# Answer to a player's play action (hx-swap="none"): every fragment that shows play state, swapped
+   out of band wherever it exists on the open page. #}
+{% import "components/session.html" as s with context %}
+{% if view %}
+{% set play = view.dossier.play %}
+{{ s.vitals(view.vitals, True) }}
+{% if play %}
+{{ s.hp_block(play, True) }}
+{{ s.hp_block_dialog(play, True) }}
+{{ s.rests_block(play, True) }}
+{{ s.resources_rows(play, "sheet", True) }}
+{{ s.resources_rows(play, "dialog", True) }}
+{% endif %}
+{{ s.strip(view, True) }}
+{% for t in view.tiles %}
+{{ s.tile(t, True) }}
+{{ s.record(t, view.character.id, True) }}
+{% endfor %}
+{% endif %}

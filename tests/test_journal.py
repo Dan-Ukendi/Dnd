@@ -209,7 +209,7 @@ def test_owner_sees_the_journal_in_the_dossier(
 ) -> None:
     _import_both(db)
     login(client, "keator")
-    for path in ("/joueur", f"/joueur/articles/{party.khaetar_article.wa_id}"):
+    for path in ("/joueur/profil/histoire",):
         page = client.get(path).text
         assert 'data-tab="journal"' in page
         assert f'href="/joueur/journal/{party.keator.id}/1"' in page

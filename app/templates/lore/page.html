@@ -7,7 +7,7 @@
 {% block title %}{{ view_titles[view] ~ " · " ~ section.label if view else section.label }}{% endblock %}
 {% block main_attrs %}data-section="lore"{% endblock %}
 {% block content %}
-{% set crumbs = [("Home", "/mj")] if dm else [("My Character", "/joueur"), ("My Archives", "/joueur/articles")] %}
+{% set crumbs = [("Home", "/mj")] if dm else [("Profile", "/joueur/profil"), ("My Archives", "/joueur/articles")] %}
 {% if view %}
 {% set _ = crumbs.append((section.label, home_href)) %}
 {% set _ = crumbs.append((view_titles[view], "")) %}

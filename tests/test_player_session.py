@@ -1,0 +1,360 @@
+"""Player Session mode (Rolls, Actions, Sheet, Map) and Profile pages: players roll physical dice,
+the app shows what to add and records what they spend."""
+
+import copy
+import json
+import re
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.models import Character, CharacterPlayState, Role
+from app.services.dossiers import import_dossier
+from app.services.session import d20, save_text
+from tests.factories import bare_numbers, csrf_token, login, make_article, make_character, make_user
+
+SHEET = {
+    "class_level": "Wizard 3",
+    "species": "High Elf",
+    "proficiency_bonus": "+2",
+    "senses": "Darkvision 60 ft.",
+    "identity": [{"label": "Background", "value": "Sage"}],
+    "abilities": [
+        {"label": "STR", "score": 10, "modifier": "+0", "save": "+0"},
+        {"label": "DEX", "score": 14, "modifier": "+2", "save": "+2"},
+        {"label": "CON", "score": 14, "modifier": "+2", "save": "+2"},
+        {"label": "INT", "score": 18, "modifier": "+4", "save": "+6", "save_proficient": True},
+        {"label": "WIS", "score": 12, "modifier": "+1", "save": "+3", "save_proficient": True},
+        {"label": "CHA", "score": 13, "modifier": "+1", "save": "+1"},
+    ],
+    "skills": [
+        {"label": "Arcana", "ability": "INT", "bonus": "+6", "proficient": True},
+        {"label": "Medicine (Expertise)", "ability": "WIS", "bonus": "+5", "proficient": True},
+    ],
+    "sections": [
+        {"title": "Languages", "text": "Common, Elvish."},
+        {"title": "Appearance", "text": "Silver hair, ember eyes."},
+    ],
+}
+
+LILITH: dict[str, Any] = {
+    "character": "Lilith Akkadien",
+    "history": {"backstory": "Born under the ash."},
+    "relations": [{"category": "famille", "name": "Thalen", "role": "Mentor"}],
+    "combat": {
+        "armor_class": 12,
+        "hit_points": 20,
+        "hit_dice": "3d6",
+        "constitution_modifier": "+2",
+        "speed": "30 ft.",
+        "initiative": "+2",
+        "spell_save_dc": 14,
+        "spell_attack": "+6",
+        "resources": [
+            {"name": "Spell Slots (Level 1)", "uses": 2, "recharge": "Long Rest"},
+            {"name": "Lay On Hands", "uses": 15, "recharge": "Long Rest"},
+            {"name": "Arcane Recovery", "uses": 1, "recharge": "Long Rest"},
+        ],
+    },
+    "actions": [
+        {
+            "type": "action",
+            "name": "Dagger",
+            "category": "Attack",
+            "hit": "+4",
+            "damage": "1d4 + 2 Piercing",
+            "range": "20 ft.",
+        },
+        {
+            "type": "action",
+            "name": "Mind Sliver",
+            "category": "Cantrip",
+            "save": "INT 14",
+            "range": "60 ft.",
+            "uses": "At Will",
+        },
+        {
+            "type": "action",
+            "name": "Sleep",
+            "category": "Level 1 Spell",
+            "save": "WIS 14",
+            "range": "60 ft.",
+            "concentration": True,
+            "text": "[b]Casting Time:[/b] Action. [b]Duration:[/b] 1 minute.\n\n"
+            "Each creature of your choice must succeed.\n\n[i]Lilith hums.[/i]",
+        },
+        {"type": "free", "name": "Arcane Recovery", "category": "Feature, Wizard"},
+        {"type": "bonus", "name": "Lay On Hands", "category": "Feature"},
+    ],
+    "inventory": [
+        {"name": "Dagger", "category": "Simple Weapon"},
+        {"name": "Gold Pieces", "category": "Money", "quantity": 12},
+    ],
+    "sheet": SHEET,
+}
+
+HX = {"HX-Request": "true"}
+SESSION_PAGES = ("/joueur/jets", "/joueur/actions", "/joueur/fiche", "/joueur/combat")
+PROFILE_PAGES = (
+    "/joueur/profil",
+    "/joueur/profil/histoire",
+    "/joueur/profil/relations",
+    "/joueur/profil/identite",
+)
+
+
+@pytest.fixture
+def lilith(db: Session) -> Character:
+    make_user(db, "maitre", Role.DM)
+    character = make_character(db, "Lilith Akkadien", make_user(db, "lilith"))
+    import_dossier(db, copy.deepcopy(LILITH))
+    db.refresh(character)
+    return character
+
+
+def _post(client: TestClient, path: str, data: dict[str, Any]) -> Any:
+    token = csrf_token(client, "/joueur/fiche")
+    return client.post(
+        path, data=data, headers={**HX, "X-CSRF-Token": token}, follow_redirects=False
+    )
+
+
+def _message(response: Any) -> dict[str, Any]:
+    return json.loads(response.headers["HX-Trigger"])["play-message"]
+
+
+def _action_id(character: Character, name: str) -> int:
+    return next(action.id for action in character.actions if action.name == name)
+
+
+def _state(db: Session, character: Character) -> CharacterPlayState:
+    db.expire_all()
+    return db.get(CharacterPlayState, character.id)
+
+
+def test_roll_values_use_a_real_minus_sign() -> None:
+    assert d20("+5") == "d20 + 5"
+    assert d20("-1") == "d20 − 1"
+    assert d20(None) == "d20 + 0"
+    assert save_text("WIS 14") == "WIS, DC 14"
+
+
+def test_landing_opens_rolls_or_actions_during_a_battle(
+    client: TestClient, lilith: Character, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    login(client, "lilith")
+    response = client.get("/joueur", follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/joueur/jets"
+    monkeypatch.setattr("app.routes.player.player_token", lambda db, player: object())
+    response = client.get("/joueur", follow_redirects=False)
+    assert response.headers["location"] == "/joueur/actions"
+
+
+def test_no_player_page_rolls_dice(client: TestClient, lilith: Character) -> None:
+    login(client, "lilith")
+    for path in (*SESSION_PAGES, *PROFILE_PAGES):
+        page = client.get(path)
+        assert page.status_code == 200, path
+        assert "data-roll" not in page.text and "dice-roll" not in page.text, path
+        assert "data-dice-scope" not in page.text and "dice-tray" not in page.text, path
+    token = csrf_token(client, "/joueur/jets")
+    response = client.post("/des", data={"expression": "1d20"}, headers={"X-CSRF-Token": token})
+    assert response.status_code == 404
+
+
+def test_dm_keeps_the_roll_endpoint(client: TestClient, lilith: Character) -> None:
+    login(client, "maitre")
+    token = csrf_token(client, "/mj")
+    response = client.post("/des", data={"expression": "1d20"}, headers={"X-CSRF-Token": token})
+    assert response.status_code == 200
+
+
+def test_shell_marks_the_current_item_and_the_battle(
+    client: TestClient, lilith: Character, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    login(client, "lilith")
+    page = client.get("/joueur/actions").text
+    nav = re.search(r'<nav class="bottom-nav" aria-label="Player">(.*?)</nav>', page, re.S).group(1)
+    labels = re.findall(r'<span class="bottom-nav__label">(\w+)', nav)
+    assert labels == ["Rolls", "Actions", "Sheet", "Map", "Profile"]
+    assert re.search(r'href="/joueur/actions" aria-current="page"', nav)
+    assert "bottom-nav__dot" not in nav
+    assert 'role="status"' in page and "data-toast" in page
+    assert f'id="vitals-{lilith.id}"' in page and "player--session" in page
+    monkeypatch.setattr("app.services.battles.player_token", lambda db, player: object())
+    profile = client.get("/joueur/profil").text
+    assert "bottom-nav__dot" in profile and "player--session" not in profile
+    assert re.search(r'href="/joueur/profil" aria-current="page"', profile)
+
+
+def test_rolls_show_what_to_add_for_every_skill_and_save(
+    client: TestClient, lilith: Character
+) -> None:
+    login(client, "lilith")
+    page = client.get("/joueur/jets").text
+    finder = re.findall(r'data-finder-name="([^"]+)"', page)
+    assert len(finder) == 18 + 6 + 1
+    assert "arcana int" in finder and "initiative dex" in finder
+    assert "Roll your own d20 and add the number shown." in page
+    assert '<span class="roll-value">d20 + 6</span>' in page
+    assert re.search(r"Initiative</span><span class=\"roll-value\">d20 \+ 2</span>", page)
+    assert 'data-sheet-open="sheet-ability-int"' in page
+    assert "Any other Strength roll" in page and "No Strength proficiencies." in page
+    proficiencies = re.search(r'<ul class="prof-grid">(.*?)</ul>', page, re.S).group(1)
+    assert "Medicine" in proficiencies and "WIS · Expertise" in proficiencies
+    assert "Athletics" not in proficiencies
+    assert "hx-post" not in page.split('<main id="contenu"')[1].split("<dialog")[0]
+    assert bare_numbers(page) == []
+
+
+def test_actions_show_tiles_with_roll_information(client: TestClient, lilith: Character) -> None:
+    login(client, "lilith")
+    page = client.get("/joueur/actions").text
+    tiles = re.findall(r'<li class="tile-cell" id="tile-(\d+)" data-economy="(\w+)"', page)
+    assert len(tiles) == len(LILITH["actions"])
+    assert 'aria-pressed="true">All <span class="filter-chip__count">5<' in page
+    assert "d20 + 4 · 1d4 + 2 Piercing" in page
+    assert "Save INT 14 · 18 m" in page
+    assert "Conc." in page and "Level 1 Slot" in page
+    sleep = re.search(rf'id="sheet-action-{_action_id(lilith, "Sleep")}".*?</dialog>', page, re.S)
+    sheet = sleep.group(0)
+    assert "WIS, DC 14" in sheet and "The target rolls" in sheet
+    assert "Casting Time" in sheet and "Cast Level 1" in sheet
+    assert "DM's note" in sheet and "Lilith hums." in sheet
+    dagger = re.search(
+        rf'id="sheet-action-{_action_id(lilith, "Dagger")}".*?</dialog>', page, re.S
+    ).group(0)
+    assert "At Will — nothing to record" in dagger and "<form" not in dagger
+    lay = re.search(
+        rf'id="sheet-action-{_action_id(lilith, "Lay On Hands")}".*?</dialog>', page, re.S
+    ).group(0)
+    assert 'name="amount"' in lay and "Use Lay On Hands" in lay
+    assert bare_numbers(page) == []
+
+
+def test_cast_updates_every_place_and_undo_restores_it(
+    client: TestClient, db: Session, lilith: Character
+) -> None:
+    login(client, "lilith")
+    sleep = _action_id(lilith, "Sleep")
+    path = f"/jeu/{lilith.id}/sorts/{sleep}"
+    response = _post(client, path, {"option": "slot:sort-1"})
+    message = _message(response)
+    assert message["kind"] == "success" and message["close"] is True
+    assert message["text"] == "Sleep cast — Level 1 Spell Slot used (1 / 2 left)."
+    assert message["undo"] == {"url": f"/jeu/{lilith.id}/ressources/sort-1/rendre", "amount": 1}
+    for fragment in (
+        f'id="vitals-{lilith.id}"',
+        f'id="tile-{sleep}"',
+        f'id="record-{sleep}"',
+        f'id="pl-strip-{lilith.id}"',
+        f'id="pl-res-{lilith.id}-dialog"',
+        f'id="pl-hp-{lilith.id}"',
+    ):
+        assert re.search(fragment + r'[^>]* hx-swap-oob="true"', response.text), fragment
+    assert _state(db, lilith).slots_used == {"sort-1": 1}
+    undo = _post(client, message["undo"]["url"], {"amount": message["undo"]["amount"]})
+    assert "undo" not in _message(undo)
+    assert _state(db, lilith).slots_used == {"sort-1": 0}
+
+
+def test_an_empty_pool_dims_the_tile_and_refuses_the_cast(
+    client: TestClient, db: Session, lilith: Character
+) -> None:
+    login(client, "lilith")
+    sleep = _action_id(lilith, "Sleep")
+    path = f"/jeu/{lilith.id}/sorts/{sleep}"
+    for _ in range(2):
+        assert _message(_post(client, path, {"option": "slot:sort-1"}))["kind"] == "success"
+    refused = _post(client, path, {"option": "slot:sort-1"})
+    assert _message(refused)["kind"] == "error" and "undo" not in _message(refused)
+    assert _state(db, lilith).slots_used == {"sort-1": 2}
+    tile = re.search(rf'id="tile-{sleep}".*?</li>', refused.text, re.S).group(0)
+    assert "action-tile--unavailable" in tile and "No Level 1 Spell Slot left" in tile
+
+
+def test_use_offers_undo_of_the_exact_amount(
+    client: TestClient, db: Session, lilith: Character
+) -> None:
+    login(client, "lilith")
+    response = _post(client, f"/jeu/{lilith.id}/ressources/lay-on-hands/utiliser", {"amount": "4"})
+    assert _message(response)["undo"]["amount"] == 4
+    assert _state(db, lilith).resources_used == {"lay-on-hands": 4}
+    restore = _post(client, f"/jeu/{lilith.id}/ressources/lay-on-hands/rendre", {"amount": "4"})
+    assert "undo" not in _message(restore)
+    assert _state(db, lilith).resources_used == {"lay-on-hands": 0}
+
+
+def test_short_rest_heals_by_the_typed_total(
+    client: TestClient, db: Session, lilith: Character
+) -> None:
+    login(client, "lilith")
+    _post(client, f"/jeu/{lilith.id}/pv", {"operation": "degats", "amount": "10"})
+    path = f"/jeu/{lilith.id}/repos-court"
+    missing = _post(client, path, {"hit_dice": "2", "regained": ""})
+    assert _message(missing)["kind"] == "error"
+    assert _state(db, lilith).hit_dice_used == 0
+    healed = _post(client, path, {"hit_dice": "2", "regained": "7"})
+    assert _message(healed)["kind"] == "success"
+    state = _state(db, lilith)
+    assert (state.current_hp, state.hit_dice_used) == (17, 2)
+    capped = _post(client, path, {"hit_dice": "1", "regained": "50"})
+    assert _message(capped)["kind"] == "success"
+    assert _state(db, lilith).current_hp == 20
+    ignored = _post(client, path, {"hit_dice": "0", "regained": "9"})
+    assert _message(ignored)["kind"] == "success"
+    assert _state(db, lilith).hit_dice_used == 3
+
+
+def test_sheet_has_stats_and_inventory_and_identity_moved_to_profile(
+    client: TestClient, lilith: Character
+) -> None:
+    login(client, "lilith")
+    page = client.get("/joueur/fiche").text
+    assert 'data-tab="stats"' in page and 'data-tab="inventaire"' in page
+    assert "Spell Save DC" in page and "Darkvision 18 m" in page
+    assert "Languages" in page and "Silver hair" not in page and "Background" not in page
+    assert page.index("Gold Pieces") < page.index('<span class="inventory__name">Dagger')
+    assert "Roll <span" in page and 'name="regained"' in page
+    identity = client.get("/joueur/profil/identite").text
+    assert "Silver hair" in identity and "Sage" in identity
+
+
+def test_profile_hub_and_reading_pages(client: TestClient, lilith: Character) -> None:
+    login(client, "lilith")
+    hub = client.get("/joueur/profil").text
+    for href in ("/joueur/profil/histoire", "/joueur/profil/relations", "/joueur/profil/identite"):
+        assert f'href="{href}"' in hub
+    assert "Wizard 3 · High Elf" in hub and 'action="/deconnexion"' in hub
+    story = client.get("/joueur/profil/histoire").text
+    assert "Born under the ash." in story and "Key Events" in story
+    assert 'href="/joueur/profil">Profile</a>' in story
+    relations = client.get("/joueur/profil/relations").text
+    assert "Thalen" in relations and "Family" in relations
+    assert client.get("/joueur/profil/inconnu").status_code == 404
+
+
+def test_guests_get_a_reduced_profile(client: TestClient, db: Session) -> None:
+    guest = make_user(db, "ska")
+    character = make_character(db, "Ska", guest)
+    character.is_guest = True
+    db.commit()
+    import_dossier(db, {**copy.deepcopy(LILITH), "character": "Ska"})
+    login(client, "ska")
+    hub = client.get("/joueur/profil").text
+    assert "/joueur/profil/histoire" not in hub and "/joueur/profil/identite" in hub
+    assert client.get("/joueur/profil/histoire").status_code == 404
+    assert client.get("/joueur/actions").status_code == 200
+
+
+def test_other_players_cannot_record_for_a_character(
+    client: TestClient, db: Session, lilith: Character
+) -> None:
+    make_character(db, "Zilvra", make_user(db, "zilvra"), make_article(db, "Zilvra"))
+    login(client, "zilvra")
+    response = _post(client, f"/jeu/{lilith.id}/ressources/sort-1/rendre", {"amount": "1"})
+    assert response.status_code == 404
+    page = client.get("/joueur/actions").text
+    assert f"/jeu/{lilith.id}" not in page

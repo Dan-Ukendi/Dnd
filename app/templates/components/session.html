@@ -1,0 +1,270 @@
+{# Player Session mode components. Import with context (they need csrf_token):
+   {% import "components/session.html" as s with context %} #}
+{% from "components/icons.html" import ui %}
+
+{% macro roll_value(text) -%}
+<span class="roll-value">{{ text }}</span>
+{%- endmacro %}
+
+{% macro bottom_sheet(id, title) -%}
+<dialog class="sheet" id="{{ id }}" aria-labelledby="{{ id }}-title">
+  <div class="sheet__panel">
+    <div class="sheet__head">
+      <h2 class="sheet__title" id="{{ id }}-title">{{ title }}</h2>
+      <button type="button" class="sheet__close" data-sheet-close aria-label="Close">{{ ui("close") }}</button>
+    </div>
+    <div class="sheet__body">{{ caller() }}</div>
+  </div>
+</dialog>
+{%- endmacro %}
+
+{% macro play_form(url, extra="") -%}
+method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='{"timeout": 20000}' data-play-form{{ extra }}
+{%- endmacro %}
+
+{% macro pips(pool) -%}
+{% if pool.large %}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% else %}<span class="pips" aria-label="{{ pool.left }} of {{ pool.total }} left">{% for full in pool.pips %}<span class="pip{% if not full %} pip--used{% endif %}"></span>{% endfor %}</span>{% endif %}
+{%- endmacro %}
+
+{% macro vitals(v, oob=False) -%}
+<div class="vitals" id="vitals-{{ v.character_id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if v.max_hp %}
+  <button type="button" class="vitals__hp{% if v.down %} vitals__hp--down{% endif %}" data-sheet-open="sheet-hp-{{ v.character_id }}">
+    <span class="vitals__label">Hit Points</span>
+    <span class="vitals__value">{{ v.hp }} / {{ v.max_hp }}{% if v.temp_hp %} <span class="pill pill--ok">+{{ v.temp_hp }} temp</span>{% endif %}</span>
+    <meter class="vitals__meter" min="0" max="{{ v.max_hp }}" low="{{ (v.max_hp / 2) | round(0, 'ceil') | int }}" high="{{ v.max_hp }}" optimum="{{ v.max_hp }}" value="{{ v.hp }}" aria-hidden="true"></meter>
+  </button>
+  {% endif %}
+  {% if v.armor_class %}
+  <div class="vitals__ac"><span class="vitals__label" aria-hidden="true">AC</span><span class="vitals__value"><span class="visually-hidden">Armor Class </span>{{ v.armor_class }}</span></div>
+  {% endif %}
+  {% if v.slots %}
+  <button type="button" class="vitals__slots" data-sheet-open="sheet-resources-{{ v.character_id }}" aria-label="Spell Slots and resources">
+    {% for pool in v.slots %}<span class="vitals__pool"><span class="vitals__pool-label">{{ pool.short }}</span>{{ pips(pool) }}</span>{% endfor %}
+  </button>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro hp_block(play, oob=False) -%}
+{% set cid = play.character_id %}
+<section class="play-block play-block--hp{% if play.hp == 0 %} play-block--down{% endif %}" id="pl-hp-{{ cid }}"{% if oob %} hx-swap-oob="true"{% endif %} aria-label="Hit Points">
+  {% if play.max_hp %}
+  <div class="play-block__head">
+    <h3 class="play-block__title">Hit Points</h3>
+    <p class="play-block__value"><strong>{{ play.hp }}</strong> / {{ play.max_hp }}{% if play.temp_hp %} <span class="pill pill--ok">+{{ play.temp_hp }} temp</span>{% endif %}</p>
+  </div>
+  <meter class="play__meter" min="0" max="{{ play.max_hp }}" low="{{ (play.max_hp / 2) | round(0, 'ceil') | int }}" high="{{ play.max_hp }}" optimum="{{ play.max_hp }}" value="{{ play.hp }}">{{ play.hp }} / {{ play.max_hp }}</meter>
+  <form class="play-block__form" {{ play_form("/jeu/" ~ cid ~ "/pv") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="visually-hidden" for="hp-amount-{{ cid }}">Number of Hit Points</label>
+    <input class="play__amount" id="hp-amount-{{ cid }}" type="number" name="amount" min="0" max="999" inputmode="numeric" placeholder="HP" required>
+    <button type="submit" class="btn btn--small btn--danger" name="operation" value="degats">Damage</button>
+    <button type="submit" class="btn btn--small" name="operation" value="soins">Heal</button>
+    <button type="submit" class="btn btn--small btn--quiet" name="operation" value="temporaires">Temp HP</button>
+  </form>
+  {% else %}
+  <p class="muted">Hit Points are not set yet.</p>
+  {% endif %}
+</section>
+{%- endmacro %}
+
+{% macro rests_block(play, oob=False) -%}
+{% set cid = play.character_id %}
+<section class="play-block" id="pl-rests-{{ cid }}"{% if oob %} hx-swap-oob="true"{% endif %} aria-label="Rests">
+  <h3 class="play-block__title">Rests</h3>
+  <form class="rest-form" {{ play_form("/jeu/" ~ cid ~ "/repos-court") }} data-short-rest data-hit-die="{{ play.hit_die or '' }}" data-bonus="{{ play.hit_die_bonus or 0 }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if play.can_spend_hit_dice %}
+    <div class="rest-form__row">
+      <label class="rest-form__label" for="rest-dice-{{ cid }}">Hit Dice to spend <span class="field__hint">d{{ play.hit_die }}, {{ play.hit_dice_left }} / {{ play.hit_dice }} left</span></label>
+      <input class="play__amount" id="rest-dice-{{ cid }}" type="number" name="hit_dice" min="0" max="{{ play.hit_dice_left }}" value="0" inputmode="numeric" data-rest-dice>
+    </div>
+    <p class="rest-form__roll" data-rest-roll hidden>Roll <span class="roll-value" data-rest-expression></span></p>
+    <div class="rest-form__row">
+      <label class="rest-form__label" for="rest-regained-{{ cid }}">Hit Points regained</label>
+      <input class="play__amount" id="rest-regained-{{ cid }}" type="number" name="regained" min="0" max="999" inputmode="numeric" placeholder="Total">
+    </div>
+    {% endif %}
+    <button type="submit" class="btn btn--small">Short Rest</button>
+  </form>
+  <form class="rest-form" {{ play_form("/jeu/" ~ cid ~ "/repos-long", ' hx-confirm="Finish a Long Rest? Hit Points, Hit Dice, Spell Slots and resources are restored."') }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--small">Long Rest</button>
+  </form>
+</section>
+{%- endmacro %}
+
+{% macro pool_row(pool, cid, place) -%}
+<li class="pool">
+  <div class="pool__head">
+    <span class="pool__name">{{ pool.label }}</span>
+    <span class="pool__count">{{ pool.left }} / {{ pool.total }}</span>
+  </div>
+  {% if not pool.large %}{{ pips(pool) }}{% endif %}
+  {% if pool.recharge %}<span class="pool__recharge">{{ pool.recharge }}</span>{% endif %}
+  <form class="pool__form" {{ play_form("/jeu/" ~ cid ~ "/ressources/" ~ pool.key ~ "/utiliser") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if pool.large %}
+    <label class="visually-hidden" for="amount-{{ cid }}-{{ pool.key }}-{{ place }}">Amount of {{ pool.name }}</label>
+    <input class="pool__amount" id="amount-{{ cid }}-{{ pool.key }}-{{ place }}" type="number" name="amount" min="1" max="{{ pool.total }}" value="1" inputmode="numeric">
+    {% endif %}
+    <button type="submit" class="btn btn--small" formaction="/jeu/{{ cid }}/ressources/{{ pool.key }}/utiliser" hx-post="/jeu/{{ cid }}/ressources/{{ pool.key }}/utiliser"{% if not pool.left %} disabled{% endif %}>Use</button>
+    <button type="submit" class="btn btn--small btn--quiet" formaction="/jeu/{{ cid }}/ressources/{{ pool.key }}/rendre" hx-post="/jeu/{{ cid }}/ressources/{{ pool.key }}/rendre"{% if pool.left == pool.total %} disabled{% endif %}>Restore</button>
+  </form>
+</li>
+{%- endmacro %}
+
+{% macro resources_rows(play, place, oob=False) -%}
+{% set cid = play.character_id %}
+<div class="play-resources" id="pl-res-{{ cid }}-{{ place }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if play.slots %}
+  <h3 class="play-block__title">Spell Slots</h3>
+  <ul class="pool-list">{% for pool in play.slots %}{{ pool_row(pool, cid, place) }}{% endfor %}</ul>
+  {% endif %}
+  {% if play.resources %}
+  <h3 class="play-block__title">Resources</h3>
+  <ul class="pool-list">{% for pool in play.resources %}{{ pool_row(pool, cid, place) }}{% endfor %}</ul>
+  {% endif %}
+  {% if play.static_resources %}
+  <ul class="resources" aria-label="Other resources">
+    {% for resource in play.static_resources %}
+    <li class="resource">{% if resource.uses %}<span class="resource__uses">{{ resource.uses }}</span>{% endif %}<span class="resource__name">{{ resource.name }}</span>{% if resource.recharge %}<span class="resource__recharge">{{ resource.recharge }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if not (play.slots or play.resources or play.static_resources) %}<p class="muted">No Spell Slots or limited resources.</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro strip(view, oob=False) -%}
+<div class="res-strip" id="pl-strip-{{ view.character.id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% for pool in view.strip %}
+  <button type="button" class="res-chip{% if not pool.left %} res-chip--empty{% endif %}" data-sheet-open="sheet-resources-{{ view.character.id }}">
+    <span class="res-chip__label">{{ pool.label }}</span>{{ pips(pool) if not pool.large else "" }}{% if pool.large %}<span class="chip-count">{{ pool.left }}<span class="visually-hidden"> left</span></span>{% elif not pool.is_slot %}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% endif %}
+  </button>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro tile(t, oob=False) -%}
+<li class="tile-cell" id="tile-{{ t.id }}" data-economy="{{ t.economy }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <button type="button" class="action-tile action-tile--{{ t.tone }}{% if not t.available %} action-tile--unavailable{% endif %}" data-sheet-open="sheet-action-{{ t.id }}">
+    <span class="action-tile__top">
+      <span class="action-tile__badge action-tile__badge--{{ t.tone }}">{{ ui(t.icon) }}</span>
+      {% if t.concentration %}<span class="pill pill--warn action-tile__conc">Conc.</span>{% endif %}
+    </span>
+    <span class="action-tile__name">{{ t.name }}</span>
+    {% if t.category %}<span class="action-tile__category">{{ t.category }}</span>{% endif %}
+    {% if t.key_line %}<span class="action-tile__key">{{ t.key_line }}</span>{% endif %}
+    {% if t.available %}{% if t.cost %}<span class="action-tile__cost">{{ t.cost }}</span>{% endif %}{% else %}<span class="action-tile__cost action-tile__cost--danger">{{ t.reason }}</span>{% endif %}
+  </button>
+</li>
+{%- endmacro %}
+
+{% macro record(t, cid, oob=False) -%}
+<div class="record" id="record-{{ t.id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if t.choices %}
+  {% set chosen = t.default_choice %}
+  <form class="record__form" {{ play_form("/jeu/" ~ cid ~ "/sorts/" ~ t.id, ' data-cast-form') }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if t.choices | length > 1 %}
+    <fieldset class="record__choices">
+      <legend class="record__legend">Cast with</legend>
+      {% for choice in t.choices %}
+      <label class="record__choice{% if not choice.available %} record__choice--empty{% endif %}">
+        <input type="radio" name="option" value="{{ choice.value }}" data-cast-button="{{ choice.button }}"{% if chosen and choice.value == chosen.value %} checked{% endif %}{% if not choice.available %} disabled{% endif %}>
+        <span class="record__choice-label">{{ choice.label }}</span>
+        {% if choice.pool %}{{ pips(choice.pool) }}{% endif %}
+      </label>
+      {% endfor %}
+    </fieldset>
+    {% else %}
+    <input type="hidden" name="option" value="{{ t.choices[0].value }}">
+    {% endif %}
+    <button type="submit" class="btn btn--primary btn--block record__submit" data-cast-submit{% if not chosen %} disabled{% endif %}>{{ chosen.button if chosen else (t.reason or "Cast") }}</button>
+  </form>
+  {% elif t.resource %}
+  <form class="record__form" {{ play_form("/jeu/" ~ cid ~ "/ressources/" ~ t.resource.key ~ "/utiliser") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if t.resource.large %}
+    <label class="record__amount-label" for="record-amount-{{ t.id }}">Amount</label>
+    <input class="pool__amount" id="record-amount-{{ t.id }}" type="number" name="amount" min="1" max="{{ t.resource.total }}" value="1" inputmode="numeric">
+    {% endif %}
+    <button type="submit" class="btn btn--primary btn--block"{% if not t.resource.left %} disabled{% endif %}>{% if t.resource.left %}Use {{ t.resource.label }}{% else %}No {{ t.resource.label }} left{% endif %}</button>
+  </form>
+  {% elif t.group == "attack" or t.cost == "At Will" or not t.cost %}
+  <p class="record__none">At Will — nothing to record</p>
+  {% else %}
+  <p class="record__none">Not tracked in the app: keep count on your sheet ({{ t.cost }}).</p>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro action_sheet(t, cid) -%}
+{% call bottom_sheet("sheet-action-" ~ t.id, t.name) %}
+<div class="action-sheet">
+  <div class="action-sheet__pills">
+    {% if t.category %}<span class="pill pill--muted">{{ t.category }}</span>{% endif %}
+    {% if t.concentration %}<span class="pill pill--warn">Concentration</span>{% endif %}
+  </div>
+  {% if t.to_hit or t.damage or t.save %}
+  <dl class="roll-info">
+    {% if t.to_hit %}<div><dt>To Hit</dt><dd>{{ roll_value(t.to_hit) }}</dd></div>{% endif %}
+    {% if t.damage %}<div><dt>{{ "Damage" if t.to_hit else "Effect" }}</dt><dd>{{ roll_value(t.damage) }}</dd></div>{% endif %}
+    {% if t.save %}<div><dt>Save</dt><dd>{{ roll_value(t.save) }} <span class="roll-info__hint">The target rolls</span></dd></div>{% endif %}
+  </dl>
+  {% endif %}
+  {% if t.facts %}
+  <dl class="sheet-facts">
+    {% for label, value in t.facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+  </dl>
+  {% endif %}
+  {{ record(t, cid) }}
+  {% if t.rules_html | trim or t.reference %}
+  <details class="sheet-more">
+    <summary>Rules text {{ ui("chevron", "icon sheet-more__chevron") }}</summary>
+    {% if t.reference %}{% with entry = t.reference %}{% include "components/rules_entry.html" %}{% endwith %}{% endif %}
+    {% if t.rules_html | trim %}<div class="prose">{{ t.rules_html }}</div>{% endif %}
+  </details>
+  {% endif %}
+  {% if t.higher_html | trim %}
+  <details class="sheet-more">
+    <summary>{{ t.higher_label }} {{ ui("chevron", "icon sheet-more__chevron") }}</summary>
+    <div class="prose">{{ t.higher_html }}</div>
+  </details>
+  {% endif %}
+  {% if t.note_html | trim %}
+  <details class="sheet-more">
+    <summary>DM's note {{ ui("chevron", "icon sheet-more__chevron") }}</summary>
+    <div class="prose prose--note">{{ t.note_html }}</div>
+  </details>
+  {% endif %}
+</div>
+{% endcall %}
+{%- endmacro %}
+
+{% macro session_sheets(view) -%}
+{% set play = view.dossier.play %}
+{% if play %}
+{% call bottom_sheet("sheet-hp-" ~ view.character.id, "Hit Points") %}{{ hp_block_dialog(play) }}{% endcall %}
+{% call bottom_sheet("sheet-resources-" ~ view.character.id, "Spell Slots and Resources") %}{{ resources_rows(play, "dialog") }}{% endcall %}
+{% endif %}
+{%- endmacro %}
+
+{% macro hp_block_dialog(play, oob=False) -%}
+{% set cid = play.character_id %}
+<div class="play-block play-block--hp" id="pl-hpd-{{ cid }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if play.max_hp %}
+  <p class="play-block__value"><strong>{{ play.hp }}</strong> / {{ play.max_hp }}{% if play.temp_hp %} <span class="pill pill--ok">+{{ play.temp_hp }} temp</span>{% endif %}</p>
+  <form class="play-block__form" {{ play_form("/jeu/" ~ cid ~ "/pv") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="visually-hidden" for="hpd-amount-{{ cid }}">Number of Hit Points</label>
+    <input class="play__amount" id="hpd-amount-{{ cid }}" type="number" name="amount" min="0" max="999" inputmode="numeric" placeholder="HP" required>
+    <button type="submit" class="btn btn--small btn--danger" name="operation" value="degats">Damage</button>
+    <button type="submit" class="btn btn--small" name="operation" value="soins">Heal</button>
+    <button type="submit" class="btn btn--small btn--quiet" name="operation" value="temporaires">Temp HP</button>
+  </form>
+  {% endif %}
+</div>
+{%- endmacro %}

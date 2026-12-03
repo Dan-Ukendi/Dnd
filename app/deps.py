@@ -44,6 +44,7 @@ def get_current_user(request: Request, db: DbSession) -> User | None:
         request.session.clear()
         return None
     request.state.user = user
+    request.state.db = db
     return user
 
 

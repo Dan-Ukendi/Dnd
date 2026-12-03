@@ -178,9 +178,9 @@ def test_player_sees_own_character_and_shared_articles(client: TestClient, world
     login(client, "alice")
     home = client.get("/joueur")
     assert home.status_code == 200
-    assert 'data-tab="jets"' in home.text and 'data-tab="fiche"' not in home.text
+    assert home.url.path == "/joueur/jets" and 'class="session-title">Rolls' in home.text
     own = client.get(f"/joueur/articles/{world.alice_main.wa_id}")
-    assert "Elle fréquente" in own.text and 'data-tab="fiche"' in own.text
+    assert "Elle fréquente" in own.text and 'data-tab="actions"' not in own.text
     listing = client.get("/joueur/articles")
     assert world.alice_extra.title in listing.text
     for hidden in (world.unassigned, world.hidden_assigned, world.removed_assigned, world.bob_main):

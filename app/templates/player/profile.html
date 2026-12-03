@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import media_viewer, empty_state, page_head %}
+{% from "components/icons.html" import section_icon, ui %}
+{% from "player/_profile_macros.html" import hub_row %}
+{% block title %}Profile{% endblock %}
+{% block content %}
+{% if view %}
+{% set dossier = view.dossier %}
+{% set info = dossier.sheet or {} %}
+{% set lead = [info.class_level, info.species] | select | join(" · ") %}
+<header class="fiche-hero profile-hero{% if portrait %} fiche-hero--portrait{% endif %} reveal">
+  {% if portrait %}
+  <div class="fiche-hero__backdrop" aria-hidden="true">{{ section_icon("personnage") }}</div>
+  <a class="portrait-frame" href="{{ portrait | media_url }}" data-viewer-open="visionneuse-{{ portrait.id }}">
+    <img src="{{ portrait | media_url('thumb') }}" srcset="{{ portrait | media_url('thumb') }} 1x, {{ portrait | media_url }} 2x" alt="{{ portrait.title }}"{% if portrait.width and portrait.height %} width="{{ portrait.width }}" height="{{ portrait.height }}"{% endif %} decoding="async">
+  </a>
+  {% endif %}
+  <div class="fiche-hero__content">
+    <div class="eyebrow">{{ "Guest character" if dossier.guest else "My character" }}</div>
+    <h1 class="fiche-hero__title">{{ character.name }}</h1>
+    {% if lead %}<p class="fiche-hero__tagline">{{ lead }}</p>{% endif %}
+    {% if sheet_pdf %}
+    <a class="sheet-link" href="{{ sheet_pdf | media_url }}" download>
+      {{ ui("download") }}
+      <span class="sheet-link__text">Character Sheet (PDF)<span class="sheet-link__meta">{{ sheet_pdf.size | filesize }}</span></span>
+    </a>
+    {% endif %}
+  </div>
+  <div class="frieze" aria-hidden="true"></div>
+</header>
+{% if portrait %}{{ media_viewer("visionneuse-" ~ portrait.id, portrait) }}{% endif %}
+
+{% if own_article %}
+<details class="fiche-panel profile-panel">
+  <summary>Key Information {{ ui("chevron") }}</summary>
+  <div class="fiche-panel__body">
+    <dl class="facts">
+      <div><dt>Character</dt><dd>{{ character.name }}</dd></div>
+      {% if dossier.aliases %}<div><dt>Aliases</dt><dd>{{ dossier.aliases | join(", ") }}</dd></div>{% endif %}
+      <div><dt>Played by</dt><dd>{{ current_user.display_name }}</dd></div>
+      <div><dt>Shared Articles</dt><dd>{% if shared_count %}<a href="/joueur/articles">{{ shared_count }} shared article{{ "s" if shared_count > 1 }}</a>{% else %}None yet{% endif %}</dd></div>
+    </dl>
+    <a class="btn" href="/joueur/articles/{{ own_article.wa_id }}">Open World Anvil Article</a>
+  </div>
+</details>
+{% endif %}
+
+{% if not dossier.guest %}
+<section class="hub-group" aria-labelledby="hub-who">
+  <h2 class="hub-group__title" id="hub-who">Who you are</h2>
+  <ul class="hub-list">
+    {{ hub_row("/joueur/profil/histoire", "Story", "Backstory, key events, journal", "quill") }}
+    {{ hub_row("/joueur/profil/relations", "Relationships", "Family, allies, acquaintances, enemies", "users") }}
+    {{ hub_row("/joueur/profil/identite", "Identity", "Appearance, personality, themes", "portrait") }}
+  </ul>
+</section>
+<section class="hub-group" aria-labelledby="hub-world">
+  <h2 class="hub-group__title" id="hub-world">The world</h2>
+  <ul class="hub-list">
+    {{ hub_row("/joueur/articles?section=aventure", "Adventure", "Shared articles and the adventure journal", "compass") }}
+    {{ hub_row("/joueur/articles?section=personnage", "Characters", ("The party and " ~ linked_count ~ " linked " ~ ("person" if linked_count == 1 else "people")) if linked_count else "The party and the people you know", "mask") }}
+    {{ hub_row("/joueur/articles", "My Archives", "Every article your DM shared with you", "scroll") }}
+    {{ hub_row("/joueur/chronologie", "Chronology", "The history of the world and the campaign", "hourglass") }}
+  </ul>
+</section>
+{% elif view.identity_rows or view.identity_sections %}
+<section class="hub-group" aria-labelledby="hub-who">
+  <h2 class="hub-group__title" id="hub-who">Who you are</h2>
+  <ul class="hub-list">
+    {{ hub_row("/joueur/profil/identite", "Identity", "Appearance, personality, themes", "portrait") }}
+  </ul>
+</section>
+{% endif %}
+{% else %}
+{{ page_head("Profile", eyebrow="Welcome, " ~ current_user.display_name) }}
+{{ empty_state("No Character Yet", "Your DM has not given you a character yet. Come back after the next session.", "mask") }}
+{% endif %}
+
+<form method="post" action="/deconnexion" class="profile-logout">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="btn btn--block">{{ ui("logout") }}<span>Log Out</span></button>
+</form>
+{% endblock %}

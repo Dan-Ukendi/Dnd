@@ -116,11 +116,7 @@
       {% if has_dossier %}
       {% set tabs_prefix = "dossier-" ~ dossier.character.id %}
       {% set tabs_label = dossier.character.name ~ "'s dossier" %}
-      {% if player_mode %}
-      {% set _ = fiche_tabs.extend([("stats", "Stats"), ("jets", "Rolls"), ("actions", "Actions"), ("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")]) %}
-      {% else %}
       {% set _ = fiche_tabs.extend([("actions", "Actions"), ("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")]) %}
-      {% endif %}
       {% endif %}
       {% set has_structure = structure is defined and structure and structure.show_tabs %}
       {% if has_structure %}
@@ -135,13 +131,10 @@
       {% endif %}
       {% endif %}
       {% if fiche_tabs %}
-      {% set player_sheet = has_dossier and player_mode and companion is defined and companion %}
-      {% call tabs(tabs_prefix, tabs_label, fiche_tabs if player_sheet else [("fiche", "Article")] + fiche_tabs) %}
-      {% if not player_sheet %}
+      {% call tabs(tabs_prefix, tabs_label, [("fiche", "Article")] + fiche_tabs) %}
       {% call tab_panel(tabs_prefix, "fiche", "Article", "fiche") %}
 {% if has_dossier %}<div class="dice-scope" data-dice-scope>{{ fiche_content }}</div>{% else %}{{ fiche_content }}{% endif %}
       {% endcall %}
-      {% endif %}
       {% if has_dossier %}{% include "components/dossier.html" %}{% endif %}
       {% if has_structure %}{% include "components/structure.html" %}{% endif %}
       {% endcall %}

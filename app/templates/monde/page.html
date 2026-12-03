@@ -6,7 +6,7 @@
 {% block title %}{{ current.label ~ " · " ~ section.label if current else section.label }}{% endblock %}
 {% block main_attrs %}data-section="monde"{% endblock %}
 {% block content %}
-{% set crumbs = [("Home", "/mj")] if dm else [("My Character", "/joueur"), ("My Archives", "/joueur/articles")] %}
+{% set crumbs = [("Home", "/mj")] if dm else [("Profile", "/joueur/profil"), ("My Archives", "/joueur/articles")] %}
 {% if current %}
 {% set _ = crumbs.append((section.label, section_href)) %}
 {% set _ = crumbs.append((current.label, "")) %}

@@ -263,7 +263,17 @@ class RestReport:
     rolls: list[dice.Roll] = field(default_factory=list)
 
 
-def short_rest(character: Character, hit_dice_spent: int, rng: random.Random) -> RestReport:
+def short_rest(
+    character: Character,
+    hit_dice_spent: int,
+    rng: random.Random,
+    regained: int | None = None,
+) -> RestReport:
+    """Spend Hit Dice and recover Short Rest resources.
+
+    `regained` is the total the player rolled with physical dice;
+    without it (DM area) the app rolls.
+    """
     sheet = sheet_of(character)
     state = state_of(character)
     parts = []
@@ -273,9 +283,11 @@ def short_rest(character: Character, hit_dice_spent: int, rng: random.Random) ->
             raise PlayError("Hit Dice are not set.")
         if not 0 < hit_dice_spent <= min(_hit_dice_left(sheet, state), MAX_HIT_DICE_SPENT):
             raise PlayError("Not enough Hit Dice left.")
+        if regained is not None and not 0 <= regained <= MAX_AMOUNT:
+            raise PlayError("Enter the Hit Points regained, from 0 to 999.")
         bonus = sheet.hit_die_bonus or 0
-        healed = 0
-        for _ in range(hit_dice_spent):
+        healed = regained if regained is not None else 0
+        for _ in range(0 if regained is not None else hit_dice_spent):
             result = dice.roll_expression(
                 dice.parse(f"1d{sheet.hit_die}{dice.format_modifier(bonus)}"), rng
             )
@@ -429,8 +441,9 @@ def cast(character: Character, action: CharacterAction, option: str) -> str:
     _set_used(state, pool, _used(state, pool) + 1)
     _touch(state)
     if kind == "free":
-        return f"{action.name} cast without a spell slot ({pool.name}: {left - 1} / {pool.total})."
-    return f"{action.name} cast ({pool.label}): {left - 1} / {pool.total} left."
+        return f"{action.name} cast without a Spell Slot ({pool.name}: {left - 1} / {pool.total})."
+    slot = "Pact Magic Slot" if pool.pact else f"{pool.label} Spell Slot"
+    return f"{action.name} cast — {slot} used ({left - 1} / {pool.total} left)."
 
 
 @dataclass(frozen=True)
@@ -460,6 +473,7 @@ class PlayView:
     slots: list[PoolView]
     resources: list[PoolView]
     static_resources: list[dict[str, Any]]
+    hit_die_bonus: int = 0
 
     @property
     def tracks_anything(self) -> bool:
@@ -502,4 +516,5 @@ def play_view(character: Character) -> PlayView:
         [_pool_view(pool, state) for pool in sheet.slots],
         [_pool_view(pool, state) for pool in sheet.resources],
         sheet.static_resources,
+        sheet.hit_die_bonus or 0,
     )

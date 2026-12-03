@@ -318,117 +318,11 @@
 {% endmacro %}
 
 {% set play = dossier.play %}
-{% if player_mode %}
-{% set rolls = dossier.rolls %}
-{% call tab_panel(prefix, "stats", "Stats") %}
-<div class="dice-scope player-stats" data-dice-scope>
-  {% set extra = [] %}
-  {% if rolls and rolls.proficiency_bonus %}{% set _ = extra.append(("Proficiency Bonus", rolls.proficiency_bonus)) %}{% endif %}
-  {% if play and play.hit_dice and play.hit_die %}{% set _ = extra.append(("Hit Dice", play.hit_dice_left ~ " / " ~ play.hit_dice ~ " d" ~ play.hit_die)) %}{% endif %}
-  {% if dossier.combat_stats or extra %}{{ combat_strip(dossier.combat_stats, play, extra) }}{% endif %}
-  {% if play %}{% with play_part = "hp" %}{% include "components/play_panel.html" %}{% endwith %}{% endif %}
-  {% if rolls %}
-  <h3 class="player-stats__title">Abilities</h3>
-  <ul class="ability-grid">
-    {% for ability in rolls.abilities %}
-    <li class="ability-tile">
-      <span class="ability-tile__abbr">{{ ability.abbreviation }}</span>
-      <span class="ability-tile__mod">{{ ability.modifier }}</span>
-      {% if ability.score %}<span class="ability-tile__score">{{ ability.score }}</span>{% endif %}
-      <span class="ability-tile__name">{{ ability.name }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% set info = dossier.sheet %}
-  {% set passives = [] %}
-  {% if rolls %}{% for ability in rolls.abilities %}{% for passive in ability.passives %}{% set _ = passives.append((passive.label, passive.value)) %}{% endfor %}{% endfor %}{% endif %}
-  {% set facts = [("Class & Level", info.class_level), ("Species", info.species), ("Senses", info.senses), ("Defenses", info.defenses)] | selectattr("1") | list %}
-  {% if facts or passives or info.identity %}
-  <h3 class="player-stats__title">Profile</h3>
-  <dl class="facts">
-    {% for label, value in facts + passives %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
-    {% for row in info.identity or [] %}<div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>{% endfor %}
-  </dl>
-  {% endif %}
-  {% for title, body in dossier.sheet_sections %}
-  <details class="sheet-section">
-    <summary class="sheet-section__summary"><span>{{ title }}</span>{{ ui("chevron", "icon sheet-section__chevron") }}</summary>
-    <div class="prose sheet-section__body">{{ body }}</div>
-  </details>
-  {% endfor %}
-  {% if not (dossier.combat_stats or rolls or play and play.tracks_anything) %}
-  <div class="empty-state">
-    {{ ui("candle") }}
-    <h3 class="empty-state__title">Stats coming soon</h3>
-    <p>Your DM has not entered {{ dossier.character.name }}'s stats yet.</p>
-  </div>
-  {% endif %}
-</div>
-{% endcall %}
-
-{% call tab_panel(prefix, "jets", "Rolls") %}
-{% if rolls %}
-<p class="jets__hint">Tap an ability to see the rolls you are proficient in{% if rolls.proficiency_bonus %} (Proficiency adds {{ rolls.proficiency_bonus }}, Expertise doubles it){% endif %}. Any roll not listed uses the ability modifier. Tap a bonus to roll.</p>
-<div class="jets dice-scope" data-dice-scope>
-  {% for ability in rolls.abilities %}
-  <details class="jet" name="{{ prefix }}-jets" data-exclusive="{{ prefix }}-jets">
-    <summary class="jet__summary">
-      <span class="jet__abbr">{{ ability.abbreviation }}</span>
-      <span class="jet__name">{{ ability.name }}{% if ability.score %}<span class="jet__score">Score {{ ability.score }}</span>{% endif %}</span>
-      <span class="jet__mod">{{ ability.modifier }}</span>
-      {{ ui("chevron", "icon jet__chevron") }}
-    </summary>
-    <div class="jet__body">
-      {% set special = ([ability.save] + ability.extras) | rejectattr("level", "equalto", "none") | list %}
-      {% set skills = ability.skills | rejectattr("level", "equalto", "none") | list %}
-      {% if special %}
-      <ul class="jet__rolls">
-        {% for roll in special %}{{ roll_row(roll) }}{% endfor %}
-      </ul>
-      {% endif %}
-      {% if skills %}
-      <h4 class="jet__subtitle">Proficient Skills</h4>
-      <ul class="jet__rolls">
-        {% for roll in skills %}{{ roll_row(roll) }}{% endfor %}
-      </ul>
-      {% endif %}
-      {% if not special and not skills %}<p class="jet__none">No {{ ability.name }} proficiencies.</p>{% endif %}
-      <ul class="jet__rolls jet__rolls--base">
-        <li class="jet-roll">
-          <span class="jet-roll__label">Any other {{ ability.name }} roll<span class="jet-roll__en">Check, save or skill without proficiency</span></span>
-          <span class="jet-roll__value">{{ roll_button(ability.modifier, ability.modifier, "check", ability.check.label) }}</span>
-        </li>
-      </ul>
-      {% if ability.passives %}
-      <p class="jet__passives">{% for passive in ability.passives %}<span>{{ passive.label }} <strong>{{ passive.value }}</strong></span>{% endfor %}</p>
-      {% endif %}
-    </div>
-  </details>
-  {% endfor %}
-</div>
-{% else %}
-<div class="empty-state">
-  {{ ui("candle") }}
-  <h3 class="empty-state__title">Rolls coming soon</h3>
-  <p>Your DM has not entered {{ dossier.character.name }}'s abilities and skills yet.</p>
-</div>
-{% endif %}
-{% endcall %}
-
-{% call tab_panel(prefix, "actions", "Actions") %}
-  {% set spell_stats = dossier.combat_stats | selectattr("key", "in", ["spell_save_dc", "spell_attack"]) | list %}
-  {% if spell_stats %}{{ combat_strip(spell_stats, play) }}{% endif %}
-  {% if play %}{% with play_part = "res" %}{% include "components/play_panel.html" %}{% endwith %}{% endif %}
-  {{ action_groups_block() }}
-{% endcall %}
-{% else %}
 {% call tab_panel(prefix, "actions", "Actions") %}
   {% if dossier.combat_stats %}{{ combat_strip(dossier.combat_stats, play) }}{% endif %}
   {% if play %}{% include "components/play_panel.html" %}{% endif %}
   {{ action_groups_block() }}
 {% endcall %}
-{% endif %}
 
 {% if not dossier.guest %}
 {% call tab_panel(prefix, "relations", "Relationships") %}

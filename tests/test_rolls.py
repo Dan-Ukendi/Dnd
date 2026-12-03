@@ -1,5 +1,3 @@
-import re
-
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -143,41 +141,33 @@ DOSSIER = {
 }
 
 
-def test_player_sees_stats_jets_and_actions_tabs(client: TestClient, db: Session) -> None:
+def test_player_rolls_page_lists_only_proficient_rolls_per_ability(
+    client: TestClient, db: Session
+) -> None:
     make_user(db, "maitre", Role.DM)
     character = make_character(db, "Lilith Akkadien", make_user(db, "lilith"))
     db.commit()
     import_dossier(db, dict(DOSSIER), "lilith.toml")
     login(client, "lilith")
-    page = client.get("/joueur").text
-    assert re.findall(r'data-tab="([a-z]+)"', page)[:6] == [
-        "stats",
-        "jets",
-        "actions",
-        "relations",
-        "histoire",
-        "inventaire",
-    ]
-    assert 'data-tab="fiche"' not in page
+    page = client.get("/joueur/jets").text
     assert page.count('<details class="jet"') == 3
-    assert 'data-roll="+5" data-roll-kind="check" data-roll-label="Medicine"' in page
     assert "jet-roll__level--expertise" in page
-    assert 'data-roll="+5" data-roll-kind="save"' in page
-    # Only rolls that differ from the plain modifier are listed, plus an "any other roll" line.
-    assert 'data-roll-label="Insight"' not in page
-    assert 'data-roll-label="Dexterity Saving Throw"' not in page
-    assert page.count("Any other ") == 3
+    assert "data-roll" not in page
+    # Only rolls that differ from the plain modifier are listed, plus an "any other roll" line,
+    # once in the wide accordion and once in the phone ability sheet.
+    assert page.count("Any other ") == 6
     assert "Any other Intelligence roll" in page and "Any other Wisdom roll" in page
     assert "No Dexterity proficiencies." in page
-    assert f'id="play-{character.id}"' in page and f'id="play-{character.id}-ressources"' in page
-    assert "Proficiency Bonus" in page and "Passive Investigation" in page
+    sheet = client.get("/joueur/fiche").text
+    assert f'id="pl-hp-{character.id}"' in sheet and f'id="pl-res-{character.id}-sheet"' in sheet
+    assert "Proficiency Bonus" in sheet and "Passive Investigation" in sheet
     client.cookies.clear()
     login(client, "maitre")
     dm_page = client.get(f"/mj/personnages/{character.id}").text
     assert 'data-tab="fiche"' in dm_page and 'data-tab="jets"' not in dm_page
 
 
-def test_world_anvil_character_loses_the_fiche_tab_for_its_player(
+def test_world_anvil_character_keeps_its_article_for_its_player(
     client: TestClient, db: Session
 ) -> None:
     article = make_article(db, "Zilvra Vhaelor", content="Une paladine drow.")
@@ -186,12 +176,11 @@ def test_world_anvil_character_loses_the_fiche_tab_for_its_player(
     db.commit()
     import_dossier(db, {**DOSSIER, "character": "Zilvra Vhaelor"}, "zilvra.toml")
     login(client, "zilvra")
-    page = client.get("/joueur").text
-    assert 'data-tab="fiche"' not in page and 'data-tab="jets"' in page
-    assert "Une paladine drow." not in page
+    page = client.get("/joueur/jets").text
+    assert "Une paladine drow." not in page and "Any other Wisdom roll" in page
     archive = client.get(f"/joueur/articles/{article.wa_id}").text
-    assert 'data-tab="fiche"' in archive and 'data-tab="jets"' in archive
-    assert "Une paladine drow." in archive
+    assert "Une paladine drow." in archive and 'data-tab="jets"' not in archive
+    assert f'href="/joueur/articles/{article.wa_id}"' in client.get("/joueur/profil").text
     client.cookies.clear()
     login(client, "maitre")
     dm_page = client.get(f"/mj/articles/{article.wa_id}").text
@@ -203,5 +192,5 @@ def test_player_without_sheet_gets_a_clear_empty_state(client: TestClient, db: S
     db.commit()
     import_dossier(db, {"character": "Bob"}, "bob.toml")
     login(client, "bob")
-    page = client.get("/joueur").text
-    assert "Rolls coming soon" in page and 'data-tab="jets"' in page
+    page = client.get("/joueur/jets").text
+    assert "Rolls coming soon" in page

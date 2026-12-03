@@ -6,7 +6,7 @@
 {% if dm %}
 {{ breadcrumb([("Home", "/mj"), ("Chronology", base), (detail.event.title, "")]) }}
 {% else %}
-{{ breadcrumb([("My Character", "/joueur"), ("Chronology", base), (detail.event.title, "")]) }}
+{{ breadcrumb([("Profile", "/joueur/profil"), ("Chronology", base), (detail.event.title, "")]) }}
 {% endif %}
 <div class="chrono-page panel reveal">
   {% set standalone = True %}
