@@ -32,6 +32,7 @@ from app.routes import (
     personnage,
     play,
     player,
+    shops,
 )
 from app.security import LoginRateLimiter, csrf_protect
 from app.services.media_processing import MAX_UPLOAD_BYTES
@@ -255,13 +256,16 @@ def create_app() -> FastAPI:
     app.include_router(fiches.router)
     app.include_router(monde.dm_router)
     app.include_router(battles.dm_router)
+    app.include_router(shops.dm_router)
     app.include_router(dm.router)
     app.include_router(chronology.player_router)
     app.include_router(lore.player_router)
     app.include_router(links.player_router)
     app.include_router(battles.player_router)
+    app.include_router(shops.player_router)
     app.include_router(player.router)
     app.include_router(play.router)
+    app.include_router(shops.play_router)
     app.include_router(media.router)
 
     @app.get("/health", include_in_schema=False)

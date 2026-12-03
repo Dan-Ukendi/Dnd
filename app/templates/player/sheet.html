@@ -36,10 +36,11 @@
         <span class="inventory__name">{{ item.name }}</span>
         {% if item.quantity != 1 %}<span class="inventory__quantity">× {{ item.quantity }}</span>{% endif %}
       </div>
-      {% if item.category or item.equipped %}
+      {% if item.category or item.equipped or item.bought %}
       <div class="chips">
         {% if item.category %}<span class="pill pill--muted">{{ item.category }}</span>{% endif %}
         {% if item.equipped %}<span class="pill pill--ok">Equipped</span>{% endif %}
+        {% if item.bought %}<span class="pill">Bought</span>{% endif %}
       </div>
       {% endif %}
       {% if item.html | trim %}<div class="prose">{{ item.html }}</div>{% endif %}

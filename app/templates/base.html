@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="/static/css/monde.css?v={{ ASSET_VERSION }}">
   <link rel="stylesheet" href="/static/css/fiches.css?v={{ ASSET_VERSION }}">
   <link rel="stylesheet" href="/static/css/session.css?v={{ ASSET_VERSION }}">
+  <link rel="stylesheet" href="/static/css/shop.css?v={{ ASSET_VERSION }}">
   <script src="/static/vendor/htmx.min.js?v=2.0.4" defer></script>
   <script src="/static/app.js?v={{ ASSET_VERSION }}" defer></script>
 </head>
@@ -43,6 +44,7 @@
         <a href="/mj/articles?section={{ ADVENTURE_KEY }}" {% if path == "/mj/articles" and request.query_params.get("section") == ADVENTURE_KEY %}aria-current="page"{% endif %}>{{ ui("compass") }}{{ SECTIONS_BY_KEY[ADVENTURE_KEY].label }}</a>
         <a href="/mj/chronologie" {% if path.startswith("/mj/chronologie") %}aria-current="page"{% endif %}>{{ ui("hourglass") }}Chronology</a>
         <a href="/mj/combat" {% if path.startswith("/mj/combat") %}aria-current="page"{% endif %}>{{ ui("map") }}Combat</a>
+        <a href="/mj/boutiques" {% if path.startswith("/mj/boutiques") %}aria-current="page"{% endif %}>{{ ui("pouch") }}Shops</a>
         <a href="/mj/joueurs" {% if path.startswith("/mj/joueurs") %}aria-current="page"{% endif %}>{{ ui("users") }}Players</a>
         <a href="/mj/personnages" {% if path.startswith("/mj/personnages") %}aria-current="page"{% endif %}>{{ ui("mask") }}Player Characters</a>
         {% else %}
@@ -50,6 +52,7 @@
         <a href="/joueur/actions" {% if nav_key == "actions" %}aria-current="page"{% endif %}>{{ ui("sword") }}Actions</a>
         <a href="/joueur/fiche" {% if nav_key == "sheet" %}aria-current="page"{% endif %}>{{ ui("sheet") }}Sheet</a>
         <a href="/joueur/combat" {% if nav_key == "map" %}aria-current="page"{% endif %}>{{ ui("map") }}Map</a>
+        {% if open_shop() %}<a href="/joueur/boutique" {% if nav_key == "shop" %}aria-current="page"{% endif %}>{{ ui("pouch") }}Shop</a>{% endif %}
         <a href="/joueur/profil" {% if path.startswith("/joueur/profil") %}aria-current="page"{% endif %}>{{ ui("mask") }}Profile</a>
         <a href="/joueur/articles?section={{ ADVENTURE_KEY }}" {% if path == "/joueur/articles" and request.query_params.get("section") == ADVENTURE_KEY %}aria-current="page"{% endif %}>{{ ui("compass") }}{{ SECTIONS_BY_KEY[ADVENTURE_KEY].label }}</a>
         <a href="/joueur/articles?section=personnage" {% if path == "/joueur/articles" and request.query_params.get("section") == "personnage" %}aria-current="page"{% endif %}>{{ ui("users") }}{{ SECTIONS_BY_KEY["personnage"].label }}</a>
@@ -85,8 +88,10 @@
     </div>
   </div>
   {% set map_dot = battle_dot() %}
-  <nav class="bottom-nav" aria-label="Player">
-    {% for key, href, icon, label in [("rolls", "/joueur/jets", "dice", "Rolls"), ("actions", "/joueur/actions", "sword", "Actions"), ("sheet", "/joueur/fiche", "sheet", "Sheet"), ("map", "/joueur/combat", "map", "Map"), ("profile", "/joueur/profil", "mask", "Profile")] %}
+  {% set nav_items = [("rolls", "/joueur/jets", "dice", "Rolls"), ("actions", "/joueur/actions", "sword", "Actions"), ("sheet", "/joueur/fiche", "sheet", "Sheet"), ("map", "/joueur/combat", "map", "Map"), ("profile", "/joueur/profil", "mask", "Profile")] %}
+  {% if open_shop() %}{% set nav_items = nav_items[:4] + [("shop", "/joueur/boutique", "pouch", "Shop")] + nav_items[4:] %}{% endif %}
+  <nav class="bottom-nav{% if nav_items | length > 5 %} bottom-nav--six{% endif %}" aria-label="Player">
+    {% for key, href, icon, label in nav_items %}
     <a class="bottom-nav__item" href="{{ href }}"{% if nav_key == key %} aria-current="page"{% endif %}>
       <span class="bottom-nav__icon">{{ ui(icon) }}{% if key == "map" and map_dot %}<span class="bottom-nav__dot"></span>{% endif %}</span>
       <span class="bottom-nav__label">{{ label }}{% if key == "map" and map_dot %}<span class="visually-hidden"> (battle in progress)</span>{% endif %}</span>

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import ui %}
+{% from "components/ui.html" import page_head, breadcrumb, empty_state %}
+{% import "shop/_log.html" as l with context %}
+{% block title %}Shops{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Shops", "")]) }}
+{{ page_head("Shops", eyebrow="The Table", lead="Open one shop at a time: your players then get a Shop tab with its catalogue and can buy with their character's coins.") }}
+{% if shops %}
+<ul class="shop-cards">
+  {% for shop, items, sections in shops %}
+  <li class="shop-card{% if shop.is_open %} shop-card--open{% endif %}">
+    <span class="shop-card__badge">{{ ui("pouch") }}</span>
+    <div class="shop-card__body">
+      <a class="shop-card__title" href="/mj/boutiques/{{ shop.id }}">{{ shop.name }}</a>
+      <p class="shop-card__meta">{{ items }} items · {{ sections }} sections{% if shop.keeper %} · Shopkeeper: {{ shop.keeper }}{% endif %}</p>
+      <span class="pill {{ 'pill--ok' if shop.is_open else 'pill--muted' }}">{{ "Open for the players" if shop.is_open else "Closed" }}</span>
+    </div>
+    <div class="shop-card__actions">
+      <form method="post" action="/mj/boutiques/{{ shop.id }}/{{ 'fermer' if shop.is_open else 'ouvrir' }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {% if shop.is_open %}<button type="submit" class="btn">Close the Shop</button>{% else %}<button type="submit" class="btn btn--primary">Open for the Players</button>{% endif %}
+      </form>
+      <a class="btn btn--quiet" href="/mj/boutiques/{{ shop.id }}">View Catalogue</a>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{{ l.purchase_log(logs) }}
+{% else %}
+{{ empty_state("No shops yet", "Write your shops as TOML files, then import them with: python -m app.cli import-shops source/shops", "pouch") }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,57 @@
+{# DM: what each character bought, with the purse, a price correction (haggling) and a refund.
+   `retour` = shop id to come back to, or "" for the list page. #}
+{% macro purchase_log(logs, retour="") -%}
+<section class="panel shop-log" aria-labelledby="shop-log-title">
+  <h2 class="panel__title" id="shop-log-title">Purses and Purchases</h2>
+  {% if logs %}
+  <ul class="shop-log__list">
+    {% for log in logs %}
+    <li class="shop-log__character">
+      <div class="shop-log__head">
+        <strong class="shop-log__name">{{ log.character }}</strong>
+        <span class="shop-log__purse">{% if log.purse %}Purse: <strong>{{ log.purse }}</strong>{% else %}No coins listed in the dossier{% endif %}{% if log.spent %} · Spent here: {{ log.spent }}{% endif %}</span>
+      </div>
+      {% if log.lines %}
+      <ul class="shop-log__lines">
+        {% for line in log.lines %}
+        <li class="shop-log__line">
+          <div class="shop-log__what">
+            <span class="shop-log__item">{{ line.item }}{% if line.quantity > 1 %} <span class="shop-log__quantity">× {{ line.quantity }}</span>{% endif %}</span>
+            <span class="shop-log__meta">Listed at {{ line.price }}{% if line.quantity > 1 %} each{% endif %} · {{ line.when | datetime_fr }}{% if not retour and line.shop %} · {{ line.shop }}{% endif %}{% if line.pooled %} · added to the consumable count{% endif %}</span>
+          </div>
+          <form class="shop-log__price" method="post" action="/mj/boutiques/achats/{{ line.id }}/prix">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="retour" value="{{ retour }}">
+            <label class="visually-hidden" for="paid-{{ line.id }}">Price paid for {{ line.item }}</label>
+            <input id="paid-{{ line.id }}" type="text" name="price" value="{{ line.paid }}" maxlength="40" required>
+            <button type="submit" class="btn btn--small">Set Price</button>
+          </form>
+          <form method="post" action="/mj/boutiques/achats/{{ line.id }}/rembourser">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="retour" value="{{ retour }}">
+            <button type="submit" class="btn btn--small btn--danger">Refund</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if not retour %}
+      <details class="shop-log__clear">
+        <summary>Purchases written into the dossier file?</summary>
+        <p>Once the dossier file lists these items and the purse shown above, re-import it, then clear the log. Nothing is refunded; consumable counts stay.</p>
+        <form method="post" action="/mj/boutiques/achats/personnage/{{ log.character_id }}/solder">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn--small">Clear the Log of {{ log.character }}</button>
+        </form>
+      </details>
+      {% endif %}
+      {% else %}
+      <p class="muted">Nothing bought{{ " here" if retour else "" }} yet.</p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No player character has coins in their dossier yet.</p>
+  {% endif %}
+</section>
+{%- endmacro %}

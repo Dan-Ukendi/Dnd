@@ -2,7 +2,7 @@ import re
 import tomllib
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -219,6 +219,7 @@ class ItemView:
     html: Markup
     href: str | None
     gm_html: Markup | None = None
+    bought: bool = False  # bought in a shop (app-owned purchase, not in the dossier file)
 
 
 @dataclass(frozen=True)
@@ -987,6 +988,45 @@ def _combat_stat(key: str, label: str, value: str) -> CombatStat:
     return CombatStat(label, value, key)
 
 
+def _with_purchases(
+    character: Character, items: list[ItemView], context: RenderContext
+) -> list[ItemView]:
+    """The dossier inventory plus what the character bought in shops (`character_purchases`):
+    bought items are added (or raise the quantity of the item with the same name), and once coins
+    were spent the coin lines show what is left."""
+    from app.services import shops  # imported here: shops reads the play rules, not the dossier
+
+    overlay = shops.inventory_overlay(character)
+    if overlay.coins is not None:
+        first = next((n for n, item in enumerate(items) if shops.is_coin_item(item.name)), 0)
+        coins = [
+            ItemView(name, count, "Money", False, Markup(""), None) for name, count in overlay.coins
+        ]
+        items = [item for item in items if not shops.is_coin_item(item.name)]
+        items[first:first] = coins
+    for bought in overlay.bought:
+        index = next(
+            (n for n, item in enumerate(items) if item.name.casefold() == bought.name.casefold()),
+            None,
+        )
+        if index is not None:
+            known = items[index]
+            items[index] = replace(known, quantity=known.quantity + bought.quantity, bought=True)
+            continue
+        items.append(
+            ItemView(
+                bought.name,
+                bought.quantity,
+                bought.category or None,
+                False,
+                render_bbcode(metric(bought.text), context),
+                None,
+                bought=True,
+            )
+        )
+    return items
+
+
 def build_dossier(
     character: Character,
     context: RenderContext,
@@ -1055,6 +1095,7 @@ def build_dossier(
         )
         for item in character.items
     ]
+    items = _with_purchases(character, items, context)
     combat = (profile.combat if profile else None) or {}
     stats = combat.get("stats", {})
     combat_stats = [

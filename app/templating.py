@@ -126,12 +126,24 @@ def _battle_dot(request: Request) -> bool:
     return player_token(db, user) is not None
 
 
+def _open_shop(request: Request) -> bool:
+    """True when the DM has a shop open (Shop entry of the player navigation)."""
+    user = getattr(request.state, "user", None)
+    db = getattr(request.state, "db", None)
+    if user is None or db is None or user.is_dm:
+        return False
+    from app.services.shops import has_open_shop  # imported here: avoids an import cycle
+
+    return has_open_shop(db)
+
+
 def _context(request: Request) -> dict[str, Any]:
     return {
         "csrf_token": get_csrf_token(request),
         "current_user": getattr(request.state, "user", None),
         "pop_flash": lambda: request.session.pop(FLASH_SESSION_KEY, None),
         "battle_dot": lambda: _battle_dot(request),
+        "open_shop": lambda: _open_shop(request),
     }
 
 
@@ -166,7 +178,7 @@ templates.env.globals.update(
         "SECTIONS_BY_KEY": SECTIONS_BY_KEY,
         "ADVENTURE_KEY": ADVENTURE_KEY,
         "section_types": section_types,
-        "ASSET_VERSION": "35",
+        "ASSET_VERSION": "37",
         "year_label": format_year,
         "span_label": format_span,
         "duration_label": format_duration,

@@ -1,0 +1,4 @@
+{# Answer to a purchase or an Undo on the player's Shop page: the purse and the item, out of band. #}
+{% import "shop/_catalogue.html" as c with context %}
+{{ c.purse(purse, oob=True) }}
+{% if item %}{{ c.item_row(item, oob=True) }}{% endif %}

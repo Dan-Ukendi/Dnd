@@ -263,6 +263,12 @@ class Character(Base):
         passive_deletes=True,
         order_by="CharacterItem.position",
     )
+    purchases: Mapped[list["CharacterPurchase"]] = relationship(
+        back_populates="character",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="CharacterPurchase.id",
+    )
     actions: Mapped[list["CharacterAction"]] = relationship(
         cascade="all, delete-orphan",
         passive_deletes=True,
@@ -1231,3 +1237,112 @@ class BattleToken(Base):
     @property
     def placed(self) -> bool:
         return self.col is not None and self.row is not None
+
+
+SHOP_RARITIES = ("", "Common", "Uncommon", "Rare", "Very Rare", "Legendary")
+
+
+class Shop(Base):
+    __tablename__ = "shops"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(100), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    keeper: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    is_open: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+    sections: Mapped[list["ShopSection"]] = relationship(
+        back_populates="shop",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="ShopSection.position",
+    )
+
+
+class ShopSection(Base):
+    __tablename__ = "shop_sections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("shops.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+    shop: Mapped[Shop] = relationship(back_populates="sections")
+    items: Mapped[list["ShopItem"]] = relationship(
+        back_populates="section",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="ShopItem.position",
+    )
+
+
+class ShopItem(Base):
+    __tablename__ = "shop_items"
+    __table_args__ = (
+        CheckConstraint(
+            "rarity IN ('', 'Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary')",
+            name="ck_shop_items_rarity",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    section_id: Mapped[int] = mapped_column(
+        ForeignKey("shop_sections.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    name: Mapped[str] = mapped_column(String(200))
+    price: Mapped[str] = mapped_column(String(100))
+    category: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    rarity: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    attunement: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    stock: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+    section: Mapped[ShopSection] = relationship(back_populates="items")
+
+
+class CharacterPurchase(Base):
+    """Something a character bought in a shop. App-owned: dossier imports never touch it.
+
+    The purse is the dossier's coins minus `cost_copper` of these rows, and the remaining stock of
+    a shop item is its printed stock minus the `quantity` bought under the same name, so deleting a
+    row is a full refund.
+    """
+
+    __tablename__ = "character_purchases"
+    __table_args__ = (
+        CheckConstraint("quantity >= 1", name="ck_character_purchases_quantity"),
+        CheckConstraint("cost_copper >= 0", name="ck_character_purchases_cost"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    character_id: Mapped[int] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), index=True
+    )
+    shop_id: Mapped[int | None] = mapped_column(
+        ForeignKey("shops.id", ondelete="SET NULL"), index=True
+    )
+    shop_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    item_name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    rarity: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    attunement: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    price: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    cost_copper: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    pool_key: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+
+    character: Mapped["Character"] = relationship(back_populates="purchases")

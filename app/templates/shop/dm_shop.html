@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb %}
+{% import "shop/_catalogue.html" as c with context %}
+{% import "shop/_log.html" as l with context %}
+{% block title %}{{ view.shop.name }}{% endblock %}
+{% block content %}
+{% set shop = view.shop %}
+{{ breadcrumb([("Home", "/mj"), ("Shops", "/mj/boutiques"), (shop.name, "")]) }}
+{{ c.hero(view, "Shop", shop.is_open) }}
+<div class="shop-control{% if shop.is_open %} shop-control--open{% endif %}">
+  <p class="shop-control__text">{% if shop.is_open %}Your players see this catalogue in their Shop tab and can buy from it.{% else %}Closed: the players have no Shop tab. Opening this shop closes any other.{% endif %}</p>
+  <form method="post" action="/mj/boutiques/{{ shop.id }}/{{ 'fermer' if shop.is_open else 'ouvrir' }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="retour" value="{{ shop.id }}">
+    {% if shop.is_open %}<button type="submit" class="btn">Close the Shop</button>{% else %}<button type="submit" class="btn btn--primary">Open for the Players</button>{% endif %}
+  </form>
+</div>
+{{ l.purchase_log(logs, shop.id | string) }}
+{{ c.catalogue(view, dm=True) }}
+{% endblock %}

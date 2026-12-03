@@ -27,6 +27,7 @@ from app.services.imports import (
     import_media,
     load_manifest,
 )
+from app.services.shops import ShopError, import_shops, load_shop_file, shop_files
 from app.services.structure_import import (
     StructureError,
     import_structures,
@@ -202,6 +203,23 @@ def cmd_import_structures(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_import_shops(args: argparse.Namespace) -> int:
+    files = shop_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .toml shop file found in %s", ", ".join(args.paths))
+        return 1
+    try:
+        documents = [shop for path in files for shop in load_shop_file(path)]
+        with get_session_factory()() as db:
+            status = _print_report(import_shops(db, documents, dry_run=args.dry_run))
+    except ShopError as exc:
+        logger.error("%s", exc)
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
 def cmd_load_timeline(args: argparse.Namespace) -> int:
     with get_session_factory()() as db:
         try:
@@ -298,6 +316,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also delete the rows whose key is no longer in the files",
     )
     structures.set_defaults(handler=cmd_import_structures)
+
+    shops = commands.add_parser("import-shops", help="Import shop catalogues (TOML files)")
+    shops.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    shops.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    shops.set_defaults(handler=cmd_import_shops)
 
     timeline = commands.add_parser(
         "load-timeline", help="Insert the chronology events of the versioned dataset"

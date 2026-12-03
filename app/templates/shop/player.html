@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import empty_state %}
+{% import "shop/_catalogue.html" as c with context %}
+{% block title %}Shop{% endblock %}
+{% block content %}
+{% if view %}
+{{ c.hero(view, "Shop · Open now") }}
+{{ c.purse(view.purse) }}
+{{ c.catalogue(view) }}
+{% else %}
+<h1 class="session-title">Shop</h1>
+{{ empty_state("No shop is open", "No shop is open. Your DM opens one when the party goes shopping.", "pouch") }}
+{% endif %}
+{% endblock %}

@@ -69,7 +69,8 @@
   left: 0;
   z-index: 60;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--gold-hair);
   background: rgba(14, 13, 12, 0.96);
@@ -131,7 +132,7 @@
 @media (min-width: 48rem) {
   .bottom-nav {
     justify-content: center;
-    grid-template-columns: repeat(5, minmax(0, 9rem));
+    grid-auto-columns: minmax(0, 9rem);
   }
 }
 

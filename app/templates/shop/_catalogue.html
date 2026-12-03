@@ -1,0 +1,209 @@
+{# Shop catalogue, shared by the player's Shop page and the DM's shop page.
+   Import with context (the purchase form needs csrf_token):
+   {% import "shop/_catalogue.html" as c with context %}
+   All behaviour is in app.js (« Shop » block): data-shop-* hooks. #}
+{% from "components/icons.html" import ui %}
+
+{% macro rarity_pill(item) -%}
+{% if item.rarity %}<span class="pill shop-rarity shop-rarity--{{ item.rarity_key }}">{{ item.rarity }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro stock_pill(item) -%}
+{% if item.sold_out %}<span class="pill pill--danger">Sold out</span>{% elif item.stock_label %}<span class="pill pill--warn">{{ item.stock_label }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro purse(purse, oob=False) -%}
+<div class="shop-purse" id="shop-purse" data-shop-purse data-copper="{{ purse.copper if purse else '' }}" data-label="{{ purse.label if purse else '' }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <span class="shop-purse__icon">{{ ui("coins") }}</span>
+  {% if purse %}
+  <span class="shop-purse__label">Your purse</span>
+  <strong class="shop-purse__value">{{ purse.label }}</strong>
+  {% else %}
+  <span class="shop-purse__label">Your purse</span>
+  <span class="shop-purse__none">No coins are listed in your inventory.</span>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{# One item: a button opening the shared sheet, which app.js fills from this row. #}
+{% macro item_row(item, oob=False) -%}
+<li class="shop-cell" id="shop-item-{{ item.id }}" data-shop-item="{{ item.id }}" data-section="s{{ item.section_id }}" data-section-name="{{ item.section_name }}" data-pos="{{ item.position }}" data-name="{{ item.search }}" data-sort-name="{{ item.name | lower }}" data-copper="{{ item.copper if item.copper is not none else '' }}" data-rarity="{{ item.rarity }}" data-max="{{ item.max_quantity }}"{% if item.showcase %} data-showcase{% endif %}{% if item.sold_out %} data-sold{% endif %}{% if item.affordable is false %} data-afford="no"{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}>
+<button type="button" class="shop-row{% if item.rarity %} shop-row--{{ item.rarity_key }}{% endif %}" data-shop-open aria-haspopup="dialog">
+<span class="shop-row__main"><span class="shop-row__name" data-item-name>{{ item.name }}</span><span class="shop-row__category"><span data-item-category>{{ item.category }}</span><span class="shop-row__section">{% if item.category %} · {% endif %}{{ item.section_name }}</span></span></span>
+<span class="shop-row__cost"><span class="shop-row__price" data-item-price>{{ item.price }}</span><span class="shop-row__reach">Out of reach</span></span>
+{% if item.text %}<span class="shop-row__text" data-item-text>{{ item.text | metric }}</span>{% endif %}
+{% if item.rarity or item.attunement or item.stock_label %}<span class="shop-row__pills" data-item-pills>{{ rarity_pill(item) }}{% if item.attunement %}<span class="pill pill--muted" data-long="Requires Attunement">Attunement</span>{% endif %}{{ stock_pill(item) }}</span>{% endif %}
+</button>
+</li>
+{%- endmacro %}
+
+{# The one sheet every item opens. Players get the purchase form (`buyer_id`), the DM does not. #}
+{% macro item_sheet(buyer_id=None) -%}
+<dialog class="sheet" id="sheet-shop-item" aria-labelledby="sheet-shop-item-title" data-shop-sheet>
+  <div class="sheet__panel">
+    <div class="sheet__head">
+      <h2 class="sheet__title" id="sheet-shop-item-title" data-sheet-name></h2>
+      <button type="button" class="sheet__close" data-sheet-close aria-label="Close">{{ ui("close") }}</button>
+    </div>
+    <div class="sheet__body">
+      <div class="action-sheet shop-sheet" data-sheet-box>
+        <div class="action-sheet__pills" data-sheet-pills></div>
+        <dl class="roll-info">
+          <div><dt>Price</dt><dd><span class="roll-value" data-sheet-price></span></dd></div>
+        </dl>
+        {# The effect is read as soon as the sheet opens: nothing here is folded. #}
+        <section class="sheet-text" data-sheet-description>
+          <h3 class="sheet-text__title">Description</h3>
+          <div class="prose"><p data-sheet-text></p></div>
+        </section>
+        {% if buyer_id %}
+        <form class="shop-buy" method="post" hx-swap="none" hx-request='{"timeout": 20000}' data-play-form data-shop-buy data-url="/jeu/{{ buyer_id }}/boutique/">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="shop-buy__quantity" data-buy-stepper>
+            <label class="shop-buy__label" for="shop-quantity">Quantity</label>
+            <div class="stepper">
+              <button type="button" class="stepper__button" data-step="-1" aria-label="One less">&minus;</button>
+              <input class="stepper__value" id="shop-quantity" type="number" name="quantity" min="1" max="1" value="1" inputmode="numeric" data-buy-quantity>
+              <button type="button" class="stepper__button" data-step="1" aria-label="One more">+</button>
+            </div>
+          </div>
+          <dl class="shop-buy__sums">
+            <div><dt>Total</dt><dd data-buy-total></dd></div>
+            <div><dt>Your purse</dt><dd data-buy-purse></dd></div>
+            <div><dt>After purchase</dt><dd data-buy-after></dd></div>
+          </dl>
+          <p class="shop-buy__note" data-buy-note hidden></p>
+          <button type="submit" class="btn btn--primary btn--block" data-buy-submit>Buy</button>
+        </form>
+        {% endif %}
+        <p class="shop-sheet__where">Section: <span data-sheet-section></span></p>
+      </div>
+    </div>
+  </div>
+</dialog>
+{%- endmacro %}
+
+{% macro catalogue(view, dm=False) -%}
+{% if view.sections %}
+<div class="shop" data-shop>
+  <div class="shop-tools">
+    <button type="button" class="shop-back" data-shop-back hidden aria-label="Back to all sections">{{ ui("back") }}</button>
+    <div class="shop-search">
+      {{ ui("search") }}
+      <label class="visually-hidden" for="shop-search">Search the whole shop</label>
+      <input id="shop-search" type="search" placeholder="Search the whole shop" autocomplete="off" enterkeyhint="search" data-shop-search>
+    </div>
+  </div>
+  <div class="filter-chips shop-filters" role="group" aria-label="Filter items">
+    {% if view.purse %}<button type="button" class="filter-chip" data-shop-filter="afford" aria-pressed="false">{{ ui("coins") }}Within my means</button>{% endif %}
+    {% if view.rarities %}
+    <button type="button" class="filter-chip" data-shop-filter="magic" aria-pressed="false">Magic <span class="filter-chip__count">{{ view.magic_count }}<span class="visually-hidden"> items</span></span></button>
+    {% for rarity, key, count in view.rarities %}
+    <button type="button" class="filter-chip shop-chip--{{ key }}" data-shop-filter="rarity" data-rarity="{{ rarity }}" aria-pressed="false">{{ rarity }} <span class="filter-chip__count">{{ count }}<span class="visually-hidden"> items</span></span></button>
+    {% endfor %}
+    {% endif %}
+  </div>
+
+  <div class="shop-home" data-shop-home>
+    {% if view.showcase %}
+    <section class="shop-showcase" aria-labelledby="shop-showcase-title">
+      <h2 class="tile-group__title" id="shop-showcase-title">{{ ui("gem") }}Behind the glass</h2>
+      <ul class="shop-showcase__rail">
+        {% for item in view.showcase %}
+        <li>
+          <button type="button" class="showcase-card shop-row--{{ item.rarity_key }}" data-shop-show="shop-item-{{ item.id }}" aria-haspopup="dialog">
+            <span class="showcase-card__rarity">{{ item.rarity }}</span>
+            <span class="showcase-card__name">{{ item.name }}</span>
+            <span class="showcase-card__category">{{ item.category }}{% if item.attunement %} · Attunement{% endif %}</span>
+            <span class="showcase-card__price">{{ item.price }}</span>
+          </button>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    <section aria-labelledby="shop-sections-title">
+      <h2 class="tile-group__title" id="shop-sections-title">Sections</h2>
+      <ul class="tile-grid shop-tiles">
+        {% for section in view.sections %}
+        <li class="tile-cell">
+          <a class="action-tile action-tile--{{ section.tone }} shop-tile" href="#shop-s{{ section.id }}" data-shop-enter="s{{ section.id }}">
+            <span class="action-tile__top">
+              <span class="action-tile__badge action-tile__badge--{{ section.tone }}">{{ ui(section.icon) }}</span>
+              <span class="shop-tile__count">{{ section.count_label }}</span>
+            </span>
+            <span class="action-tile__name">{{ section.name }}</span>
+            {% if section.price_range %}<span class="action-tile__category">{{ section.price_range }}</span>{% endif %}
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      <a class="btn btn--block shop-all" href="#shop-all" data-shop-enter="all">Browse all {{ view.total_label }}</a>
+    </section>
+  </div>
+
+  <div class="shop-results" data-shop-results hidden>
+    <div class="filter-chips shop-jump" role="group" aria-label="Sections" data-shop-jump>
+      <a class="filter-chip" href="#shop-all" data-shop-enter="all">All</a>
+      {% for section in view.sections %}
+      <a class="filter-chip" href="#shop-s{{ section.id }}" data-shop-enter="s{{ section.id }}">{{ section.name }}</a>
+      {% endfor %}
+    </div>
+    <div class="shop-status">
+      <p class="shop-status__count" data-shop-count role="status" aria-live="polite"></p>
+      <label class="shop-sort">
+        <span class="shop-sort__label">Sort</span>
+        <select data-shop-sort>
+          <option value="shop">Shop order</option>
+          <option value="price-asc">Price: low to high</option>
+          <option value="price-desc">Price: high to low</option>
+          <option value="name">Name</option>
+        </select>
+      </label>
+    </div>
+    {% for section in view.sections %}
+    <section class="shop-section" id="shop-s{{ section.id }}" data-shop-section="s{{ section.id }}" aria-labelledby="shop-title-s{{ section.id }}">
+      <header class="shop-section__head">
+        <span class="action-tile__badge action-tile--{{ section.tone }}">{{ ui(section.icon) }}</span>
+        <h2 class="shop-section__title" id="shop-title-s{{ section.id }}">{{ section.name }}</h2>
+      </header>
+      {% if section.description %}<p class="shop-section__text">{{ section.description }}</p>{% endif %}
+      <ul class="shop-list" data-shop-list>
+        {% for item in section.items %}{{ item_row(item) }}{% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+    <ul class="shop-list shop-list--flat" data-shop-flat hidden></ul>
+    <button type="button" class="btn btn--block shop-more" data-shop-more hidden></button>
+    <div class="shop-empty" data-shop-empty hidden>
+      <p>No item matches.</p>
+      <button type="button" class="btn" data-shop-reset>Clear search and filters</button>
+    </div>
+  </div>
+</div>
+{{ item_sheet(view.buyer_id if not dm else None) }}
+{% else %}
+<p class="shop-empty">This shop has nothing for sale yet.</p>
+{% endif %}
+{%- endmacro %}
+
+{# Shop identity, in the app's hero style. `is_open` (DM pages) adds the Open / Closed pill. #}
+{% macro hero(view, eyebrow="Shop", is_open=None) -%}
+<header class="shop-hero reveal">
+  <div class="shop-hero__backdrop" aria-hidden="true">{{ ui("pouch") }}</div>
+  <div class="shop-hero__content">
+    <div class="eyebrow">{{ eyebrow }}</div>
+    {% if is_open is not none %}<span class="pill {{ 'pill--ok' if is_open else 'pill--muted' }} shop-hero__state">{{ "Open for the players" if is_open else "Closed" }}</span>{% endif %}
+    <h1 class="shop-hero__title">{{ view.shop.name }}</h1>
+    {% if view.shop.keeper %}<p class="shop-hero__keeper">Shopkeeper: {{ view.shop.keeper }}</p>{% endif %}
+    <p class="shop-hero__meta">{{ view.total_label }} · {{ view.sections_label }}</p>
+    {% if view.shop.description %}
+    <details class="shop-hero__about">
+      <summary>About this shop {{ ui("chevron") }}</summary>
+      <p>{{ view.shop.description }}</p>
+    </details>
+    {% endif %}
+  </div>
+  <div class="frieze" aria-hidden="true"></div>
+</header>
+{%- endmacro %}
