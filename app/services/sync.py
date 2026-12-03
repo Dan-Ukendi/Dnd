@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 STALE_RUN_AFTER = timedelta(minutes=15)
 UUID_RE = re.compile(r"^[0-9a-fA-F-]{36}$")
-REMOVED_REASON = "Supprimé de World Anvil"
+REMOVED_REASON = "Deleted from World Anvil"
 
 
 class SyncAlreadyRunningError(Exception):
@@ -77,7 +77,7 @@ def _apply_article(
     entity_class = detail.get("entityClass") or ref.get("entityClass")
     template_type = detail.get("templateType") or entity_class
     visibility = assess_player_visibility(detail)
-    article.title = str(detail.get("title") or ref.get("title") or "Sans titre")[:500]
+    article.title = str(detail.get("title") or ref.get("title") or "Untitled")[:500]
     article.entity_class = str(entity_class)[:50] if entity_class else None
     article.template_type = str(template_type).lower()[:50] if template_type else None
     article.state = str(detail.get("state"))[:20] if detail.get("state") else None

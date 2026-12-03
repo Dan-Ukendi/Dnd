@@ -9,20 +9,20 @@ from app.models import WORLD_CATEGORIES, WaArticle, WorldCategory
 SEARCH_LIMIT = 200
 
 DM_EXTRA_FIELDS: dict[str, str] = {
-    "subheading": "Sous-titre",
-    "pronunciation": "Prononciation",
-    "excerpt": "Extrait",
-    "snippet": "Aperçu au survol",
-    "seeded": "Graines du conteur (MJ)",
-    "sidebarcontent": "Barre latérale : haut",
-    "sidepanelcontenttop": "Panneau latéral : haut",
-    "sidepanelcontent": "Panneau latéral : bas",
-    "sidebarcontentbottom": "Barre latérale : bas",
-    "footnotes": "Notes de bas de page",
-    "fullfooter": "Pied de page",
-    "authornotes": "Notes de l'auteur",
-    "scrapbook": "Album",
-    "credits": "Crédits",
+    "subheading": "Subheading",
+    "pronunciation": "Pronunciation",
+    "excerpt": "Excerpt",
+    "snippet": "Hover Snippet",
+    "seeded": "Storyteller Seeds (DM)",
+    "sidebarcontent": "Sidebar: Top",
+    "sidepanelcontenttop": "Side Panel: Top",
+    "sidepanelcontent": "Side Panel: Bottom",
+    "sidebarcontentbottom": "Sidebar: Bottom",
+    "footnotes": "Footnotes",
+    "fullfooter": "Footer",
+    "authornotes": "Author's Notes",
+    "scrapbook": "Scrapbook",
+    "credits": "Credits",
 }
 TECHNICAL_FIELDS = frozenset(
     {

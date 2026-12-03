@@ -203,7 +203,7 @@ def cast_spell(
     action = db.get(CharacterAction, action_id)
     if action is None or action.character_id != character.id:
         return _respond(
-            request, db, user, character, "Ce sort n'est plus dans le dossier.", error=True
+            request, db, user, character, "This spell is no longer in the dossier.", error=True
         )
     try:
         message = play_rules.cast(character, action, option)

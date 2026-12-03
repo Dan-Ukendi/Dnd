@@ -34,7 +34,7 @@ function markScrollableTables(root = document) {
     if (wrapper.scrollWidth > wrapper.clientWidth + 1) {
       wrapper.tabIndex = 0;
       wrapper.setAttribute("role", "region");
-      wrapper.setAttribute("aria-label", "Tableau défilant");
+      wrapper.setAttribute("aria-label", "Scrollable table");
     } else {
       wrapper.removeAttribute("tabindex");
       wrapper.removeAttribute("role");

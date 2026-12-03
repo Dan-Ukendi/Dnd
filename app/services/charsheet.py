@@ -314,7 +314,7 @@ class _Builder:
             {
                 "kind": entry["kind"],
                 "name": name,
-                "category": "Capacité",
+                "category": "Feature",
                 "uses": uses,
                 "text": text,
             }
@@ -441,7 +441,7 @@ class _Builder:
                 {
                     "kind": "free",
                     "name": pool["name"],
-                    "category": "Capacité",
+                    "category": "Feature",
                     "uses": f"{pool['uses']} / {pool['recharge'].split(',')[0].lower()}",
                     "text": text,
                 }

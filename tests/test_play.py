@@ -521,7 +521,7 @@ def test_other_players_cannot_touch_a_character(
     zilvra_action = _action(db.get(Character, table.zilvra.id), "Soins").id
     own = _htmx(client, f"/jeu/{table.zilvra.id}/sorts/{blur}", {"option": "slot:pacte-2"}, token)
     message = json.loads(own.headers["HX-Trigger"])["play-message"]["text"]
-    assert message == "Ce sort n'est plus dans le dossier."
+    assert message == "This spell is no longer in the dossier."
     assert (
         _htmx(
             client,
