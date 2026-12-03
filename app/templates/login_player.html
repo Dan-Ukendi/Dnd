@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import emblem, divider_ornament, ui %}
-{% block title %}Connexion de {{ player.display_name }}{% endblock %}
+{% block title %}Sign In: {{ player.display_name }}{% endblock %}
 {% block body %}
 <main id="contenu" class="screen">
   <div class="screen__emblem" aria-hidden="true">{{ emblem("") }}</div>
   <div class="screen__content">
-    <a class="screen__back reveal" href="/connexion/joueurs">{{ ui("back") }}Changer de joueur</a>
+    <a class="screen__back reveal" href="/connexion/joueurs">{{ ui("back") }}Change Player</a>
     <span class="player-card__seal player-card__seal--large reveal" aria-hidden="true">{{ player.display_name[:1] | upper }}</span>
     <h1 class="screen__title screen__title--small reveal reveal--slow">{{ player.display_name }}</h1>
     {% if player.characters %}
@@ -18,17 +18,17 @@
       <input type="hidden" name="mode" value="joueur">
       <input type="hidden" name="login" value="{{ player.login }}">
       {% if passwordless_login() %}
-      <button type="submit" class="btn btn--primary btn--block" autofocus>Entrer</button>
+      <button type="submit" class="btn btn--primary btn--block" autofocus>Enter</button>
     </form>
       {% else %}
       <input type="text" name="username" value="{{ player.login }}" autocomplete="username" hidden readonly>
       <div class="field">
-        <label for="password">Code PIN</label>
+        <label for="password">PIN</label>
         <input id="password" type="password" name="password" inputmode="numeric" autocomplete="current-password" required maxlength="256" autofocus>
       </div>
-      <button type="submit" class="btn btn--primary btn--block">Entrer</button>
+      <button type="submit" class="btn btn--primary btn--block">Enter</button>
     </form>
-    <p class="screen__hint reveal reveal-delay-3">Première connexion ? Entrez le code initial transmis par votre maître du jeu, puis choisissez votre code PIN à 4 chiffres.</p>
+    <p class="screen__hint reveal reveal-delay-3">First time here? Enter the initial code given by your Dungeon Master, then choose your 4-digit PIN.</p>
       {% endif %}
   </div>
 </main>

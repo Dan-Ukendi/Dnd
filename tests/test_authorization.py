@@ -265,7 +265,7 @@ def test_login_attempts_are_rate_limited(client: TestClient, world: World) -> No
         assert login(client, "alice", "mauvais-mot-de-passe").status_code == 400
     blocked = login(client, "alice")
     assert blocked.status_code == 429
-    assert "Trop de tentatives" in blocked.text
+    assert "Too many sign-in attempts" in blocked.text
 
 
 def test_login_error_does_not_reveal_whether_account_exists(
@@ -274,8 +274,8 @@ def test_login_error_does_not_reveal_whether_account_exists(
     unknown = login(client, "personne", "mauvais-mot-de-passe")
     wrong = login(client, "alice", "mauvais-mot-de-passe")
     assert unknown.status_code == wrong.status_code == 400
-    assert "Identifiant ou mot de passe incorrect." in unknown.text
-    assert "Identifiant ou mot de passe incorrect." in wrong.text
+    assert "Incorrect login or password." in unknown.text
+    assert "Incorrect login or password." in wrong.text
 
 
 def test_session_cookie_flags_and_security_headers(client: TestClient, world: World) -> None:

@@ -86,7 +86,7 @@ def test_temporary_code_forces_a_pin(client: TestClient, db: Session) -> None:
     htmx = client.get("/joueur/articles", headers={"HX-Request": "true"}, follow_redirects=False)
     assert htmx.headers["hx-redirect"] == "/joueur/mot-de-passe"
     page = client.get("/joueur/mot-de-passe").text
-    assert "Choisissez votre code PIN" in page
+    assert "Choose Your PIN" in page
     assert 'name="current_pin"' not in page
 
 
@@ -98,7 +98,7 @@ def test_pin_validation(client: TestClient, db: Session) -> None:
     assert set_pin(client, NEW_PIN, "4828").status_code == 400
     unchanged = set_pin(client, TEMPORARY)
     assert unchanged.status_code == 400
-    assert "différent" in unchanged.text
+    assert "different from the current" in unchanged.text
     assert client.get("/joueur", follow_redirects=False).status_code == 303
 
 
@@ -134,7 +134,7 @@ def test_wrong_player_code_stays_on_the_player_form(client: TestClient, db: Sess
     temporary_player(db, "zilvra")
     response = player_login(client, "zilvra", "9999")
     assert response.status_code == 400
-    assert "Code incorrect." in response.text
+    assert "Incorrect PIN." in response.text
     assert 'name="mode" value="joueur"' in response.text
 
 

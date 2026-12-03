@@ -75,7 +75,7 @@ def test_invitation_rejects_weak_or_mismatched_passwords(
     path = create_player_and_invite(client)
     short = accept(other_client, path, "123")
     assert short.status_code == 400
-    assert "exactement 4 chiffres" in short.text
+    assert "exactly 4 digits" in short.text
     mismatch = accept(other_client, path, "4827", "1357")
     assert mismatch.status_code == 400
     assert db.scalar(select(User).where(User.login == "chloe")).password_hash is None

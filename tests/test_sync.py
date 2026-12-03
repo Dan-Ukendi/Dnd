@@ -186,7 +186,7 @@ def test_restricted_articles_are_hidden_from_players(db: Session, source: FakeSo
     assert not db.get(WaArticle, C).player_visible
     bob = db.get(WaArticle, A)
     assert not bob.player_visible
-    assert "réservées" in bob.visibility_reason
+    assert "restricted tags" in bob.visibility_reason
 
 
 def test_failed_sync_is_recorded_and_rolled_back(db: Session, source: FakeSource) -> None:

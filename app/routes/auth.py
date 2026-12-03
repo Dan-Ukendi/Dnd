@@ -21,9 +21,9 @@ from app.templating import render
 router = APIRouter()
 
 ACCOUNT_ERROR_MESSAGES = {
-    "pin_invalid": "Le code PIN doit contenir exactement 4 chiffres.",
-    "pin_mismatch": "Les deux codes PIN ne correspondent pas.",
-    "invitation_used": "Ce lien d'invitation a déjà été utilisé.",
+    "pin_invalid": "The PIN must be exactly 4 digits.",
+    "pin_mismatch": "The two PINs do not match.",
+    "invitation_used": "This invitation link has already been used.",
 }
 
 
@@ -109,7 +109,7 @@ def login_submit(
             db,
             mode,
             login,
-            "Trop de tentatives de connexion. Réessayez dans quelques minutes.",
+            "Too many sign-in attempts. Try again in a few minutes.",
             429,
         )
     user = authenticate(db, login, password)
@@ -119,9 +119,7 @@ def login_submit(
         master_key = user is not None
     if user is None:
         limiter.register_failure(ip, login)
-        message = (
-            "Code incorrect." if mode == "joueur" else "Identifiant ou mot de passe incorrect."
-        )
+        message = "Incorrect PIN." if mode == "joueur" else "Incorrect login or password."
         return _login_error(request, db, mode, login, message, 400)
     limiter.reset(ip, login)
     log_in(request, user, master_key=master_key)
@@ -141,7 +139,7 @@ def _passwordless_login(request: Request, db: DbSession, mode: str, login: str) 
             return render(
                 request,
                 "login.html",
-                {"login": "", "error": "Aucun compte de maître du jeu n'existe encore."},
+                {"login": "", "error": "No Dungeon Master account exists yet."},
                 status_code=400,
             )
     log_in(request, user, master_key=True)
@@ -182,7 +180,7 @@ def invitation_submit(
             {
                 "invited": invitation.user,
                 "token": token,
-                "error": ACCOUNT_ERROR_MESSAGES.get(exc.code, "Impossible d'activer le compte."),
+                "error": ACCOUNT_ERROR_MESSAGES.get(exc.code, "Could not activate the account."),
             },
             status_code=400,
         )

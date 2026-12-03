@@ -20,23 +20,23 @@ def _truthy(value: object) -> bool:
 
 def assess_player_visibility(article: dict[str, Any]) -> Visibility:
     if article.get("state") != "public":
-        return Visibility(False, "Article privé sur World Anvil")
+        return Visibility(False, "Private article on World Anvil")
     if article.get("isDraft") is not False:
-        return Visibility(False, "Non publié sur World Anvil ou statut de publication inconnu")
+        return Visibility(False, "Not published on World Anvil, or unknown publication status")
     if article.get("subscribergroups"):
-        return Visibility(False, "Réservé à des groupes d'abonnés")
+        return Visibility(False, "Restricted to subscriber groups")
     if article.get("secrets"):
-        return Visibility(False, "Des secrets sont rattachés à l'article")
+        return Visibility(False, "Secrets are attached to the article")
     if _truthy(article.get("isLocked")):
-        return Visibility(False, "Article verrouillé sur World Anvil")
+        return Visibility(False, "Article locked on World Anvil")
     if _truthy(article.get("passcodecta")):
-        return Visibility(False, "Article protégé par un code d'accès")
+        return Visibility(False, "Article protected by a passcode")
     entity_class = str(article.get("entityClass") or article.get("templateType") or "").lower()
     if entity_class in GM_ONLY_ENTITY_CLASSES:
-        return Visibility(False, "Article d'intrigue (Plot), réservé au MJ")
+        return Visibility(False, "Plot article, DM only")
     content = article.get("content")
     if content is not None and not isinstance(content, str):
-        return Visibility(False, "Contenu dans un format inattendu")
+        return Visibility(False, "Content in an unexpected format")
     if restricted_tags_in(content):
-        return Visibility(False, "Le texte contient des balises réservées (secrets, abonnés)")
+        return Visibility(False, "The text contains restricted tags (secrets, subscribers)")
     return Visibility(True, None)

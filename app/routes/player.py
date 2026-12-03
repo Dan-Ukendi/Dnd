@@ -137,8 +137,8 @@ def journal_entry(
             "episodes": [item.episode for item in character.journal],
             "base_href": f"/joueur/journal/{character.id}",
             "crumbs": [
-                ("Mon personnage", "/joueur"),
-                ("Aventure", f"/joueur/articles?section={ADVENTURE_KEY}"),
+                ("My Character", "/joueur"),
+                ("Adventure", f"/joueur/articles?section={ADVENTURE_KEY}"),
             ],
             "back_href": f"/joueur/articles?section={ADVENTURE_KEY}",
             "fiche_href": f"/joueur/articles/{main.wa_id}"
@@ -230,10 +230,10 @@ def _require_own_session(request: Request) -> None:
 
 
 PIN_ERROR_MESSAGES = {
-    "wrong_pin": "Le code PIN actuel est incorrect.",
-    "pin_invalid": "Le code PIN doit contenir exactement 4 chiffres.",
-    "pin_mismatch": "Les deux codes PIN ne correspondent pas.",
-    "pin_unchanged": "Choisissez un code différent de l'actuel.",
+    "wrong_pin": "The current PIN is incorrect.",
+    "pin_invalid": "The PIN must be exactly 4 digits.",
+    "pin_mismatch": "The two PINs do not match.",
+    "pin_unchanged": "Choose a PIN different from the current one.",
 }
 
 
@@ -262,10 +262,10 @@ def pin_submit(
             "player/password.html",
             {
                 "forced": forced,
-                "error": PIN_ERROR_MESSAGES.get(exc.code, "Modification impossible."),
+                "error": PIN_ERROR_MESSAGES.get(exc.code, "Could not change the PIN."),
             },
             status_code=400,
         )
     log_in(request, player)
-    flash(request, "Votre code PIN est enregistré.")
+    flash(request, "Your PIN has been saved.")
     return RedirectResponse("/joueur", status_code=303)

@@ -27,13 +27,13 @@ logger = logging.getLogger("app.linking")
 
 ITEM_TEMPLATE = "item"
 KINDS = {
-    "personnage": ("personnage", "Personnage"),
-    "monde": ("lieu", "Lieu"),
-    "organisation": ("organisation", "Organisation"),
+    "personnage": ("personnage", "Character"),
+    "monde": ("lieu", "Place"),
+    "organisation": ("organisation", "Organization"),
     "lore": ("lore", "Lore"),
-    "aventure": ("aventure", "Aventure"),
+    "aventure": ("aventure", "Adventure"),
 }
-OBJECT_KIND = ("objet", "Objet")
+OBJECT_KIND = ("objet", "Item")
 MAX_TERM_LENGTH = 200
 
 _lock = threading.Lock()

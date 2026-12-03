@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import emblem, divider_ornament, ui %}
-{% block title %}Connexion du maître du jeu{% endblock %}
+{% block title %}Dungeon Master Sign In{% endblock %}
 {% block body %}
 <main id="contenu" class="screen">
   <div class="screen__emblem" aria-hidden="true">{{ emblem("") }}</div>
   <div class="screen__content">
-    <a class="screen__back reveal" href="/connexion">{{ ui("back") }}Changer de rôle</a>
+    <a class="screen__back reveal" href="/connexion">{{ ui("back") }}Change Role</a>
     <div class="screen__mark reveal">{{ emblem("") }}</div>
-    <p class="eyebrow reveal">Maître du jeu</p>
+    <p class="eyebrow reveal">Dungeon Master</p>
     <h1 class="screen__title reveal reveal--slow">{{ APP_TITLE }}</h1>
     <p class="screen__tagline reveal reveal-delay-1">{{ APP_TAGLINE }}</p>
     <div class="reveal reveal-delay-1">{{ divider_ornament() }}</div>
@@ -16,21 +16,21 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="mode" value="mj">
       {% if passwordless_login() %}
-      <button type="submit" class="btn btn--primary btn--block" autofocus>Entrer dans les archives</button>
+      <button type="submit" class="btn btn--primary btn--block" autofocus>Enter the Archives</button>
     </form>
       {% else %}
       <div class="field">
-        <label for="login">Identifiant</label>
+        <label for="login">Login</label>
         <input id="login" type="text" name="login" value="{{ login }}" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="100">
       </div>
       <div class="field">
-        <label for="password">Mot de passe</label>
+        <label for="password">Password</label>
         <input id="password" type="password" name="password" autocomplete="current-password" required maxlength="256">
       </div>
-      <button type="submit" class="btn btn--primary btn--block">Entrer dans les archives</button>
+      <button type="submit" class="btn btn--primary btn--block">Enter the Archives</button>
     </form>
       {% endif %}
-    <p class="screen__footer reveal reveal-delay-3">Accès réservé à la tablée</p>
+    <p class="screen__footer reveal reveal-delay-3">For the table only</p>
   </div>
 </main>
 {% endblock %}

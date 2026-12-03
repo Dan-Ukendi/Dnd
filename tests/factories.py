@@ -61,7 +61,7 @@ def make_article(
         raw=raw or {"title": title, "content": content},
         url=url,
         player_visible=player_visible,
-        visibility_reason=None if player_visible else "Article privé sur World Anvil",
+        visibility_reason=None if player_visible else "Private article on World Anvil",
         linked_ids=linked_ids or [],
         synced_at=utcnow(),
         removed_at=utcnow() if removed else None,

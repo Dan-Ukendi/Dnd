@@ -56,7 +56,7 @@
   <div class="card__body">
     <h3 class="card__title">{{ entry.name }}</h3>
     {% if entry.role %}<p class="card__subtitle">{{ entry.role }}</p>{% endif %}
-    <div class="card__meta">{{ badge_pills(entry.badges, "Personnage") }}</div>
+    <div class="card__meta">{{ badge_pills(entry.badges, "Character") }}</div>
   </div>
 </{{ tag_name }}>
 {% endif %}
@@ -71,7 +71,7 @@
 {%- endmacro %}
 
 {% macro breadcrumb(items) -%}
-<nav class="breadcrumb" aria-label="Fil d'Ariane">
+<nav class="breadcrumb" aria-label="Breadcrumb">
   <ol>
     {% for label, href in items %}
     {% if loop.last %}
@@ -127,7 +127,7 @@
     <h2 class="viewer__title" id="{{ id }}-titre">{{ asset.title }}</h2>
     <div class="viewer__actions">
       {% if asset.role == "map" %}<button type="button" class="btn viewer__button" data-viewer-zoom aria-pressed="false">{{ ui("zoom") }}<span>Zoom</span></button>{% endif %}
-      <button type="button" class="btn viewer__button" data-viewer-close autofocus>{{ ui("close") }}<span>Fermer</span></button>
+      <button type="button" class="btn viewer__button" data-viewer-close autofocus>{{ ui("close") }}<span>Close</span></button>
     </div>
   </div>
   <div class="viewer__stage" tabindex="0" aria-label="{{ asset.title }}">
@@ -143,7 +143,7 @@
   </a>
   <figcaption class="map-banner__caption">
     <span>{{ asset.title }}</span>
-    <span class="map-banner__hint" aria-hidden="true">{{ ui("expand") }}Agrandir</span>
+    <span class="map-banner__hint" aria-hidden="true">{{ ui("expand") }}Enlarge</span>
   </figcaption>
 </figure>
 {{ media_viewer("visionneuse-" ~ asset.id, asset) }}
@@ -154,8 +154,8 @@
   <span class="chrono-entry__icon" aria-hidden="true">{{ ui("hourglass") }}</span>
   <span class="chrono-entry__body">
     <span class="chrono-entry__eyebrow">Lore</span>
-    <span class="chrono-entry__title">Chronologie du monde</span>
-    <span class="chrono-entry__text">Des Aubes Anciennes aux Tumultes : l'Empire d'Ébène, de l'An 0 à sa chute en 749, et la chronique de la campagne.</span>
+    <span class="chrono-entry__title">World Chronology</span>
+    <span class="chrono-entry__text">From the Aubes Anciennes to the Tumultes: the Empire d'Ébène, from Year 0 to its fall in 749, and the campaign chronicle.</span>
   </span>
   <span class="chrono-entry__chevron" aria-hidden="true">{{ ui("chevron") }}</span>
 </a>

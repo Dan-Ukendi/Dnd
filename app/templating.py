@@ -48,35 +48,35 @@ TEMPLATE_LABELS = {
     "article": "Article",
     "condition": "Condition",
     "document": "Document",
-    "ethnicity": "Ethnie",
-    "formation": "Formation militaire",
-    "item": "Objet",
-    "landmark": "Lieu remarquable",
-    "language": "Langue",
-    "law": "Loi",
-    "location": "Lieu",
-    "material": "Matériau",
-    "militaryconflict": "Conflit militaire",
-    "myth": "Mythe",
-    "organization": "Organisation",
-    "person": "Personnage",
-    "plot": "Intrigue",
+    "ethnicity": "Ethnicity",
+    "formation": "Military Formation",
+    "item": "Item",
+    "landmark": "Landmark",
+    "language": "Language",
+    "law": "Law",
+    "location": "Location",
+    "material": "Material",
+    "militaryconflict": "Military Conflict",
+    "myth": "Myth",
+    "organization": "Organization",
+    "person": "Person",
+    "plot": "Plot",
     "profession": "Profession",
     "prose": "Prose",
-    "rank": "Rang",
-    "report": "Compte rendu",
-    "ritual": "Rituel",
-    "settlement": "Ville",
-    "species": "Espèce",
-    "spell": "Sort",
-    "technology": "Technologie",
-    "vehicle": "Véhicule",
+    "rank": "Rank",
+    "report": "Report",
+    "ritual": "Ritual",
+    "settlement": "Settlement",
+    "species": "Species",
+    "spell": "Spell",
+    "technology": "Technology",
+    "vehicle": "Vehicle",
 }
 
 
 def template_label(value: str | None) -> str:
     if not value:
-        return "Sans type"
+        return "Untyped"
     return TEMPLATE_LABELS.get(value.lower(), value.capitalize())
 
 
@@ -91,15 +91,15 @@ def type_option_label(value: str | None) -> str:
 def format_datetime(value: datetime | None) -> str:
     if value is None:
         return "—"
-    return value.astimezone(DISPLAY_TIMEZONE).strftime("%d/%m/%Y à %H:%M")
+    return value.astimezone(DISPLAY_TIMEZONE).strftime("%d/%m/%Y at %H:%M")
 
 
 def format_filesize(size: int | None) -> str:
     if not size:
         return "—"
     if size < 1024 * 1024:
-        return f"{max(1, round(size / 1024))} Ko"
-    return f"{size / (1024 * 1024):.1f} Mo".replace(".", ",")
+        return f"{max(1, round(size / 1024))} KB"
+    return f"{size / (1024 * 1024):.1f} MB"
 
 
 FICHE_HREF_RE = re.compile(r"^/(?:mj|joueur)/articles/[0-9A-Fa-f-]{36}(?:#[\w-]+)?$")
@@ -154,7 +154,7 @@ templates.env.globals.update(
         "SECTIONS_BY_KEY": SECTIONS_BY_KEY,
         "ADVENTURE_KEY": ADVENTURE_KEY,
         "section_types": section_types,
-        "ASSET_VERSION": "27",
+        "ASSET_VERSION": "28",
         "year_label": format_year,
         "span_label": format_span,
         "duration_label": format_duration,

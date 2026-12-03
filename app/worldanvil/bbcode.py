@@ -302,7 +302,7 @@ class _Renderer:
         self.linked.add(target.wa_id)
         return (
             f'<a class="autolink autolink--{_escape(target.kind)}" href="{_escape(href)}" '
-            f'aria-label="{_escape(f"{label}, fiche {target.label.lower()}")}" '
+            f'aria-label="{_escape(f"{label}, {target.label.lower()} entry")}" '
             f'hx-boost="true">{_escape(label)}</a>'
         )
 

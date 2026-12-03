@@ -37,17 +37,17 @@ SOPHIE_TWIN = "s-2"
 OX = "o-1"
 
 TARGETS = [
-    Target(KHAANAT, "Le Khaanat des Cinq Lances", "organisation", "Organisation"),
-    Target(KHAANAT_SHORT, "Khaanat", "lieu", "Lieu"),
-    Target(ARES, "Arès", "personnage", "Personnage"),
-    Target(CLERGE, "Clergé d'Arès", "organisation", "Organisation"),
-    Target(EMPIRE, "L'Empire d'Ébène", "lieu", "Lieu"),
-    Target(KRATEROS, "Kratéros", "personnage", "Personnage"),
-    Target(JOUG, "Le Joug de Malvaar", "objet", "Objet"),
-    Target(BOB, "Bob", "personnage", "Personnage"),
-    Target(SOPHIE, "Sophie", "personnage", "Personnage"),
-    Target(SOPHIE_TWIN, "Sophie", "lieu", "Lieu"),
-    Target(OX, "Ox", "personnage", "Personnage"),
+    Target(KHAANAT, "Le Khaanat des Cinq Lances", "organisation", "Organization"),
+    Target(KHAANAT_SHORT, "Khaanat", "lieu", "Place"),
+    Target(ARES, "Arès", "personnage", "Character"),
+    Target(CLERGE, "Clergé d'Arès", "organisation", "Organization"),
+    Target(EMPIRE, "L'Empire d'Ébène", "lieu", "Place"),
+    Target(KRATEROS, "Kratéros", "personnage", "Character"),
+    Target(JOUG, "Le Joug de Malvaar", "objet", "Item"),
+    Target(BOB, "Bob", "personnage", "Character"),
+    Target(SOPHIE, "Sophie", "personnage", "Character"),
+    Target(SOPHIE_TWIN, "Sophie", "lieu", "Place"),
+    Target(OX, "Ox", "personnage", "Character"),
 ]
 
 
@@ -220,7 +220,7 @@ def test_link_markup_is_sanitised_and_accessible() -> None:
     assert "&lt;b&gt;" in html
     assert (
         f'<a class="autolink autolink--personnage" href="/x/{BOB}" '
-        'aria-label="Bob, fiche personnage" hx-boost="true"'
+        'aria-label="Bob, character entry" hx-boost="true"'
     ) in html
 
 
@@ -275,7 +275,7 @@ def test_player_fiche_links_only_to_accessible_fiches(
     assert ("Sophie", f"/joueur/articles/{world['sophie'].wa_id}") in found
     assert all("Octave" not in text and "Temple" not in text for text, _ in found)
     assert all("Khaetar" not in text for text, _ in found)
-    assert "fiche personnage" in html
+    assert "character entry" in html
     assert "Octave, fiche" not in html
 
 
@@ -320,7 +320,7 @@ def test_player_preview_index_never_contains_private_titles(
         "excerpt": "La dame du quartier",
         "kind": "personnage",
         "title": "Sophie",
-        "type": "Personnage",
+        "type": "Character",
     }
     assert "Octave" not in response.text
     assert "archiviste" not in response.text

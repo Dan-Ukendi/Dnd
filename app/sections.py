@@ -20,13 +20,13 @@ WORLD_KEY = "monde"
 
 SECTIONS: tuple[Section, ...] = (
     Section(ADVENTURE_KEY, PARTY_NAME, PARTY_DESCRIPTION),
-    Section(WORLD_KEY, "Monde", "Les pays, les villes et les bâtiments du monde."),
-    Section("personnage", "Personnage", "Les personnages joués et ceux qui croisent leur route."),
-    Section("lore", "Lore", "L'histoire, les mythes, les artefacts et les légendes du monde."),
+    Section(WORLD_KEY, "World", "The countries, cities and buildings of the world."),
+    Section("personnage", "Characters", "The player characters and those who cross their path."),
+    Section("lore", "Lore", "The history, myths, artifacts and legends of the world."),
     Section(
         "organisation",
-        "Organisation",
-        "Guildes, clergés, factions, ordres et autres groupes de personnes.",
+        "Organizations",
+        "Guilds, clergies, factions, orders and other groups of people.",
     ),
 )
 SECTIONS_BY_KEY = {section.key: section for section in SECTIONS}

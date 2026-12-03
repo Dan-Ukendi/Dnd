@@ -39,7 +39,7 @@ MANIFEST = {
     "name": APP_TITLE,
     "short_name": APP_TITLE,
     "description": APP_TAGLINE,
-    "lang": "fr",
+    "lang": "en",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
@@ -76,24 +76,24 @@ CONTENT_SECURITY_POLICY = "; ".join(
 )
 
 ERROR_MESSAGES = {
-    400: ("Requête invalide", "La requête envoyée n'est pas valide."),
+    400: ("Bad Request", "The request sent is not valid."),
     403: (
-        "Action refusée",
-        "Votre session a peut-être expiré. Rechargez la page puis réessayez.",
+        "Action Refused",
+        "Your session may have expired. Reload the page and try again.",
     ),
     404: (
-        "Page introuvable",
-        "Cette page s'est perdue dans les archives, ou elle ne vous est pas ouverte.",
+        "Page Not Found",
+        "This page is lost in the archives, or it is not open to you.",
     ),
-    405: ("Action impossible", "Cette action n'est pas disponible ici."),
+    405: ("Action Not Allowed", "This action is not available here."),
     413: (
-        "Fichier trop volumineux",
-        "L'envoi dépasse la taille autorisée (15 Mo par fichier).",
+        "File Too Large",
+        "The upload exceeds the allowed size (15 MB per file).",
     ),
-    429: ("Trop de tentatives", "Patientez quelques minutes avant de réessayer."),
+    429: ("Too Many Attempts", "Wait a few minutes before trying again."),
     503: (
-        "Service momentanément indisponible",
-        "La base de données se réveille. Réessayez dans quelques secondes.",
+        "Service Temporarily Unavailable",
+        "The database is waking up. Try again in a few seconds.",
     ),
 }
 
@@ -184,7 +184,7 @@ class BodySizeLimitMiddleware:
 def _error_page(
     request: Request, status_code: int, headers: dict[str, str] | None = None
 ) -> Response:
-    title, message = ERROR_MESSAGES.get(status_code, ("Erreur", "Une erreur est survenue."))
+    title, message = ERROR_MESSAGES.get(status_code, ("Error", "Something went wrong."))
     return render(
         request,
         "error.html",
