@@ -34,14 +34,14 @@ from app.services.units import metric
 from app.worldanvil.bbcode import RenderContext, render_bbcode, to_plain_text
 
 RELATION_CATEGORIES: tuple[tuple[str, str], ...] = (
-    ("famille", "Famille"),
-    ("fideles", "Fidèles"),
-    ("amis", "Amis"),
-    ("allies", "Alliés"),
-    ("connaissances", "Connaissances"),
-    ("rivaux", "Rivaux"),
-    ("ennemis", "Ennemis"),
-    ("autres", "Autres"),
+    ("famille", "Family"),
+    ("fideles", "Followers"),
+    ("amis", "Friends"),
+    ("allies", "Allies"),
+    ("connaissances", "Acquaintances"),
+    ("rivaux", "Rivals"),
+    ("ennemis", "Enemies"),
+    ("autres", "Others"),
 )
 CATEGORY_ALIASES = {
     "family": "famille",
@@ -894,15 +894,15 @@ def event_date_label(year: int | None, approximate: bool) -> str | None:
         return None
     if not approximate:
         return format_year(year)
-    return f"Vers l'an {year}" if year >= 0 else f"Vers {format_year(year)}"
+    return f"Around {format_year(year)}"
 
 
 def event_age_label(age: int | None, approximate: bool, *, alone: bool) -> str | None:
     if age is None:
         return None
-    label = f"{age} an" if age <= 1 else f"{age} ans"
+    label = f"age {age}"
     if approximate:
-        label = f"vers {label}"
+        label = f"around {label}"
     return label[:1].upper() + label[1:] if alone else label
 
 

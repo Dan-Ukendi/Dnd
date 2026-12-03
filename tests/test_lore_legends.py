@@ -410,7 +410,7 @@ def test_malvaar_group_holds_the_joug_legend_with_seven_parts_and_navigation(
     assert "Récit du sorcier." in first.text
     assert f'href="{base}/parties/2" rel="next"' in first.text
     assert 'rel="prev"' not in first.text
-    assert "523 av. É. – 485 av. É." in first.text
+    assert "523 B.E. – 485 B.E." in first.text
     middle = client.get(f"{base}/parties/4")
     assert "Récit de la chute." in middle.text
     assert f'href="{base}/parties/3" rel="prev"' in middle.text
@@ -539,7 +539,7 @@ def test_session_one_events_left_the_lore_and_the_frise(
     frise = client.get("/mj/articles?section=lore&vue=frise")
     assert "Le Joug de Malvaar" in frise.text
     assert "L&#39;Empire d&#39;Ébène et les Échos" in frise.text
-    assert "An 0 – An 749" in frise.text
+    assert "Year 0 – Year 749" in frise.text
     assert "La fondation de l&#39;Héliopolis" in frise.text
     fiche = client.get(f"/mj/articles/{JOUG_ID}")
     assert "La dispute au marché." in fiche.text

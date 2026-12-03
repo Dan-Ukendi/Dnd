@@ -30,14 +30,14 @@ class SessionDay(StrEnum):
 
 
 IMPORTANCE_LABELS = {
-    Importance.MAJOR: "Majeur",
+    Importance.MAJOR: "Major",
     Importance.NOTABLE: "Notable",
-    Importance.MINOR: "Mineur",
+    Importance.MINOR: "Minor",
 }
-ORIGIN_LABELS = {Origin.CANON: "Canon", Origin.ADDITION: "Ajout"}
+ORIGIN_LABELS = {Origin.CANON: "Canon", Origin.ADDITION: "Addition"}
 VISIBILITY_LABELS = {
-    EventVisibility.DM: "Réservé au MJ",
-    EventVisibility.PLAYERS: "Révélé aux joueurs",
+    EventVisibility.DM: "DM Only",
+    EventVisibility.PLAYERS: "Revealed to Players",
 }
 IMPORTANCE_SIGNIFICANCE = {Importance.MAJOR: 5, Importance.NOTABLE: 3, Importance.MINOR: 1}
 
@@ -108,14 +108,14 @@ class Milestone:
 
     @property
     def label(self) -> str:
-        return f"Aujourd'hui, {format_year(self.year)}" if self.current else format_year(self.year)
+        return f"Today, {format_year(self.year)}" if self.current else format_year(self.year)
 
 
 MILESTONES: tuple[Milestone, ...] = (
-    Milestone(CREATION_YEAR, "Fondation de l'Empire"),
-    Milestone(CONQUEST_END_YEAR, "Fin de la Conquête"),
+    Milestone(CREATION_YEAR, "Founding of the Empire"),
+    Milestone(CONQUEST_END_YEAR, "End of the Conquest"),
     Milestone(EMPIRE_END_YEAR, "Révolte des Échos"),
-    Milestone(CURRENT_YEAR, "Le temps présent", current=True),
+    Milestone(CURRENT_YEAR, "The Present Day", current=True),
 )
 
 
@@ -125,8 +125,8 @@ def era_of(year: int) -> Era:
 
 def format_year(year: int) -> str:
     if year < 0:
-        return f"{-year} av. É."
-    return f"An {year}"
+        return f"{-year} B.E."
+    return f"Year {year}"
 
 
 def duration_years(start: int, end: int | None) -> int:
@@ -141,4 +141,4 @@ def format_span(start: int, end: int | None) -> str:
 
 def format_duration(start: int, end: int | None) -> str:
     years = duration_years(start, end)
-    return "1 an" if years == 1 else f"{years} ans"
+    return "1 year" if years == 1 else f"{years} years"

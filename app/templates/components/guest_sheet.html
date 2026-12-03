@@ -21,45 +21,45 @@
 {% elif player_mode %}{{ page_head(dossier.character.name, eyebrow="Guest character" if dossier.guest else "My character", lead=lead or None) }}{% elif lead %}<p class="muted">{{ lead }}</p>{% endif %}
 {% set guest_prefix = "dossier-" ~ dossier.character.id %}
 <div class="fiche-main reveal reveal-delay-1">
-{% set sheet_tabs = [("stats", "Stats"), ("jets", "Rolls"), ("actions", "Actions")] if player_mode else [("fiche", "Fiche"), ("actions", "Actions")] %}
-{% if not dossier.guest %}{% set sheet_tabs = sheet_tabs + ([("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")] if player_mode else [("relations", "Relations"), ("histoire", "Histoire"), ("inventaire", "Inventaire")]) %}{% endif %}
-{% call tabs(guest_prefix, "Dossier de " ~ dossier.character.name, sheet_tabs) %}
+{% set sheet_tabs = [("stats", "Stats"), ("jets", "Rolls"), ("actions", "Actions")] if player_mode else [("fiche", "Sheet"), ("actions", "Actions")] %}
+{% if not dossier.guest %}{% set sheet_tabs = sheet_tabs + ([("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")] if player_mode else [("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")]) %}{% endif %}
+{% call tabs(guest_prefix, dossier.character.name ~ "'s dossier", sheet_tabs) %}
 {% if not player_mode %}
-{% call tab_panel(guest_prefix, "fiche", "Fiche", "fiche") %}
+{% call tab_panel(guest_prefix, "fiche", "Sheet", "fiche") %}
 <div class="dice-scope prose" data-dice-scope>
-  {% set facts = [("Classe et niveau", info.class_level), ("Espèce", info.species), ("Bonus de maîtrise", info.proficiency_bonus), ("Sens", info.senses), ("Défenses", info.defenses)] | selectattr("1") | list %}
+  {% set facts = [("Class & Level", info.class_level), ("Species", info.species), ("Proficiency Bonus", info.proficiency_bonus), ("Senses", info.senses), ("Defenses", info.defenses)] | selectattr("1") | list %}
   {% if facts %}
   <dl class="facts">
     {% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
   </dl>
   {% endif %}
   {% if info.identity %}
-  <h3>Identité</h3>
+  <h3>Identity</h3>
   <dl class="facts">
     {% for row in info.identity %}<div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>{% endfor %}
   </dl>
   {% endif %}
   {% if info.abilities %}
-  <h3>Caractéristiques</h3>
+  <h3>Ability Scores</h3>
   <div class="table-scroll">
     <table>
-      <thead><tr><th>Caractéristique</th><th>Valeur</th><th>Modificateur</th><th>Sauvegarde</th></tr></thead>
+      <thead><tr><th>Ability</th><th>Score</th><th>Modifier</th><th>Saving Throw</th></tr></thead>
       <tbody>
         {% for ability in info.abilities %}
-        <tr><td>{{ ability.label }}</td><td>{{ ability.score }}</td><td>{{ ability.modifier or "" }}</td><td>{{ ability.save or "" }}{% if ability.save_proficient %} (maîtrise){% endif %}</td></tr>
+        <tr><td>{{ ability.label }}</td><td>{{ ability.score }}</td><td>{{ ability.modifier or "" }}</td><td>{{ ability.save or "" }}{% if ability.save_proficient %} (proficient){% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% endif %}
   {% if info.skills %}
-  <h3>Compétences</h3>
+  <h3>Skills</h3>
   <div class="table-scroll">
     <table>
-      <thead><tr><th>Compétence</th><th>Caractéristique</th><th>Bonus</th></tr></thead>
+      <thead><tr><th>Skill</th><th>Ability</th><th>Bonus</th></tr></thead>
       <tbody>
         {% for skill in info.skills %}
-        <tr><td>{{ skill.label }}</td><td>{{ skill.ability }}</td><td>{{ skill.bonus }}{% if skill.proficient %} (maîtrise){% endif %}</td></tr>
+        <tr><td>{{ skill.label }}</td><td>{{ skill.ability }}</td><td>{{ skill.bonus }}{% if skill.proficient %} (proficient){% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -70,7 +70,7 @@
   {{ body }}
   {% endfor %}
   {% if not facts and not info.abilities and not info.skills %}
-  <p class="muted">Les statistiques de combat se trouvent dans l'onglet Actions.</p>
+  <p class="muted">The combat statistics are in the Actions tab.</p>
   {% endif %}
 </div>
 {% endcall %}

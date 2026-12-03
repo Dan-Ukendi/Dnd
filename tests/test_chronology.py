@@ -102,14 +102,14 @@ def test_calendar_constants() -> None:
 
 
 def test_year_display() -> None:
-    assert format_year(-523) == "523 av. É."
-    assert format_year(0) == "An 0"
-    assert format_year(345) == "An 345"
-    assert format_span(-4, -1) == "4 av. É. – 1 av. É."
-    assert format_span(829, 829) == "An 829"
-    assert format_duration(61, 74) == "14 ans"
-    assert format_duration(-1, 0) == "2 ans"
-    assert format_duration(345, None) == "1 an"
+    assert format_year(-523) == "523 B.E."
+    assert format_year(0) == "Year 0"
+    assert format_year(345) == "Year 345"
+    assert format_span(-4, -1) == "4 B.E. – 1 B.E."
+    assert format_span(829, 829) == "Year 829"
+    assert format_duration(61, 74) == "14 years"
+    assert format_duration(-1, 0) == "2 years"
+    assert format_duration(345, None) == "1 year"
 
 
 @pytest.mark.parametrize(
@@ -214,7 +214,7 @@ def test_frise_clusters_show_no_bare_count(client: TestClient, db: Session) -> N
     login(client, "maitre")
     page = client.get("/mj/chronologie").text
     assert 'class="frise__cluster' in page
-    assert re.search(r'frise__tip-years">An 829</span>\d+ événements</span>', page)
+    assert re.search(r'frise__tip-years">Year 829</span>\d+ événements</span>', page)
     assert bare_numbers(page) == []
 
 

@@ -137,20 +137,20 @@ def test_events_are_sorted_by_date_with_undated_events_apart(db: Session, table:
         "Un âge sans date",
     ]
     whens = {event.title: event.when for event in dossier.events}
-    assert whens["Naissance"] == "Vers l'an 798"
-    assert whens["Le sang de Zariel"] == "Vers l'an 810 · vers 12 ans"
-    assert whens["Le lynchage et le pacte"] == "An 813 · 15 ans"
-    assert whens["Un âge sans date"] == "8 ans"
+    assert whens["Naissance"] == "Around Year 798"
+    assert whens["Le sang de Zariel"] == "Around Year 810 · around age 12"
+    assert whens["Le lynchage et le pacte"] == "Year 813 · age 15"
+    assert whens["Un âge sans date"] == "Age 8"
     assert whens["Il grandit en volant"] is None
 
 
 def test_date_labels() -> None:
     assert event_date_label(None, True) is None
-    assert event_date_label(0, False) == "An 0"
-    assert event_date_label(-40, False) == "40 av. É."
-    assert event_date_label(-40, True) == "Vers 40 av. É."
-    assert event_age_label(1, False, alone=True) == "1 an"
-    assert event_age_label(12, True, alone=True) == "Vers 12 ans"
+    assert event_date_label(0, False) == "Year 0"
+    assert event_date_label(-40, False) == "40 B.E."
+    assert event_date_label(-40, True) == "Around 40 B.E."
+    assert event_age_label(1, False, alone=True) == "Age 1"
+    assert event_age_label(12, True, alone=True) == "Around age 12"
 
 
 @pytest.mark.parametrize(
@@ -182,8 +182,8 @@ def test_owner_reads_his_events_with_links_to_accessible_fiches_only(
     login(client, "keator")
     for path in ("/joueur", f"/joueur/articles/{table.khaetar.wa_id}"):
         page = client.get(path).text
-        assert ">Récit<" in page
-        assert "Événements marquants" in page
+        assert ">Backstory<" in page
+        assert "Notable Events" in page
         assert "appelle Khaetar Voss." in page
         assert "Au Temple Blanc d&#39;Arès" in page
         assert "Le Gage d" in page
@@ -224,9 +224,9 @@ def test_dm_sees_every_event_with_gm_notes_and_forms(
     assert f'href="/mj/articles/{table.city.wa_id}"' in page
     assert f'action="/mj/personnages/{table.keator.id}/evenements/{temple.id}"' in page
     assert f'action="/mj/personnages/{table.keator.id}/evenements"' in page
-    assert ">Frise<" in page and ">Non datés<" in page
+    assert ">Timeline<" in page and ">Undated<" in page
     zilvra_page = client.get(f"/mj/articles/{table.zilvra.main_article_id}").text
-    assert "Aucun événement marquant" in zilvra_page
+    assert "No Notable Events" in zilvra_page
 
 
 def _event_form(**values: Any) -> dict[str, Any]:
@@ -283,7 +283,7 @@ def test_dm_creates_edits_and_deletes_an_event(
         ("La Guilde", table.guild.wa_id)
     ]
     assert event.text == "Ligne un.\n\nLigne deux."
-    assert "Événements modifiés dans l'application" in client.get(page).text
+    assert "Events edited in the app" in client.get(page).text
 
     response = post_form(
         client,
@@ -314,13 +314,13 @@ def test_dm_creates_edits_and_deletes_an_event(
 @pytest.mark.parametrize(
     ("values", "message"),
     [
-        ({"title": " "}, "le titre est obligatoire"),
-        ({"year": "vers 798"}, "l&#39;année doit être un nombre entier"),
-        ({"age": "-3"}, "l&#39;âge doit être un nombre entier positif"),
-        ({"place_article": "Nulle part"}, "aucune fiche World Anvil"),
-        ({"person_role": ["Allié"]}, "chaque personne doit avoir un nom"),
-        ({"person_name": ["X"], "person_article": ["Inconnu"]}, "chaque personne doit avoir"),
-        ({"organization_article": ["Inconnue"]}, "chaque organisation doit avoir"),
+        ({"title": " "}, "the title is required"),
+        ({"year": "vers 798"}, "the year must be a whole number"),
+        ({"age": "-3"}, "the age must be a positive whole number"),
+        ({"place_article": "Nulle part"}, "no available World Anvil article"),
+        ({"person_role": ["Allié"]}, "each person needs a name"),
+        ({"person_name": ["X"], "person_article": ["Inconnu"]}, "each person needs"),
+        ({"organization_article": ["Inconnue"]}, "each organization needs"),
     ],
 )
 def test_invalid_event_edits_are_refused(
@@ -336,7 +336,7 @@ def test_invalid_event_edits_are_refused(
         _event_form(**values),
         page,
     )
-    assert f"Événement non enregistré : {message}" in client.get(page).text
+    assert f"Event not saved: {message}" in client.get(page).text
     db.expire_all()
     assert db.get(CharacterEvent, event_id).title == "Naissance"
     assert db.get(Character, table.keator.id).profile.events_edited_at is None

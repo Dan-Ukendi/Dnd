@@ -148,7 +148,7 @@ def test_upload_creates_a_guest_with_actions(client: TestClient, db: Session) ->
     assert {action.name for action in character.actions} >= {"Battleaxe", "Second Wind"}
     assert character.profile.combat["stats"]["armor_class"] == "18"
     page = client.get(f"/mj/personnages/{character.id}").text
-    assert "Battleaxe" in page and "Caractéristiques" in page
+    assert "Battleaxe" in page and "Ability Scores" in page
 
     character.player.password_hash = hash_password(PASSWORD)
     character.player.must_change_password = False

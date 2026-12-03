@@ -138,20 +138,20 @@ def test_actions_are_split_into_dropdown_groups(db: Session, table: Table) -> No
         (
             "Action",
             [
-                ("Attaques", ["Fouet", "Arme de pacte", "Fiole d'acide"]),
-                ("Sorts", ["Explosion occulte", "Soins"]),
-                ("Divers", ["Aspect redoutable"]),
+                ("Attacks", ["Fouet", "Arme de pacte", "Fiole d'acide"]),
+                ("Spells", ["Explosion occulte", "Soins"]),
+                ("Other", ["Aspect redoutable"]),
             ],
         ),
         (
-            "Action bonus",
+            "Bonus Action",
             [
-                ("Sorts", ["Châtiment divin"]),
-                ("Divers", ["Imposition des mains", "Attaque à deux armes", "Potion de soin"]),
+                ("Spells", ["Châtiment divin"]),
+                ("Other", ["Imposition des mains", "Attaque à deux armes", "Potion de soin"]),
             ],
         ),
-        ("Réaction", ["Bouclier", "Attaque d'opportunité"]),
-        ("Caractéristique", ["Résistance au feu"]),
+        ("Reaction", ["Bouclier", "Attaque d'opportunité"]),
+        ("Features", ["Résistance au feu"]),
     ]
 
 
@@ -165,8 +165,8 @@ def test_empty_subgroups_are_not_shown(db: Session, table: Table) -> None:
     }
     character = import_dossier(db, data)
     assert _layout(character, db) == [
-        ("Action", [("Attaques", ["Hache"])]),
-        ("Action bonus", [("Sorts", ["Frappe radieuse"])]),
+        ("Action", [("Attacks", ["Hache"])]),
+        ("Bonus Action", [("Spells", ["Frappe radieuse"])]),
     ]
 
 
@@ -196,14 +196,14 @@ def test_actions_tab_renders_nested_dropdowns(
     titles = re.findall(r'class="action-(?:sub)?group__title">([^<]+)<', block)
     assert titles == [
         "Action",
-        "Attaques",
-        "Sorts",
-        "Divers",
-        "Action bonus",
-        "Sorts",
-        "Divers",
-        "Réaction",
-        "Caractéristique",
+        "Attacks",
+        "Spells",
+        "Other",
+        "Bonus Action",
+        "Spells",
+        "Other",
+        "Reaction",
+        "Features",
     ]
     assert "Sans action" not in page
     assert "<summary" in block and " open" not in block
@@ -486,13 +486,16 @@ def test_source_dossiers_import_into_dropdowns_without_leaks(
                 assert group.subgroups and all(sub.actions for sub in group.subgroups)
                 assert sum(len(sub.actions) for sub in group.subgroups) == len(group.actions)
                 for sub in group.subgroups:
-                    spells = [action.category.startswith("Sort") for action in sub.actions]
+                    spells = [
+                        action.category.startswith(("Sort", "Cantrip", "Level"))
+                        for action in sub.actions
+                    ]
                     assert all(spells) if sub.key == "spell" else not any(spells)
             else:
                 assert group.subgroups == []
             listed += len(group.actions)
         assert listed == len(data["actions"])
-        assert "Caractéristique" in [group.label for group in dossier.action_groups]
+        assert "Features" in [group.label for group in dossier.action_groups]
     secrets = [
         entry["gm_notes"]
         for entry in _source("khaetar")["relations"] + _source("zilvra").get("relations", [])

@@ -91,9 +91,9 @@ def test_relation_groups_follow_the_category_order(db: Session, table: Table) ->
     character = import_dossier(db, copy.deepcopy(DOSSIER))
     dossier = build_dossier(character, dm_render_context(db), lambda article: "/x")
     assert [group.label for group in dossier.relation_groups] == [
-        "Famille",
-        "Connaissances",
-        "Ennemis",
+        "Family",
+        "Acquaintances",
+        "Enemies",
         "Mentors",
     ]
     assert dossier.relation_count == 4
@@ -137,7 +137,7 @@ def test_owner_sees_the_dossier_tabs(client: TestClient, db: Session, table: Tab
     import_dossier(db, copy.deepcopy(DOSSIER))
     login(client, "keator")
     page = client.get("/joueur").text
-    for label in ("Relations", "Histoire", "Inventaire"):
+    for label in ("Relationships", "Story", "Inventory"):
         assert f">{label}<" in page
     assert "Né orphelin dans le Khaanat." in page
     assert "Le vieux prêtre" in page
@@ -176,7 +176,7 @@ def test_dm_sees_the_dossier_with_links(client: TestClient, db: Session, table: 
     assert "Né orphelin dans le Khaanat." in page
     assert f'href="/mj/articles/{table.krateros.wa_id}"' in page
     assert "Amulette bénie" in page
-    assert ">Relations</button>" in page and ">Inventaire</button>" in page
+    assert ">Relationships</button>" in page and ">Inventory</button>" in page
     assert bare_numbers(page) == []
 
 
@@ -185,9 +185,9 @@ def test_empty_dossier_shows_placeholders_for_characters(
 ) -> None:
     login(client, "keator")
     page = client.get("/joueur").text
-    assert "Aucune relation consignée" in page
-    assert "Histoire encore à écrire" in page
-    assert "Besace vide" in page
+    assert "No Relationships Recorded" in page
+    assert "Story Not Yet Written" in page
+    assert "Empty Pack" in page
     assert "import-dossiers" not in page
 
 
@@ -324,8 +324,8 @@ def test_unknown_categories_keep_their_spelling(db: Session, table: Table) -> No
     ]
     dossier = build_dossier(character, dm_render_context(db), lambda article: None)
     assert [group.label for group in dossier.relation_groups] == [
-        "Famille",
-        "Fidèles",
+        "Family",
+        "Followers",
         "Couvent de Lolth",
     ]
 
@@ -367,7 +367,7 @@ def test_gm_notes_never_reach_players(
         assert "Vieux et discret." in page
         assert "Vend ses secrets" not in page
         assert "Murmure la nuit." not in page
-        assert "Notes du MJ" not in page
+        assert "DM Notes" not in page
     login(other_client, "zilvra")
     shared = other_client.get(f"/joueur/articles/{table.khaetar.wa_id}").text
     assert "Vend ses secrets" not in shared
@@ -386,11 +386,11 @@ def test_dm_sees_gm_notes_and_edit_forms(client: TestClient, db: Session, table:
     import_dossier(db, copy.deepcopy(SECRETS))
     login(client, "maitre")
     page = client.get(f"/mj/articles/{table.khaetar.wa_id}").text
-    assert "Notes du MJ" in page
+    assert "DM Notes" in page
     assert "Vend ses secrets à Shaelith." in page
     assert "Murmure la nuit." in page
     assert f'action="/mj/personnages/{table.keator.id}/relations"' in page
-    assert ">Récit<" in page
+    assert ">Backstory<" in page
 
 
 def test_players_get_no_edit_forms(client: TestClient, db: Session, table: Table) -> None:
@@ -445,7 +445,7 @@ def test_dm_edits_a_relation(client: TestClient, db: Session, table: Table) -> N
     assert relation.gm_notes == "Doute de Zilvra."
     assert db.get(Character, table.keator.id).profile.relations_edited_at is not None
     page = client.get(f"/mj/articles/{table.khaetar.wa_id}").text
-    assert "Relations modifiées dans l'application" in page
+    assert "Relationships edited in the app" in page
 
 
 def test_dm_adds_and_deletes_relations(client: TestClient, db: Session, table: Table) -> None:
@@ -475,10 +475,10 @@ def test_dm_adds_and_deletes_relations(client: TestClient, db: Session, table: T
 @pytest.mark.parametrize(
     ("values", "message"),
     [
-        ({"name": " "}, "le nom est obligatoire"),
-        ({"category": ""}, "la catégorie est obligatoire"),
-        ({"article": "Fiche inconnue"}, "aucune fiche World Anvil"),
-        ({"category": "x" * 41}, "la catégorie est obligatoire"),
+        ({"name": " "}, "the name is required"),
+        ({"category": ""}, "the category is required"),
+        ({"article": "Fiche inconnue"}, "no available World Anvil article"),
+        ({"category": "x" * 41}, "the category is required"),
     ],
 )
 def test_invalid_relation_edits_are_refused(
@@ -494,7 +494,7 @@ def test_invalid_relation_edits_are_refused(
         _relation_form(**values),
         page,
     )
-    assert f"Relation non enregistrée : {message}" in client.get(page).text
+    assert f"Relationship not saved: {message}" in client.get(page).text
     db.expire_all()
     assert db.get(CharacterRelation, relation_id).name == "Jhorvyn"
     assert db.get(Character, table.keator.id).profile.relations_edited_at is None

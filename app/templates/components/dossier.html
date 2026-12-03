@@ -2,38 +2,38 @@
 {% from "components/tabs.html" import tabs, tab_panel %}
 {% from "components/structure_macros.html" import disclosure_toolbar %}
 {% set prefix = "dossier-" ~ dossier.character.id %}
-{% set dm_hint = "" if player_mode else " Complétez le dossier du personnage puis lancez la commande import-dossiers." %}
+{% set dm_hint = "" if player_mode else " Fill in the character's dossier, then run the import-dossiers command." %}
 {% set editable = dossier.dm and not player_mode %}
 
 {% macro relation_fields(lists, id, values, form) %}
 <div class="relation-form__grid">
   <div class="field">
-    <label for="{{ id }}-name">Nom</label>
+    <label for="{{ id }}-name">Name</label>
     <input id="{{ id }}-name" type="text" name="name" value="{{ values.name or '' }}" required maxlength="200" autocomplete="off">
   </div>
   <div class="field">
-    <label for="{{ id }}-category">Catégorie</label>
+    <label for="{{ id }}-category">Category</label>
     <input id="{{ id }}-category" type="text" name="category" value="{{ form.category if form else '' }}" required maxlength="40" list="{{ lists }}-categories" autocomplete="off">
   </div>
   <div class="field">
-    <label for="{{ id }}-role">Lien</label>
+    <label for="{{ id }}-role">Relationship</label>
     <input id="{{ id }}-role" type="text" name="role" value="{{ values.role or '' }}" maxlength="200" autocomplete="off">
   </div>
   <div class="field">
-    <label for="{{ id }}-status">Statut</label>
+    <label for="{{ id }}-status">Status</label>
     <input id="{{ id }}-status" type="text" name="status" value="{{ values.status or '' }}" maxlength="100" autocomplete="off">
   </div>
   <div class="field relation-form__wide">
-    <label for="{{ id }}-article">Fiche World Anvil liée</label>
-    <input id="{{ id }}-article" type="text" name="article" value="{{ form.article if form else '' }}" maxlength="500" list="{{ lists }}-articles" autocomplete="off" placeholder="Titre exact, ou vide">
+    <label for="{{ id }}-article">Linked World Anvil Article</label>
+    <input id="{{ id }}-article" type="text" name="article" value="{{ form.article if form else '' }}" maxlength="500" list="{{ lists }}-articles" autocomplete="off" placeholder="Exact title, or empty">
   </div>
 </div>
 <div class="field">
-  <label for="{{ id }}-text">Rôle et attitude</label>
+  <label for="{{ id }}-text">Role and Attitude</label>
   <textarea id="{{ id }}-text" name="text" rows="4">{{ form.text if form else '' }}</textarea>
 </div>
 <div class="field field--gm">
-  <label for="{{ id }}-gm">Notes du MJ <span class="field__hint">jamais montrées au joueur</span></label>
+  <label for="{{ id }}-gm">DM Notes <span class="field__hint">never shown to the player</span></label>
   <textarea id="{{ id }}-gm" name="gm_notes" rows="3">{{ form.gm_notes if form else '' }}</textarea>
 </div>
 {% endmacro %}
@@ -46,79 +46,79 @@
 {% set blank = {"name": "", "role": "", "article": ""} %}
 <div class="relation-form__grid">
   <div class="field relation-form__wide">
-    <label for="{{ id }}-title">Titre</label>
+    <label for="{{ id }}-title">Title</label>
     <input id="{{ id }}-title" type="text" name="title" value="{{ form.title if form else '' }}" required maxlength="200" autocomplete="off">
   </div>
   <div class="field">
-    <label for="{{ id }}-year">Année du monde</label>
+    <label for="{{ id }}-year">World Year</label>
     <input id="{{ id }}-year" type="number" name="year" value="{{ form.year if form else '' }}" step="1" inputmode="numeric">
   </div>
   <div class="field">
-    <label for="{{ id }}-age">Âge du personnage</label>
+    <label for="{{ id }}-age">Character's Age</label>
     <input id="{{ id }}-age" type="number" name="age" value="{{ form.age if form else '' }}" min="0" step="1" inputmode="numeric">
   </div>
-  <label class="check relation-form__wide"><input type="checkbox" name="approximate" value="1"{% if form and form.approximate %} checked{% endif %}> Date et âge approximatifs</label>
+  <label class="check relation-form__wide"><input type="checkbox" name="approximate" value="1"{% if form and form.approximate %} checked{% endif %}> Approximate date and age</label>
   <div class="field">
-    <label for="{{ id }}-session">Séance</label>
-    <input id="{{ id }}-session" type="text" name="session" value="{{ form.session if form else '' }}" maxlength="100" autocomplete="off" placeholder="Séance 1, jour 2">
+    <label for="{{ id }}-session">Session</label>
+    <input id="{{ id }}-session" type="text" name="session" value="{{ form.session if form else '' }}" maxlength="100" autocomplete="off" placeholder="Session 1, day 2">
   </div>
   <div class="field">
-    <label for="{{ id }}-place">Lieu</label>
+    <label for="{{ id }}-place">Place</label>
     <input id="{{ id }}-place" type="text" name="place" value="{{ form.place if form else '' }}" maxlength="200" autocomplete="off">
   </div>
   <div class="field relation-form__wide">
-    <label for="{{ id }}-place-article">Fiche du lieu (Monde)</label>
-    <input id="{{ id }}-place-article" type="text" name="place_article" value="{{ form.place_article if form else '' }}" maxlength="500" list="{{ lists }}-monde" autocomplete="off" placeholder="Titre exact, ou vide">
+    <label for="{{ id }}-place-article">Place Article (World)</label>
+    <input id="{{ id }}-place-article" type="text" name="place_article" value="{{ form.place_article if form else '' }}" maxlength="500" list="{{ lists }}-monde" autocomplete="off" placeholder="Exact title, or empty">
   </div>
 </div>
-<p class="field__hint">An 0 = création de l'Empire d'Ébène ; avant, les années sont négatives. Une date inconnue reste vide.</p>
+<p class="field__hint">Year 0 = founding of the Empire d'Ébène; earlier years are negative. Leave an unknown date empty.</p>
 <div class="field">
-  <label for="{{ id }}-text">Ce qui s'est passé</label>
+  <label for="{{ id }}-text">What Happened</label>
   <textarea id="{{ id }}-text" name="text" rows="5">{{ form.text if form else '' }}</textarea>
 </div>
 <fieldset class="event-form__rows">
-  <legend>Personnes impliquées</legend>
-  <p class="field__hint">Nom libre, ou titre exact d'une fiche Personnage. Une ligne vide est ignorée.</p>
+  <legend>People Involved</legend>
+  <p class="field__hint">Any name, or the exact title of a Characters article. An empty row is ignored.</p>
   {% for person in (form.people if form else []) + [blank, blank, blank] %}
   {% set row = id ~ "-person-" ~ loop.index %}
   <div class="event-form__row">
     <div class="field">
-      <label for="{{ row }}-name">Nom</label>
+      <label for="{{ row }}-name">Name</label>
       <input id="{{ row }}-name" type="text" name="person_name" value="{{ person.name }}" maxlength="200" autocomplete="off">
     </div>
     <div class="field">
-      <label for="{{ row }}-role">Rôle</label>
+      <label for="{{ row }}-role">Role</label>
       <input id="{{ row }}-role" type="text" name="person_role" value="{{ person.role }}" maxlength="200" list="{{ lists }}-roles" autocomplete="off">
     </div>
     <div class="field">
-      <label for="{{ row }}-article">Fiche liée</label>
+      <label for="{{ row }}-article">Linked Article</label>
       <input id="{{ row }}-article" type="text" name="person_article" value="{{ person.article }}" maxlength="500" list="{{ lists }}-personnage" autocomplete="off">
     </div>
   </div>
   {% endfor %}
 </fieldset>
 <fieldset class="event-form__rows">
-  <legend>Organisations impliquées</legend>
+  <legend>Organizations Involved</legend>
   {% for organization in (form.organizations if form else []) + [blank, blank] %}
   {% set row = id ~ "-organization-" ~ loop.index %}
   <div class="event-form__row event-form__row--pair">
     <div class="field">
-      <label for="{{ row }}-name">Nom</label>
+      <label for="{{ row }}-name">Name</label>
       <input id="{{ row }}-name" type="text" name="organization_name" value="{{ organization.name }}" maxlength="200" autocomplete="off">
     </div>
     <div class="field">
-      <label for="{{ row }}-article">Fiche liée</label>
+      <label for="{{ row }}-article">Linked Article</label>
       <input id="{{ row }}-article" type="text" name="organization_article" value="{{ organization.article }}" maxlength="500" list="{{ lists }}-organisation" autocomplete="off">
     </div>
   </div>
   {% endfor %}
 </fieldset>
 <div class="field">
-  <label for="{{ id }}-consequences">Conséquences</label>
+  <label for="{{ id }}-consequences">Consequences</label>
   <textarea id="{{ id }}-consequences" name="consequences" rows="4">{{ form.consequences if form else '' }}</textarea>
 </div>
 <div class="field field--gm">
-  <label for="{{ id }}-gm">Notes du MJ <span class="field__hint">jamais montrées au joueur</span></label>
+  <label for="{{ id }}-gm">DM Notes <span class="field__hint">never shown to the player</span></label>
   <textarea id="{{ id }}-gm" name="gm_notes" rows="3">{{ form.gm_notes if form else '' }}</textarea>
 </div>
 {% endmacro %}
@@ -146,17 +146,17 @@
     </summary>
     <div class="event__body">
       <dl class="event__facts">
-        <div><dt>Quand</dt><dd>{{ event.when or "Date inconnue" }}</dd></div>
-        {% if event.session %}<div><dt>Séance</dt><dd>{{ event.session }}</dd></div>{% endif %}
-        <div><dt>Où</dt><dd>{% if event.place %}{{ event_link(event.place) }}{% else %}Lieu inconnu{% endif %}</dd></div>
+        <div><dt>When</dt><dd>{{ event.when or "Unknown date" }}</dd></div>
+        {% if event.session %}<div><dt>Session</dt><dd>{{ event.session }}</dd></div>{% endif %}
+        <div><dt>Where</dt><dd>{% if event.place %}{{ event_link(event.place) }}{% else %}Unknown place{% endif %}</dd></div>
       </dl>
       <section class="event__section">
-        <h4 class="event__label">Ce qui s'est passé</h4>
-        {% if event.html | trim %}<div class="prose">{{ event.html }}</div>{% else %}<p class="muted">Rien de plus n'est consigné pour l'instant.</p>{% endif %}
+        <h4 class="event__label">What Happened</h4>
+        {% if event.html | trim %}<div class="prose">{{ event.html }}</div>{% else %}<p class="muted">Nothing more is recorded yet.</p>{% endif %}
       </section>
       {% if event.people %}
       <section class="event__section">
-        <h4 class="event__label">Qui était impliqué</h4>
+        <h4 class="event__label">Who Was Involved</h4>
         <ul class="event__people">
           {% for person in event.people %}
           <li><span class="event__person">{{ event_link(person) }}</span>{% if person.role %}<span class="event__role">{{ person.role }}</span>{% endif %}</li>
@@ -166,7 +166,7 @@
       {% endif %}
       {% if event.organizations %}
       <section class="event__section">
-        <h4 class="event__label">Organisations impliquées</h4>
+        <h4 class="event__label">Organizations Involved</h4>
         <ul class="event__people">
           {% for organization in event.organizations %}<li><span class="event__person">{{ event_link(organization) }}</span></li>{% endfor %}
         </ul>
@@ -174,29 +174,29 @@
       {% endif %}
       {% if event.consequences_html | trim %}
       <section class="event__section">
-        <h4 class="event__label">Conséquences</h4>
+        <h4 class="event__label">Consequences</h4>
         <div class="prose">{{ event.consequences_html }}</div>
       </section>
       {% endif %}
       {% if event.gm_html %}
       <div class="gm-note">
-        <p class="gm-note__label">Notes du MJ</p>
+        <p class="gm-note__label">DM Notes</p>
         <div class="prose">{{ event.gm_html }}</div>
       </div>
       {% endif %}
       {% if editable and event.form %}
       <details class="relation-edit">
-        <summary class="btn">Modifier</summary>
+        <summary class="btn">Edit</summary>
         <form method="post" action="/mj/personnages/{{ dossier.character.id }}/evenements/{{ event.id }}" class="form relation-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           {{ event_fields(prefix, prefix ~ "-evt-" ~ event.id, event.form) }}
           <div class="row">
-            <button type="submit" class="btn btn--primary">Enregistrer</button>
+            <button type="submit" class="btn btn--primary">Save</button>
           </div>
         </form>
-        <form method="post" action="/mj/personnages/{{ dossier.character.id }}/evenements/{{ event.id }}/supprimer" class="relation-edit__delete" data-confirm="Supprimer l'événement « {{ event.title }} » ?">
+        <form method="post" action="/mj/personnages/{{ dossier.character.id }}/evenements/{{ event.id }}/supprimer" class="relation-edit__delete" data-confirm="Delete the event “{{ event.title }}”?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn btn--danger">Supprimer cet événement</button>
+          <button type="submit" class="btn btn--danger">Delete This Event</button>
         </form>
       </details>
       {% endif %}
@@ -431,12 +431,12 @@
 {% endif %}
 
 {% if not dossier.guest %}
-{% call tab_panel(prefix, "relations", "Relations") %}
+{% call tab_panel(prefix, "relations", "Relationships") %}
   {% if editable %}
   {% if dossier.relations_edited_at %}
-  <p class="alert alert--warn">Relations modifiées dans l'application le {{ dossier.relations_edited_at | datetime_fr }}. Un nouvel import {% if dossier.source_file %}de {{ dossier.source_file }} {% endif %}met à jour le reste du dossier mais ne les remplace plus. Pour revenir au fichier : import-dossiers --replace-relations.</p>
+  <p class="alert alert--warn">Relationships edited in the app on {{ dossier.relations_edited_at | datetime_fr }}. A new import {% if dossier.source_file %}of {{ dossier.source_file }} {% endif %}updates the rest of the dossier but no longer replaces them. To go back to the file: import-dossiers --replace-relations.</p>
   {% else %}
-  <p class="dossier-note">Vous pouvez modifier les relations ici. Dès la première modification, un nouvel import du fichier de dossier ne les remplace plus.</p>
+  <p class="dossier-note">You can edit the relationships here. From the first edit on, a new import of the dossier file no longer replaces them.</p>
   {% endif %}
   {% endif %}
   {% if dossier.relation_groups %}
@@ -458,27 +458,27 @@
             {{ ui("chevron", "icon relation__chevron") }}
           </summary>
           <div class="relation__body">
-            {% if person.html | trim %}<div class="prose">{{ person.html }}</div>{% else %}<p class="muted">Rien de plus n'est consigné pour l'instant.</p>{% endif %}
+            {% if person.html | trim %}<div class="prose">{{ person.html }}</div>{% else %}<p class="muted">Nothing more is recorded yet.</p>{% endif %}
             {% if person.gm_html %}
             <div class="gm-note">
-              <p class="gm-note__label">Notes du MJ</p>
+              <p class="gm-note__label">DM Notes</p>
               <div class="prose">{{ person.gm_html }}</div>
             </div>
             {% endif %}
-            {% if person.href %}<a class="btn" href="{{ person.href }}"{{ person.href | boost }}>Voir la fiche</a>{% endif %}
+            {% if person.href %}<a class="btn" href="{{ person.href }}"{{ person.href | boost }}>View Article</a>{% endif %}
             {% if editable and person.form %}
             <details class="relation-edit">
-              <summary class="btn">Modifier</summary>
+              <summary class="btn">Edit</summary>
               <form method="post" action="/mj/personnages/{{ dossier.character.id }}/relations/{{ person.id }}" class="form relation-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 {{ relation_fields(prefix, prefix ~ "-rel-" ~ person.id, person, person.form) }}
                 <div class="row">
-                  <button type="submit" class="btn btn--primary">Enregistrer</button>
+                  <button type="submit" class="btn btn--primary">Save</button>
                 </div>
               </form>
-              <form method="post" action="/mj/personnages/{{ dossier.character.id }}/relations/{{ person.id }}/supprimer" class="relation-edit__delete" data-confirm="Supprimer la relation « {{ person.name }} » ?">
+              <form method="post" action="/mj/personnages/{{ dossier.character.id }}/relations/{{ person.id }}/supprimer" class="relation-edit__delete" data-confirm="Delete the relationship “{{ person.name }}”?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="btn btn--danger">Supprimer cette relation</button>
+                <button type="submit" class="btn btn--danger">Delete This Relationship</button>
               </form>
             </details>
             {% endif %}
@@ -492,18 +492,18 @@
   {% else %}
   <div class="empty-state">
     {{ ui("users") }}
-    <h3 class="empty-state__title">Aucune relation consignée</h3>
-    <p>Famille, amis, connaissances et ennemis apparaîtront ici.{{ dm_hint }}</p>
+    <h3 class="empty-state__title">No Relationships Recorded</h3>
+    <p>Family, friends, acquaintances and enemies will appear here.{{ dm_hint }}</p>
   </div>
   {% endif %}
   {% if editable %}
   <details class="relation-edit relation-edit--new">
-    <summary class="btn">Ajouter une relation</summary>
+    <summary class="btn">Add a Relationship</summary>
     <form method="post" action="/mj/personnages/{{ dossier.character.id }}/relations" class="form relation-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {{ relation_fields(prefix, prefix ~ "-rel-new", {}, none) }}
       <div class="row">
-        <button type="submit" class="btn btn--primary">Ajouter</button>
+        <button type="submit" class="btn btn--primary">Add</button>
       </div>
     </form>
   </details>
@@ -518,34 +518,34 @@
   {% endif %}
 {% endcall %}
 
-{% call tab_panel(prefix, "histoire", "Histoire") %}
+{% call tab_panel(prefix, "histoire", "Story") %}
   {% set story = prefix ~ "-histoire" %}
-  {% set story_tabs = [("recit", "Récit"), ("evenements", "Événements marquants")] %}
+  {% set story_tabs = [("recit", "Backstory"), ("evenements", "Notable Events")] %}
   {% if dossier.journal %}{% set story_tabs = story_tabs + [("journal", "Journal")] %}{% endif %}
-  {% call tabs(story, "Histoire de " ~ dossier.character.name, story_tabs, "sub") %}
-  {% call tab_panel(story, "recit", "Récit") %}
+  {% call tabs(story, dossier.character.name ~ "'s story", story_tabs, "sub") %}
+  {% call tab_panel(story, "recit", "Backstory") %}
     {% if dossier.backstory | trim %}
     <div class="prose prose--story">{{ dossier.backstory }}</div>
     {% else %}
     <div class="empty-state">
       {{ ui("candle") }}
-      <h4 class="empty-state__title">Histoire encore à écrire</h4>
-      <p>Le passé de {{ dossier.character.name }} n'est pas encore consigné.{{ dm_hint }}</p>
+      <h4 class="empty-state__title">Story Not Yet Written</h4>
+      <p>{{ dossier.character.name }}'s past is not recorded yet.{{ dm_hint }}</p>
     </div>
     {% endif %}
   {% endcall %}
-  {% call tab_panel(story, "evenements", "Événements marquants") %}
+  {% call tab_panel(story, "evenements", "Notable Events") %}
     {% if editable %}
     {% if dossier.events_edited_at %}
-    <p class="alert alert--warn">Événements modifiés dans l'application le {{ dossier.events_edited_at | datetime_fr }}. Un nouvel import {% if dossier.source_file %}de {{ dossier.source_file }} {% endif %}met à jour le reste du dossier mais ne les remplace plus. Pour revenir au fichier : import-dossiers --replace-events.</p>
+    <p class="alert alert--warn">Events edited in the app on {{ dossier.events_edited_at | datetime_fr }}. A new import {% if dossier.source_file %}of {{ dossier.source_file }} {% endif %}updates the rest of the dossier but no longer replaces them. To go back to the file: import-dossiers --replace-events.</p>
     {% else %}
-    <p class="dossier-note">Vous pouvez modifier les événements ici. Dès la première modification, un nouvel import du fichier de dossier ne les remplace plus.</p>
+    <p class="dossier-note">You can edit the events here. From the first edit on, a new import of the dossier file no longer replaces them.</p>
     {% endif %}
     {% endif %}
     {% if dossier.events %}
     {% if dossier.dated_events %}
     <section class="dossier-block" aria-labelledby="{{ story }}-dates">
-      <h3 class="dossier-block__title" id="{{ story }}-dates">Frise</h3>
+      <h3 class="dossier-block__title" id="{{ story }}-dates">Timeline</h3>
       <ol class="saga">
         {% for event in dossier.dated_events %}{{ event_card(event) }}{% endfor %}
       </ol>
@@ -553,7 +553,7 @@
     {% endif %}
     {% if dossier.undated_events %}
     <section class="dossier-block" aria-labelledby="{{ story }}-sans-date">
-      <h3 class="dossier-block__title" id="{{ story }}-sans-date">Non datés</h3>
+      <h3 class="dossier-block__title" id="{{ story }}-sans-date">Undated</h3>
       <ol class="saga saga--undated">
         {% for event in dossier.undated_events %}{{ event_card(event) }}{% endfor %}
       </ol>
@@ -562,18 +562,18 @@
     {% else %}
     <div class="empty-state">
       {{ ui("hourglass") }}
-      <h4 class="empty-state__title">Aucun événement marquant</h4>
-      <p>Les moments qui ont marqué la vie de {{ dossier.character.name }} apparaîtront ici.</p>
+      <h4 class="empty-state__title">No Notable Events</h4>
+      <p>The moments that marked {{ dossier.character.name }}'s life will appear here.</p>
     </div>
     {% endif %}
     {% if editable %}
     <details class="relation-edit relation-edit--new">
-      <summary class="btn">Ajouter un événement</summary>
+      <summary class="btn">Add an Event</summary>
       <form method="post" action="/mj/personnages/{{ dossier.character.id }}/evenements" class="form relation-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         {{ event_fields(prefix, prefix ~ "-evt-new", none) }}
         <div class="row">
-          <button type="submit" class="btn btn--primary">Ajouter</button>
+          <button type="submit" class="btn btn--primary">Add</button>
         </div>
       </form>
     </details>
@@ -583,17 +583,17 @@
     </datalist>
     {% endfor %}
     <datalist id="{{ prefix }}-roles">
-      {% for label in ("Allié", "Adversaire", "Témoin", "Victime", "Proche", "Commanditaire") %}<option value="{{ label }}">{% endfor %}
+      {% for label in ("Ally", "Adversary", "Witness", "Victim", "Loved One", "Instigator") %}<option value="{{ label }}">{% endfor %}
     </datalist>
     {% endif %}
   {% endcall %}
   {% if dossier.journal %}
-  {% call tab_panel(story, "journal", "Journal d'aventure") %}
+  {% call tab_panel(story, "journal", "Adventure Journal") %}
     <ol class="journal-index">
       {% for entry in dossier.journal | reverse %}
       <li>
         <a class="journal-index__link" href="{{ '/joueur/journal/' if player_mode else '/mj/journal/' }}{{ dossier.character.id }}/{{ entry.episode }}">
-          <span class="journal-index__episode">Épisode {{ entry.episode }}{% if entry.days %} · {{ entry.days }}{% endif %}</span>
+          <span class="journal-index__episode">Episode {{ entry.episode }}{% if entry.days %} · {{ entry.days }}{% endif %}</span>
           <span class="journal-index__title">{{ entry.title }}</span>
           {{ ui("chevron", "icon journal-index__chevron") }}
         </a>
@@ -605,7 +605,7 @@
   {% endcall %}
 {% endcall %}
 
-{% call tab_panel(prefix, "inventaire", "Inventaire") %}
+{% call tab_panel(prefix, "inventaire", "Inventory") %}
   {% if dossier.items %}
   <ul class="inventory">
     {% for item in dossier.items %}
@@ -617,25 +617,25 @@
       {% if item.category or item.equipped %}
       <div class="chips">
         {% if item.category %}<span class="pill pill--muted">{{ item.category }}</span>{% endif %}
-        {% if item.equipped %}<span class="pill pill--ok">Équipé</span>{% endif %}
+        {% if item.equipped %}<span class="pill pill--ok">Equipped</span>{% endif %}
       </div>
       {% endif %}
       {% if item.html | trim %}<div class="prose">{{ item.html }}</div>{% endif %}
       {% if item.gm_html %}
       <div class="gm-note">
-        <p class="gm-note__label">Notes du MJ</p>
+        <p class="gm-note__label">DM Notes</p>
         <div class="prose">{{ item.gm_html }}</div>
       </div>
       {% endif %}
-      {% if item.href %}<a class="inventory__link" href="{{ item.href }}"{{ item.href | boost }}>Voir la fiche</a>{% endif %}
+      {% if item.href %}<a class="inventory__link" href="{{ item.href }}"{{ item.href | boost }}>View Article</a>{% endif %}
     </li>
     {% endfor %}
   </ul>
   {% else %}
   <div class="empty-state">
     {{ ui("scroll") }}
-    <h3 class="empty-state__title">Besace vide</h3>
-    <p>Les objets portés par {{ dossier.character.name }} apparaîtront ici.{{ dm_hint }}</p>
+    <h3 class="empty-state__title">Empty Pack</h3>
+    <p>The items carried by {{ dossier.character.name }} will appear here.{{ dm_hint }}</p>
   </div>
   {% endif %}
 {% endcall %}
