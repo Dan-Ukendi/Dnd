@@ -330,7 +330,7 @@ def png_bytes() -> bytes:
         ("portrait", "carte.svg", SVG, "Unsupported format"),
         ("sheet", "fiche.pdf", b"<html>not a pdf</html>", "valid PDF"),
         ("map", "carte.svg", b"<svg xmlns='http://www.w3.org/2000/svg'><g></svg>", "SVG"),
-        ("map", "vide.svg", b"", "vide"),
+        ("map", "vide.svg", b"", "empty"),
         ("banner", "carte.svg", SVG, "Unknown file type"),
     ],
 )
