@@ -139,16 +139,16 @@ def test_event_validation_accepts_string_years() -> None:
 
 def test_dataset_is_coherent() -> None:
     events = load_dataset()
-    assert len(events) == 56
+    assert len(events) == 58
     codes = {event.code for event in events}
-    assert len(codes) == 56
+    assert len(codes) == 58
     assert not any(re.fullmatch(r"E-\d+", code) for code in codes)
     for event in events:
         assert -523 <= event.start_year <= 829, event.code
         assert event.end_year is None or event.start_year <= event.end_year <= 829, event.code
         assert set(event.linked) <= codes, event.code
         assert event.wa_history_id, event.code
-    assert len({event.wa_history_id for event in events}) == 56
+    assert len({event.wa_history_id for event in events}) == 58
     assert next(event for event in events if event.code == "B8").linked == ("B7",)
     raw = json.loads(DATASET_PATH.read_text(encoding="utf-8"))
     orders = [row["order"] for row in raw]
@@ -160,13 +160,13 @@ def test_dataset_is_coherent() -> None:
 
 def test_initial_load_creates_every_event_and_is_idempotent(db: Session) -> None:
     first = load_seed(db)
-    assert (first.created, first.updated) == (56, 0)
-    assert db.scalar(select(func.count()).select_from(TimelineEvent)) == 56
+    assert (first.created, first.updated) == (58, 0)
+    assert db.scalar(select(func.count()).select_from(TimelineEvent)) == 58
     expected_links = sum(len(event.linked) for event in load_dataset())
     assert db.scalar(select(func.count()).select_from(TimelineEventLink)) == expected_links
     second = load_seed(db)
-    assert (second.created, second.updated, second.unchanged) == (0, 0, 56)
-    assert db.scalar(select(func.count()).select_from(TimelineEvent)) == 56
+    assert (second.created, second.updated, second.unchanged) == (0, 0, 58)
+    assert db.scalar(select(func.count()).select_from(TimelineEvent)) == 58
     assert db.scalar(select(func.count()).select_from(TimelineEventLink)) == expected_links
 
 

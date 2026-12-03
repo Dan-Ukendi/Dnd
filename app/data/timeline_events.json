@@ -358,9 +358,7 @@
   "origin": "canon",
   "place": "Khaanat",
   "summary": "Le Khaanat institue les Cinq Cours. Khüchniin Khöndii devient la Cour de la Voie de la Volonté.",
-  "linked": [
-   "C2"
-  ],
+  "linked": [],
   "visibility": "mj",
   "chronicle": false,
   "session": null,

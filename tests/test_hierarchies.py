@@ -301,17 +301,17 @@ def test_source_hierarchies_follow_the_rules() -> None:
         "clerge-pretres",
         "clerge-autres-prelats",
         "clerge-berenike",
-        "clerge-krateros",
+        "clerge-kratos",
     ]
     assert chain("clerge-gardes-blancs") == [
         "clerge-gardes-blancs",
         "clerge-sergents-garde-blanche",
         "clerge-agathokles",
-        "clerge-krateros",
+        "clerge-kratos",
     ]
-    assert positions["clerge-krateros"].get("head") is True
+    assert positions["clerge-kratos"].get("head") is True
     staff = {key for key, row in positions.items() if row.get("staff")}
-    assert {"clerge-anton", "clerge-hesperia", "guilde-gronk", "nuit-mage-du-marche"} <= staff
+    assert {"clerge-anton", "clerge-hesperia", "guilde-gronk", "shono-mage-du-marche"} <= staff
     assert {
         "guilde-receptionnistes",
         "guilde-comptables",
@@ -319,4 +319,4 @@ def test_source_hierarchies_follow_the_rules() -> None:
         "guilde-soigneurs",
     } <= staff
     heads = {key for key, row in positions.items() if row.get("head")}
-    assert {"nuit-erdene", "nuit-tsetseg", "nuit-ganbold"} <= heads
+    assert {"shono-erdene", "shono-tsetseg", "shono-ganbold"} <= heads
