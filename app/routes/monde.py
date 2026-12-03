@@ -13,10 +13,10 @@ dm_router = APIRouter(prefix="/mj")
 WORLD_SECTION = service.WORLD_KEY
 RESULTS_TARGET = "monde-results"
 CATEGORY_ERRORS = {
-    "article": "Seules les fiches des sections Monde et Organisation ont une catégorie Monde.",
-    "category": "Choisissez Pays, Ville, Bâtiment ou aucune catégorie.",
-    "building": "Seules les fiches de la catégorie Bâtiments ont un type de bâtiment.",
-    "building_type": "Choisissez Branche d'une organisation, Habitation ou le type automatique.",
+    "article": "Only articles of the World and Organizations sections have a World category.",
+    "category": "Choose Country, City, Building or no category.",
+    "building": "Only articles of the Buildings category have a building type.",
+    "building_type": "Choose Organization Branch, Dwelling or the automatic type.",
 }
 
 
@@ -66,10 +66,10 @@ def update_category(
         service.set_category(db, article, category)
     except service.WorldCategoryError as exc:
         db.rollback()
-        flash(request, CATEGORY_ERRORS.get(str(exc), "Catégorie non enregistrée."), "error")
+        flash(request, CATEGORY_ERRORS.get(str(exc), "Category not saved."), "error")
     else:
-        label = service.category_label(category) or "aucune catégorie"
-        flash(request, f"Catégorie Monde enregistrée : {label}.")
+        label = service.category_label(category) or "no category"
+        flash(request, f"World category saved: {label}.")
     return RedirectResponse(f"/mj/articles/{wa_id}", status_code=303)
 
 
@@ -88,8 +88,8 @@ def update_building_type(
         service.set_building_type(db, article, building_type)
     except service.WorldCategoryError as exc:
         db.rollback()
-        flash(request, CATEGORY_ERRORS.get(str(exc), "Type de bâtiment non enregistré."), "error")
+        flash(request, CATEGORY_ERRORS.get(str(exc), "Building type not saved."), "error")
     else:
-        label = service.building_type_label(building_type) or "automatique"
-        flash(request, f"Type de bâtiment enregistré : {label}.")
+        label = service.building_type_label(building_type) or "automatic"
+        flash(request, f"Building type saved: {label}.")
     return RedirectResponse(f"/mj/articles/{wa_id}", status_code=303)

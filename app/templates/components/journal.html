@@ -8,13 +8,13 @@
   {% for shelf in shelves %}
   <div class="journal-shelf__group">
   {% if show_names %}<h3 class="journal-shelf__name">{{ shelf.character.name }}</h3>{% endif %}
-  <ol class="journal-list" aria-label="Journal de {{ shelf.character.name }}">
+  <ol class="journal-list" aria-label="{{ shelf.character.name }}'s journal">
     {% for entry in shelf.entries %}
     <li>
       <a class="journal-card" href="{{ base }}/{{ shelf.character.id }}/{{ entry.episode }}">
-        <span class="journal-card__seal" aria-hidden="true"><span>Épisode</span>{{ entry.episode }}</span>
+        <span class="journal-card__seal" aria-hidden="true"><span>Episode</span>{{ entry.episode }}</span>
         <span class="journal-card__body">
-          <span class="journal-card__eyebrow">Épisode {{ entry.episode }}{% if entry.days %} · {{ entry.days }}{% endif %}</span>
+          <span class="journal-card__eyebrow">Episode {{ entry.episode }}{% if entry.days %} · {{ entry.days }}{% endif %}</span>
           <span class="journal-card__title">{{ entry.title }}</span>
           {% if entry.excerpt %}<span class="journal-card__text">{{ entry.excerpt }}</span>{% endif %}
         </span>

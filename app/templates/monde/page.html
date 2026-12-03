@@ -6,7 +6,7 @@
 {% block title %}{{ current.label ~ " · " ~ section.label if current else section.label }}{% endblock %}
 {% block main_attrs %}data-section="monde"{% endblock %}
 {% block content %}
-{% set crumbs = [("Accueil", "/mj")] if dm else [("Mon personnage", "/joueur"), ("Mes fiches", "/joueur/articles")] %}
+{% set crumbs = [("Home", "/mj")] if dm else [("My Character", "/joueur"), ("My Archives", "/joueur/articles")] %}
 {% if current %}
 {% set _ = crumbs.append((section.label, section_href)) %}
 {% set _ = crumbs.append((current.label, "")) %}
@@ -14,7 +14,7 @@
 {% set _ = crumbs.append((section.label, "")) %}
 {% endif %}
 {{ breadcrumb(crumbs) }}
-{% set eyebrow = "Archives" if dm else "Archives partagées" %}
+{% set eyebrow = "Archives" if dm else "Shared Archives" %}
 {% if current %}
 {{ page_head(current.label, eyebrow=eyebrow ~ " · " ~ section.label, lead=current.description) }}
 {% else %}
@@ -22,7 +22,7 @@
 {% endif %}
 
 {% if current %}
-<nav class="lore-filters world-bar reveal reveal-delay-1" aria-label="Catégories du Monde">
+<nav class="lore-filters world-bar reveal reveal-delay-1" aria-label="World categories">
   {% for tile in tiles %}
   <a class="lore-filter world-chip world-chip--{{ tile.key }}" href="{{ tile.href }}"{% if tile.key == current.key %} aria-current="true"{% endif %}>{{ tile.label }}</a>
   {% endfor %}
@@ -34,14 +34,14 @@
   <input type="hidden" name="categorie" value="{{ slug }}">
   <div class="search-field">
     {{ ui("search") }}
-    <label class="visually-hidden" for="monde-q">Rechercher par nom</label>
-    <input id="monde-q" type="search" name="q" value="{{ q }}" placeholder="Rechercher par nom…" maxlength="200" autocomplete="off">
+    <label class="visually-hidden" for="monde-q">Search by name</label>
+    <input id="monde-q" type="search" name="q" value="{{ q }}" placeholder="Search by name…" maxlength="200" autocomplete="off">
   </div>
-  <noscript><button type="submit" class="btn">Rechercher</button></noscript>
+  <noscript><button type="submit" class="btn">Search</button></noscript>
 </form>
 {% include "monde/_results.html" %}
 {% else %}
-<nav class="world-tiles stagger" aria-label="Catégories de la section {{ section.label }}">
+<nav class="world-tiles stagger" aria-label="Categories of the {{ section.label }} section">
   {% for tile in tiles %}
   <a class="world-tile world-tile--{{ tile.key }}{% if not tile.count %} is-empty{% endif %}" href="{{ tile.href }}">
     <span class="world-tile__preview" aria-hidden="true">
@@ -54,7 +54,7 @@
     <span class="world-tile__title">{{ tile.label }}</span>
     <span class="world-tile__desc">{{ tile.description }}</span>
     <span class="world-tile__foot">
-      <span class="world-tile__count">{% if tile.count %}{{ tile.count }} fiche{{ "s" if tile.count > 1 }}{% else %}{{ tile.empty_label }}{% endif %}</span>
+      <span class="world-tile__count">{% if tile.count %}{{ tile.count }} article{{ "s" if tile.count > 1 }}{% else %}{{ tile.empty_label }}{% endif %}</span>
       <span class="world-tile__chevron" aria-hidden="true">{{ ui("chevron") }}</span>
     </span>
   </a>

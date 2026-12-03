@@ -412,7 +412,7 @@ def test_name_conflicts_are_logged_and_listed(
     assert any("'sophie'" in record.getMessage() for record in caplog.records)
     login(client, "maitre")
     html = client.get("/mj/liens").text
-    assert "Conflits de noms" in html
+    assert "Name Conflicts" in html
     assert html.count(">Sophie</a>") == 2
 
 

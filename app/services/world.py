@@ -20,16 +20,16 @@ from app.services.artefact_split import fold
 from app.services.structures import BUILDING_TYPE_LABELS, Viewer
 
 COUNTRY, CITY, BUILDING = WORLD_CATEGORIES
-CATEGORY_LABELS = {COUNTRY: "Pays", CITY: "Ville", BUILDING: "Bâtiment"}
-TILE_LABELS = {COUNTRY: "Pays", CITY: "Villes", BUILDING: "Bâtiments"}
+CATEGORY_LABELS = {COUNTRY: "Country", CITY: "City", BUILDING: "Building"}
+TILE_LABELS = {COUNTRY: "Countries", CITY: "Cities", BUILDING: "Buildings"}
 SLUGS = {COUNTRY: "pays", CITY: "villes", BUILDING: "batiments"}
 CATEGORY_BY_SLUG = {slug: category for category, slug in SLUGS.items()}
 DESCRIPTIONS = {
-    COUNTRY: "Les nations et les États du monde.",
-    CITY: "Les cités, villes et agglomérations.",
-    BUILDING: "Les temples, tavernes, demeures et autres édifices.",
+    COUNTRY: "The nations and states of the world.",
+    CITY: "The cities, towns and settlements.",
+    BUILDING: "The temples, taverns, homes and other buildings.",
 }
-EMPTY_LABELS = {COUNTRY: "Aucun pays", CITY: "Aucune ville", BUILDING: "Aucun bâtiment"}
+EMPTY_LABELS = {COUNTRY: "No countries", CITY: "No cities", BUILDING: "No buildings"}
 ELIGIBLE_SECTIONS = frozenset({WORLD_KEY, "organisation"})
 TEMPLATE_DEFAULTS = {"settlement": CITY, "landmark": BUILDING}
 COUNTRY_TEMPLATE = "organization"

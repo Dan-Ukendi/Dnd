@@ -3,82 +3,82 @@
 {% from "components/ui.html" import page_head, breadcrumb, empty_state %}
 {% block title %}{{ character.name }}{% endblock %}
 {% block content %}
-{{ breadcrumb([("Accueil", "/mj"), ("Personnages joués", "/mj/personnages"), (character.name, "")]) }}
-{{ page_head(character.name, eyebrow="Personnage invité" if character.is_guest else "Personnage joué") }}
+{{ breadcrumb([("Home", "/mj"), ("Player Characters", "/mj/personnages"), (character.name, "")]) }}
+{{ page_head(character.name, eyebrow="Guest Character" if character.is_guest else "Player Character") }}
 {% if dossier %}
 <section class="panel reveal" aria-labelledby="dossier-invite">
-  <h2 class="panel__title" id="dossier-invite">{{ "Dossier de l'invité" if character.is_guest else "Dossier" }}</h2>
+  <h2 class="panel__title" id="dossier-invite">{{ "Guest Dossier" if character.is_guest else "Dossier" }}</h2>
   {% include "components/guest_sheet.html" %}
 </section>
 {% endif %}
 
 <section class="panel reveal reveal-delay-1" aria-labelledby="fiche-perso">
-  <h2 class="panel__title" id="fiche-perso">Fiche</h2>
+  <h2 class="panel__title" id="fiche-perso">Settings</h2>
   <form method="post" action="/mj/personnages/{{ character.id }}" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="field">
-      <label for="name">Nom</label>
+      <label for="name">Name</label>
       <input id="name" type="text" name="name" value="{{ character.name }}" required maxlength="200" autocomplete="off">
     </div>
     <div class="field">
-      <label for="player_id">Joueur</label>
+      <label for="player_id">Player</label>
       <select id="player_id" name="player_id" required>
         {% for player in players %}<option value="{{ player.id }}" {% if player.id == character.player_id %}selected{% endif %}>{{ player.display_name }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">
-      <label for="main_article_id">Fiche principale</label>
+      <label for="main_article_id">Main Article</label>
       {% set selected_main = character.main_article_id or "" %}
       {% include "dm/_main_article_select.html" %}
     </div>
     {% if character.main_article and not character.main_article.player_visible %}
-    <p class="alert alert--warn">La fiche principale est invisible pour le joueur : {{ character.main_article.visibility_reason or "raison inconnue" }}.</p>
+    <p class="alert alert--warn">The main article is hidden from the player: {{ character.main_article.visibility_reason or "unknown reason" }}.</p>
     {% endif %}
-    <div><button type="submit" class="btn btn--primary">Enregistrer</button></div>
+    <div><button type="submit" class="btn btn--primary">Save</button></div>
   </form>
 </section>
 
 <section class="panel reveal reveal-delay-2" aria-labelledby="partage">
-  <h2 class="panel__title" id="partage">Fiches partagées avec le joueur</h2>
+  <h2 class="panel__title" id="partage">Articles Shared with the Player</h2>
   {% if shared_articles %}
   <div class="chips shared-list">
     {% for article in shared_articles %}
-    <a class="pill {% if not article.player_visible or article.removed_at %}pill--warn{% endif %}" data-section="{{ (article | section_of).key }}" href="/mj/articles/{{ article.wa_id }}">{{ article.title }}{% if not article.player_visible or article.removed_at %} · invisible{% endif %}</a>
+    <a class="pill {% if not article.player_visible or article.removed_at %}pill--warn{% endif %}" data-section="{{ (article | section_of).key }}" href="/mj/articles/{{ article.wa_id }}">{{ article.title }}{% if not article.player_visible or article.removed_at %} · hidden{% endif %}</a>
     {% endfor %}
   </div>
   {% else %}
-  <p class="muted">Aucune fiche supplémentaire pour l'instant.</p>
+  <p class="muted">No extra articles yet.</p>
   {% endif %}
 
-  <h3 class="panel__subtitle">Ajouter ou retirer des fiches</h3>
+  <h3 class="panel__subtitle">Share or Unshare Articles</h3>
   <form method="get" action="/mj/personnages/{{ character.id }}" class="toolbar" role="search"
     hx-get="/mj/personnages/{{ character.id }}" hx-target="#candidate-results" hx-swap="outerHTML"
     hx-trigger="input delay:300ms, change, submit">
     <div class="search-field">
       {{ ui("search") }}
-      <label class="visually-hidden" for="recherche-fiche">Rechercher une fiche</label>
-      <input id="recherche-fiche" type="search" name="q" value="{{ q }}" placeholder="Rechercher une fiche…" maxlength="200" autocomplete="off">
+      <label class="visually-hidden" for="recherche-fiche">Search for an article</label>
+      <input id="recherche-fiche" type="search" name="q" value="{{ q }}" placeholder="Search for an article…" maxlength="200" autocomplete="off">
     </div>
     <div>
-      <label class="visually-hidden" for="type-fiche">Type de fiche</label>
+      <label class="visually-hidden" for="type-fiche">Article type</label>
       <select id="type-fiche" name="type">
-        <option value="">Tous les types</option>
+        <option value="">All types</option>
         {% for value, _ in types %}
         <option value="{{ value }}" {% if value == selected_type %}selected{% endif %}>{{ value | type_option_label }}</option>
         {% endfor %}
       </select>
     </div>
-    <noscript><button type="submit" class="btn">Filtrer</button></noscript>
+    <noscript><button type="submit" class="btn">Filter</button></noscript>
   </form>
   {% include "dm/_character_candidates.html" %}
 </section>
 
 <section class="panel panel--gm reveal reveal-delay-3" aria-labelledby="suppression">
-  <h2 class="panel__title" id="suppression">Retirer ce personnage</h2>
-  <p class="muted">Le compte du joueur et les fiches World Anvil ne sont pas touchés.</p>
+  <h2 class="panel__title" id="suppression">Remove This Character</h2>
+  <p class="muted">The player's account and the World Anvil articles are not affected.</p>
   <form method="post" action="/mj/personnages/{{ character.id }}/supprimer">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit" class="btn btn--danger">Supprimer ce personnage</button>
+    <button type="submit" class="btn btn--danger">Delete This Character</button>
   </form>
 </section>
 {% endblock %}

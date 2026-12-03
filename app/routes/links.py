@@ -15,10 +15,10 @@ player_router = APIRouter(prefix="/joueur/liens")
 
 PAGE = "/mj/liens"
 ERROR_MESSAGES = {
-    "term": "Le nom doit compter au moins 3 lettres (200 caractères au plus).",
-    "article": "Aucune fiche disponible ne porte exactement ce titre.",
-    "dossier_alias": "Ce nom est un alias de dossier de personnage : il ne crée jamais de lien.",
-    "duplicate": "Ce nom figure déjà dans la liste.",
+    "term": "The name must have at least 3 letters (200 characters at most).",
+    "article": "No available article has exactly this title.",
+    "dossier_alias": "This name is a character dossier alias: it never creates a link.",
+    "duplicate": "This name is already in the list.",
 }
 Short = Annotated[str, Form(max_length=600)]
 
@@ -48,8 +48,8 @@ def links_page(request: Request, db: DbSession, dm: CurrentDm) -> Response:
 
 def _fail(request: Request, db: DbSession, exc: service.LinkError, what: str) -> None:
     db.rollback()
-    message = ERROR_MESSAGES.get(exc.code, "Modification impossible.")
-    flash(request, f"{what} non enregistré : {message[:1].lower()}{message[1:]}", "error")
+    message = ERROR_MESSAGES.get(exc.code, "Could not save the change.")
+    flash(request, f"{what} not saved: {message[:1].lower()}{message[1:]}", "error")
 
 
 @dm_router.post("/alias")
@@ -61,7 +61,7 @@ def add_alias(
     except service.LinkError as exc:
         _fail(request, db, exc, "Alias")
     else:
-        flash(request, f"Alias « {row.alias} » ajouté.")
+        flash(request, f"Alias “{row.alias}” added.")
     return RedirectResponse(f"{PAGE}#alias", status_code=303)
 
 
@@ -72,7 +72,7 @@ def delete_alias(request: Request, alias_id: int, db: DbSession, dm: CurrentDm) 
         raise HTTPException(status_code=404)
     name = row.alias
     service.delete_alias(db, row)
-    flash(request, f"Alias « {name} » supprimé.")
+    flash(request, f"Alias “{name}” deleted.")
     return RedirectResponse(f"{PAGE}#alias", status_code=303)
 
 
@@ -81,9 +81,9 @@ def add_exclusion(request: Request, db: DbSession, dm: CurrentDm, term: Short = 
     try:
         row = service.add_exclusion(db, term)
     except service.LinkError as exc:
-        _fail(request, db, exc, "Nom exclu")
+        _fail(request, db, exc, "Excluded name")
     else:
-        flash(request, f"« {row.term} » ne crée plus de lien automatique.")
+        flash(request, f"“{row.term}” no longer creates automatic links.")
     return RedirectResponse(f"{PAGE}#exclusions", status_code=303)
 
 
@@ -94,7 +94,7 @@ def delete_exclusion(request: Request, exclusion_id: int, db: DbSession, dm: Cur
         raise HTTPException(status_code=404)
     term = row.term
     service.delete_exclusion(db, row)
-    flash(request, f"« {term} » crée de nouveau des liens automatiques.")
+    flash(request, f"“{term}” creates automatic links again.")
     return RedirectResponse(f"{PAGE}#exclusions", status_code=303)
 
 

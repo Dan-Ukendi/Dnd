@@ -2,7 +2,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <h2 class="person-tags__title" id="tags-titre">Tags</h2>
   <div class="field">
-    <label for="tag-categorie">Catégorie</label>
+    <label for="tag-categorie">Category</label>
     <select id="tag-categorie" name="category">
       {% for value, label in person_tags.options %}
       <option value="{{ value }}" {% if value == person_tags.category %}selected{% endif %}>{{ label }}</option>
@@ -10,19 +10,19 @@
     </select>
   </div>
   <fieldset class="person-tags__links"{% if not person_tags.links_enabled %} disabled{% endif %}>
-    <legend>Liens avec les personnages joués</legend>
+    <legend>Links with Player Characters</legend>
     {% if not person_tags.links_enabled %}
-    <p class="field__hint">Une fiche Character n'a pas de lien. Ses relations de dossier restent intactes.</p>
+    <p class="field__hint">A Character article has no links. Its dossier relationships stay as they are.</p>
     {% elif not person_tags.choices %}
-    <p class="field__hint">Aucun personnage joué pour l'instant.</p>
+    <p class="field__hint">No player characters yet.</p>
     {% endif %}
     {% for choice in person_tags.choices %}
     <label class="check">
       <input type="checkbox" name="pj" value="{{ choice.character.id }}"{% if choice.checked %} checked{% endif %}{% if choice.locked %} disabled{% endif %}>
-      <span>{{ choice.character.name }}{% if choice.locked %} <small class="field__hint">à modifier dans le dossier</small>{% endif %}</span>
+      <span>{{ choice.character.name }}{% if choice.locked %} <small class="field__hint">edit it in the dossier</small>{% endif %}</span>
     </label>
     {% endfor %}
-    {% if person_tags.links_enabled and person_tags.choices %}<p class="field__hint">Cocher ajoute une relation « Autres » au dossier du personnage joué ; décocher retire une relation encore vide.</p>{% endif %}
+    {% if person_tags.links_enabled and person_tags.choices %}<p class="field__hint">Checking adds an “Others” relationship to the player character's dossier; unchecking removes a relationship that is still empty.</p>{% endif %}
   </fieldset>
-  <button type="submit" class="btn btn--primary">Enregistrer les tags</button>
+  <button type="submit" class="btn btn--primary">Save Tags</button>
 </form>

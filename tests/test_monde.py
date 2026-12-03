@@ -91,8 +91,8 @@ def test_section_opens_on_three_tiles_with_counts(client: TestClient, world: Mon
     page = client.get("/mj/articles?section=monde").text
     tiles = re.findall(r'class="world-tile world-tile--(\w+)', page)
     assert tiles == ["pays", "ville", "batiment"]
-    assert ">Pays</span>" in page and ">Villes</span>" in page and ">Bâtiments</span>" in page
-    assert "1 fiche<" in page and "2 fiches<" in page
+    assert ">Countries</span>" in page and ">Cities</span>" in page and ">Buildings</span>" in page
+    assert "1 article<" in page and "2 articles<" in page
     assert "La Guilde" not in page
     assert bare_numbers(page) == []
 
@@ -100,7 +100,7 @@ def test_section_opens_on_three_tiles_with_counts(client: TestClient, world: Mon
 def test_category_list_has_bar_search_and_cards(client: TestClient, world: MondeWorld) -> None:
     login(client, "maitre")
     page = client.get("/mj/articles?section=monde&categorie=batiments").text
-    assert 'aria-current="true">Bâtiments</a>' in page
+    assert 'aria-current="true">Buildings</a>' in page
     assert "categorie=pays" in page and "categorie=villes" in page
     assert "La demeure" in page and "Le cellier" in page and "La Vallée" not in page
     found = client.get("/mj/articles?section=monde&categorie=batiments&q=demeure").text
@@ -109,7 +109,7 @@ def test_category_list_has_bar_search_and_cards(client: TestClient, world: Monde
         "/mj/articles?section=monde&categorie=batiments&q=zzz",
         headers={"HX-Request": "true", "HX-Target": "monde-results"},
     ).text
-    assert partial.lstrip().startswith("<section") and "Aucun bâtiment" in partial
+    assert partial.lstrip().startswith("<section") and "No buildings" in partial
     assert client.get("/mj/articles?section=monde&categorie=regions").status_code == 404
 
 
@@ -118,9 +118,9 @@ def test_nations_leave_organisation_and_show_as_pays(client: TestClient, world: 
     organisation = client.get("/mj/articles?section=organisation").text
     assert "La Guilde" in organisation and "Le Khaanat" not in organisation
     fiche = client.get(f"/mj/articles/{world.nation.wa_id}").text
-    assert '<span class="pill">Pays</span>' in fiche
-    assert 'class="pill">Organisation<' not in fiche
-    assert "<dd>Organisation</dd>" not in fiche and "<dd>Pays</dd>" in fiche
+    assert '<span class="pill">Country</span>' in fiche
+    assert 'class="pill">Organizations<' not in fiche
+    assert "<dd>Organizations</dd>" not in fiche and "<dd>Country</dd>" in fiche
     assert "La Vallée" in fiche and "Établissement" not in fiche
 
 
@@ -139,7 +139,7 @@ def test_city_without_attachment_shows_no_country(db: Session, world: MondeWorld
     _categorise(db, lonely, "ville")
     fiche = service.world_fiche(db, lonely, Viewer(dm=True))
     assert fiche.country is None and fiche.buildings == []
-    assert fiche.children_empty == "Aucun bâtiment"
+    assert fiche.children_empty == "No buildings"
 
 
 def test_player_sees_only_shared_fiches_and_visible_relations(
@@ -153,7 +153,7 @@ def test_player_sees_only_shared_fiches_and_visible_relations(
     city = client.get(f"/joueur/articles/{world.city.wa_id}").text
     assert f'href="/joueur/articles/{world.house.wa_id}"' in city
     assert "Le cellier" not in city and SECRET_TEXT not in city
-    assert "categorie-monde" not in city and "Catégorie Monde" not in city
+    assert "categorie-monde" not in city and "World Category" not in city
     assert client.get(f"/joueur/articles/{world.hidden_shop.wa_id}").status_code == 404
     assert post_form(
         client,
@@ -231,7 +231,7 @@ def test_dm_changes_the_category_and_sync_never_overwrites_it(db: Session) -> No
 def test_dm_form_sets_the_category(client: TestClient, db: Session, world: MondeWorld) -> None:
     login(client, "maitre")
     fiche = client.get(f"/mj/articles/{world.empire.wa_id}").text
-    assert "Catégorie Monde" in fiche
+    assert "World Category" in fiche
     response = post_form(
         client, f"/mj/articles/{world.empire.wa_id}/categorie-monde", {"category": "pays"}, "/mj"
     )

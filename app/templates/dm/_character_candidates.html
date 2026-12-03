@@ -3,6 +3,6 @@
   {% set shared = article.wa_id in shared_ids %}
   {% include "dm/_candidate_row.html" %}
   {% else %}
-  <li class="muted">Aucune fiche ne correspond.</li>
+  <li class="muted">No matching article.</li>
   {% endfor %}
 </ul>

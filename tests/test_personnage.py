@@ -208,10 +208,10 @@ def test_dm_personnage_page_opens_on_one_tile_per_tag(
     login(client, "maitre")
     page = client.get("/mj/articles?section=personnage").text
     titles = [part.split("</span>")[0] for part in page.split('<span class="tag-tile__title">')[1:]]
-    assert titles == ["Lore", "Character", "Liens", "Rencontre campagne"]
-    assert "Aucune fiche pour l'instant" in page
-    assert "4 fiches" in page
-    assert "2 fiches" in page
+    assert titles == ["Lore", "Character", "Connections", "Campaign Encounter"]
+    assert "No articles yet" in page
+    assert "4 articles" in page
+    assert "2 articles" in page
     assert "krateros.png" in page
     assert 'href="/mj/articles?section=personnage&amp;tag=encounter"' in page
     assert "Khüchniin Khöndii" not in page
@@ -223,7 +223,7 @@ def test_dm_tag_list_filters_cards_and_switches_tags(
     login(client, "maitre")
     page = client.get("/mj/articles?section=personnage&tag=encounter").text
     assert 'class="lore-filter tag-chip tag-chip--encounter"' in page
-    assert 'aria-current="true">Rencontre campagne</a>' in page
+    assert 'aria-current="true">Campaign Encounter</a>' in page
     for title in ("Kratéros", "Tuya", "Gérard", "Octave"):
         assert f'<h3 class="card__title">{title}</h3>' in page
     assert '<h3 class="card__title">Khaetar Voss</h3>' not in page
@@ -243,9 +243,9 @@ def test_dm_cards_show_tag_badges_instead_of_the_duplicate_pill(
 ) -> None:
     login(client, "maitre")
     page = client.get("/mj/articles?section=personnage&tag=encounter").text
-    assert '<span class="pill pill--encounter">Rencontre campagne</span>' in page
-    assert '<span class="pill pill--lien">Lien Khaetar Voss</span>' in page
-    assert '<span class="pill pill--lien">Lien Zilvra Vhaelor</span>' in page
+    assert '<span class="pill pill--encounter">Campaign Encounter</span>' in page
+    assert '<span class="pill pill--lien">Linked to Khaetar Voss</span>' in page
+    assert '<span class="pill pill--lien">Linked to Zilvra Vhaelor</span>' in page
     assert '<span class="pill">Personnage</span>' not in page
     assert '<span class="pill pill--muted">Personnage</span>' not in page
     everything = client.get("/mj/articles").text
@@ -259,26 +259,26 @@ def test_dm_liens_lists_played_characters_then_their_links(
     groups = client.get("/mj/articles?section=personnage&tag=liens").text
     assert "Khaetar Voss" in groups
     assert "Zilvra Vhaelor" in groups
-    assert "2 liens" in groups
-    assert "1 lien<" in groups
+    assert "2 connections" in groups
+    assert "1 connection<" in groups
     page = client.get(f"/mj/articles?section=personnage&tag=liens&pj={world.khaetar.id}").text
     assert '<h3 class="card__title">Tuya</h3>' in page
     assert '<h3 class="card__title">Kratéros</h3>' in page
     assert '<h3 class="card__title">Zilvra</h3>' not in page
     assert '<h3 class="card__title">Gérard</h3>' not in page
-    assert "2 liens pour Khaetar Voss" in page
+    assert "2 connections for Khaetar Voss" in page
     assert client.get("/mj/articles?section=personnage&tag=liens&pj=999").status_code == 404
 
 
 def test_dm_fiche_shows_badges_and_the_tag_form(client: TestClient, world: PersonWorld) -> None:
     login(client, "maitre")
     page = client.get(f"/mj/articles/{world.tuya.wa_id}").text
-    assert '<span class="pill pill--encounter">Rencontre campagne</span>' in page
-    assert '<span class="pill pill--lien">Lien Khaetar Voss</span>' in page
+    assert '<span class="pill pill--encounter">Campaign Encounter</span>' in page
+    assert '<span class="pill pill--lien">Linked to Khaetar Voss</span>' in page
     assert f'action="/mj/articles/{world.tuya.wa_id}/tags"' in page
-    assert '<option value="encounter" selected>Rencontre campagne</option>' in page
+    assert '<option value="encounter" selected>Campaign Encounter</option>' in page
     assert f'name="pj" value="{world.khaetar.id}" checked disabled' in page
-    assert "à modifier dans le dossier" in page
+    assert "edit it in the dossier" in page
     assert f'name="pj" value="{world.zilvra.id}">' in page
     pc_page = client.get(f"/mj/articles/{world.khaetar_article.wa_id}").text
     assert 'class="person-tags__links" disabled' in pc_page
@@ -338,7 +338,7 @@ def test_character_category_keeps_relations_but_leaves_liens(
     page = client.get(f"/mj/articles?section=personnage&tag=liens&pj={world.khaetar.id}").text
     assert '<h3 class="card__title">Kratéros</h3>' not in page
     fiche = client.get(f"/mj/articles/{world.krateros.wa_id}").text
-    assert "Lien Khaetar Voss" not in fiche
+    assert "Linked to Khaetar Voss" not in fiche
 
 
 def test_invalid_tags_are_refused(client: TestClient, db: Session, world: PersonWorld) -> None:
@@ -369,10 +369,10 @@ def test_player_personnage_section_has_character_and_liens_only(
     login(client, "alice")
     page = client.get("/joueur/articles?section=personnage").text
     titles = [part.split("</span>")[0] for part in page.split('<span class="tag-tile__title">')[1:]]
-    assert titles == ["Character", "Liens"]
-    assert "Rencontre campagne" not in page
-    assert "1 fiche<" in page
-    assert "2 fiches" in page
+    assert titles == ["Character", "Connections"]
+    assert "Campaign Encounter" not in page
+    assert "1 article<" in page
+    assert "2 articles" in page
     assert 'href="/joueur/articles?section=personnage"' in page
     for tag in ("lore", "encounter", "autre"):
         assert client.get(f"/joueur/articles?section=personnage&tag={tag}").status_code == 404
@@ -400,7 +400,7 @@ def test_player_liens_show_private_npcs_as_names_without_any_private_data(
     links = pages[2]
     assert '<h3 class="card__title">Tuya</h3>' in links
     assert "amie du marché" in links
-    assert '<span class="pill pill--lien">Lien Khaetar Voss</span>' in links
+    assert '<span class="pill pill--lien">Linked to Khaetar Voss</span>' in links
     assert f'href="/joueur/articles/{world.krateros.wa_id}"' in links
     assert '<div class="card card--stub" data-section="personnage">' in links
     for page in pages:
@@ -425,13 +425,13 @@ def test_player_cards_only_carry_badges_of_their_own_character(
 ) -> None:
     login(client, "alice")
     alice = client.get("/joueur/articles").text
-    assert '<span class="pill pill--lien">Lien Khaetar Voss</span>' in alice
-    assert "Rencontre campagne" not in alice
+    assert '<span class="pill pill--lien">Linked to Khaetar Voss</span>' in alice
+    assert "Campaign Encounter" not in alice
     login(other_client, "bruno")
     bruno = other_client.get("/joueur/articles").text
     assert '<h3 class="card__title">Kratéros</h3>' in bruno
-    assert "Lien Khaetar Voss" not in bruno
-    assert "Rencontre campagne" not in bruno
+    assert "Linked to Khaetar Voss" not in bruno
+    assert "Campaign Encounter" not in bruno
     fiche = other_client.get(f"/joueur/articles/{world.krateros.wa_id}").text
-    assert "Lien Khaetar Voss" not in fiche
+    assert "Linked to Khaetar Voss" not in fiche
     assert "pill--encounter" not in fiche

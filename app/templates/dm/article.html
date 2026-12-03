@@ -2,44 +2,44 @@
 {% block title %}{{ article.title }}{% endblock %}
 {% block content %}
 {% set section = article | section_of %}
-{% set crumbs = [("Accueil", "/mj"), (section.label, "/mj/articles?section=" ~ section.key)] %}
+{% set crumbs = [("Home", "/mj"), (section.label, "/mj/articles?section=" ~ section.key)] %}
 {% if world_fiche %}{% set _ = crumbs.append((world_fiche.tile_label, "/mj/articles?section=monde&categorie=" ~ world_fiche.slug)) %}{% endif %}
 {% set _ = crumbs.append((article.title, "")) %}
 
 {% set pills = [] %}
 {% if article.removed_at %}
-{% set _ = pills.append(("Supprimée de World Anvil", "danger")) %}
+{% set _ = pills.append(("Deleted from World Anvil", "danger")) %}
 {% elif article.player_visible %}
-{% set _ = pills.append(("Partageable", "ok")) %}
+{% set _ = pills.append(("Shareable", "ok")) %}
 {% else %}
-{% set _ = pills.append(("Invisible pour les joueurs", "warn")) %}
+{% set _ = pills.append(("Hidden from Players", "warn")) %}
 {% endif %}
 
-{% set visibility %}{% if article.player_visible and not article.removed_at %}Partageable avec les joueurs{% else %}Invisible : {{ article.visibility_reason or "raison inconnue" }}{% endif %}{% endset %}
-{% set status %}{{ "Public" if article.state == "public" else "Privé" }}{% if article.is_draft %}, non publié{% endif %}{% endset %}
+{% set visibility %}{% if article.player_visible and not article.removed_at %}Shareable with players{% else %}Hidden: {{ article.visibility_reason or "unknown reason" }}{% endif %}{% endset %}
+{% set status %}{{ "Public" if article.state == "public" else "Private" }}{% if article.is_draft %}, unpublished{% endif %}{% endset %}
 {% set facts = [
   ("Section", section.label),
   ("Type", article | type_label),
-  ("Visibilité", visibility),
-  ("Publication sur World Anvil", status),
-  ("Mise à jour", article.wa_updated_at | datetime_fr),
-  ("Synchronisée", article.synced_at | datetime_fr),
+  ("Visibility", visibility),
+  ("World Anvil Status", status),
+  ("Updated", article.wa_updated_at | datetime_fr),
+  ("Synced", article.synced_at | datetime_fr),
 ] %}
 {% if characters %}
 {% set played %}{% for character in characters %}<a href="/mj/personnages/{{ character.id }}">{{ character.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% endset %}
-{% set _ = facts.append(("Personnage joué", played)) %}
+{% set _ = facts.append(("Player Character", played)) %}
 {% endif %}
-{% if dossier and dossier.aliases %}{% set _ = facts.append(("Alias", dossier.aliases | join(", "))) %}{% endif %}
+{% if dossier and dossier.aliases %}{% set _ = facts.append(("Aliases", dossier.aliases | join(", "))) %}{% endif %}
 {% include "components/world_facts.html" %}
 {% if article.url and article.url.startswith("https://") %}
-{% set source %}<a href="{{ article.url }}" target="_blank" rel="noopener noreferrer">Ouvrir sur World Anvil</a>{% endset %}
+{% set source %}<a href="{{ article.url }}" target="_blank" rel="noopener noreferrer">Open on World Anvil</a>{% endset %}
 {% set _ = facts.append(("Source", source)) %}
 {% endif %}
 
 {% set gm_sections = [] %}
 {% if secrets %}
 {% set secret_list %}<ul>{% for secret in secrets %}<li>{{ secret }}</li>{% endfor %}</ul>{% endset %}
-{% set _ = gm_sections.append(("Secrets rattachés", secret_list)) %}
+{% set _ = gm_sections.append(("Attached Secrets", secret_list)) %}
 {% endif %}
 {% for label, value in extra_fields %}{% set _ = gm_sections.append((label, value)) %}{% endfor %}
 
@@ -52,7 +52,7 @@
 {% endif %}
 {% endfor %}
 
-{% set notice = "Cette fiche a été supprimée de World Anvil ; elle reste consultable ici pour mémoire." if article.removed_at else "" %}
+{% set notice = "This article was deleted from World Anvil; it stays readable here for the record." if article.removed_at else "" %}
 {% set body_html = content_html %}
 {% set player_mode = False %}
 {% set media_admin = True %}

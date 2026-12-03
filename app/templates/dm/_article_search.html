@@ -8,19 +8,19 @@
   {% if search_view is defined and search_view %}<input type="hidden" name="vue" value="{{ search_view }}">{% endif %}
   <div class="search-field">
     {{ ui("search") }}
-    <label class="visually-hidden" for="recherche">Rechercher</label>
-    <input id="recherche" type="search" name="q" value="{{ q }}" placeholder="Rechercher un nom, un lieu, un mot du texte…" maxlength="200" autocomplete="off">
+    <label class="visually-hidden" for="recherche">Search</label>
+    <input id="recherche" type="search" name="q" value="{{ q }}" placeholder="Search for a name, a place, a word in the text…" maxlength="200" autocomplete="off">
   </div>
   <div>
-    <label class="visually-hidden" for="filtre-type">Type de fiche</label>
+    <label class="visually-hidden" for="filtre-type">Article type</label>
     <select id="filtre-type" name="type">
-      <option value="">Tous les types</option>
+      <option value="">All types</option>
       {% for value in section_types(types, section_key, articles) %}
       <option value="{{ value }}" {% if value == selected_type %}selected{% endif %}>{{ value | type_option_label }}</option>
       {% endfor %}
     </select>
   </div>
-  <noscript><button type="submit" class="btn">Filtrer</button></noscript>
+  <noscript><button type="submit" class="btn">Filter</button></noscript>
 </form>
 
 <div id="search-zone" class="search-zone">

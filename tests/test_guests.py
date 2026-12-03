@@ -181,7 +181,7 @@ def test_unreadable_sheet_creates_nothing(client: TestClient, db: Session) -> No
     response = upload(client, b"%PDF-1.4 broken", "Brakka")
     assert response.status_code == 303
     assert db.scalar(select(User).where(User.login == "brakka")) is None
-    assert "lisible" in client.get("/mj/personnages").text
+    assert "readable" in client.get("/mj/personnages").text
 
 
 def test_guest_routes_need_the_dm_and_csrf(client: TestClient, db: Session) -> None:

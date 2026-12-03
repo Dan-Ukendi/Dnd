@@ -200,7 +200,7 @@ def test_dm_can_reset_a_player_pin(
     assert player.must_change_password
     assert verify_password(player.password_hash, TEMPORARY)
     assert other_client.get("/joueur", follow_redirects=False).headers["location"] == "/connexion"
-    assert "Code initial" in client.get("/mj/joueurs").text
+    assert "Initial Code" in client.get("/mj/joueurs").text
 
 
 def test_player_cannot_reset_pins(client: TestClient, db: Session) -> None:

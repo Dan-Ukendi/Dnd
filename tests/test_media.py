@@ -232,7 +232,7 @@ def test_pdf_is_served_as_attachment(client: TestClient, media_world: MediaWorld
     assert response.headers["content-type"] == "application/pdf"
     disposition = response.headers["content-disposition"]
     assert disposition.startswith("attachment;")
-    assert 'filename="Fiche de personnage de Alice la voleuse.pdf"' in disposition
+    assert 'filename="Character Sheet - Alice la voleuse.pdf"' in disposition
     assert response.content == PDF
 
 
@@ -241,8 +241,8 @@ def test_player_fiche_shows_portrait_and_sheet(client: TestClient, media_world: 
     page = client.get("/joueur").text
     assert f"/media/{media_world.alice_portrait.id}/thumb" in page
     assert f"/media/{media_world.alice_sheet.id}/full" in page
-    assert "Fiche de personnage (PDF)" in page
-    assert "Illustrations et documents" not in page
+    assert "Character Sheet (PDF)" in page
+    assert "Images and Documents" not in page
     assert 'enctype="multipart/form-data"' not in page
     extra = client.get(f"/joueur/articles/{media_world.alice_extra.wa_id}").text
     assert f"/media/{media_world.extra_map.id}/full" in extra
@@ -252,7 +252,7 @@ def test_player_fiche_shows_portrait_and_sheet(client: TestClient, media_world: 
 def test_dm_fiche_has_upload_controls(client: TestClient, media_world: MediaWorld) -> None:
     login(client, "maitre")
     page = client.get(f"/mj/articles/{media_world.alice_main.wa_id}").text
-    assert "Illustrations et documents" in page
+    assert "Images and Documents" in page
     assert page.count('enctype="multipart/form-data"') == 3
     assert f"/mj/articles/{media_world.alice_main.wa_id}/medias/" in page
 
@@ -296,9 +296,7 @@ def test_dm_uploads_and_replaces_media(
     login(client, "maitre")
     article = media_world.bob_main
     assert upload(client, article, "sheet", "Bob.pdf", PDF, "application/pdf") == 303
-    assert (
-        "Fiche de personnage (PDF) enregistrée." in client.get(f"/mj/articles/{article.wa_id}").text
-    )
+    assert "Character sheet (PDF) saved." in client.get(f"/mj/articles/{article.wa_id}").text
     sheet = db.scalar(
         select(MediaAsset).where(
             MediaAsset.wa_article_id == article.wa_id, MediaAsset.role == "sheet"
@@ -327,13 +325,13 @@ def png_bytes() -> bytes:
 @pytest.mark.parametrize(
     ("role", "filename", "data", "message"),
     [
-        ("portrait", "notes.txt", b"hello", "Format non pris en charge"),
-        ("portrait", "fake.jpg", b"\xff\xd8\xff\xe0garbage", "L'image est illisible"),
-        ("portrait", "carte.svg", SVG, "Format non pris en charge"),
-        ("sheet", "fiche.pdf", b"<html>not a pdf</html>", "PDF valide"),
+        ("portrait", "notes.txt", b"hello", "Unsupported format"),
+        ("portrait", "fake.jpg", b"\xff\xd8\xff\xe0garbage", "The image is unreadable"),
+        ("portrait", "carte.svg", SVG, "Unsupported format"),
+        ("sheet", "fiche.pdf", b"<html>not a pdf</html>", "valid PDF"),
         ("map", "carte.svg", b"<svg xmlns='http://www.w3.org/2000/svg'><g></svg>", "SVG"),
         ("map", "vide.svg", b"", "vide"),
-        ("banner", "carte.svg", SVG, "Type de fichier inconnu"),
+        ("banner", "carte.svg", SVG, "Unknown file type"),
     ],
 )
 def test_upload_validation(
@@ -359,7 +357,7 @@ def test_upload_rejects_oversized_files(client: TestClient, media_world: MediaWo
     article = media_world.bob_main
     data = b"%PDF-1.7\n" + b"0" * MAX_UPLOAD_BYTES
     assert upload(client, article, "sheet", "big.pdf", data) == 303
-    assert "15 Mo" in client.get(f"/mj/articles/{article.wa_id}").text
+    assert "15 MB" in client.get(f"/mj/articles/{article.wa_id}").text
     huge = b"%PDF-1.7\n" + b"0" * (MAX_UPLOAD_BYTES + 2 * 1024 * 1024)
     assert upload(client, article, "sheet", "huge.pdf", huge) == 413
 
@@ -405,7 +403,7 @@ def test_dm_removes_media(client: TestClient, media_world: MediaWorld, db: Sessi
     path = f"/mj/articles/{article_id}/medias/{asset_id}/supprimer"
     response = client.post(path, data={"csrf_token": token}, follow_redirects=False)
     assert response.status_code == 303
-    assert "Portrait retiré." in client.get(f"/mj/articles/{article_id}").text
+    assert "Portrait removed." in client.get(f"/mj/articles/{article_id}").text
     db.expire_all()
     assert db.get(MediaAsset, asset_id) is None
     variants = select(func.count()).select_from(MediaVariant)

@@ -3,48 +3,48 @@
   {% if running %}hx-get="/mj/synchronisation" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   {% if error %}<div class="alert alert--error" role="alert">{{ error }}</div>{% endif %}
   {% if not world_anvil_configured %}
-  <div class="alert alert--error">Les clés World Anvil ne sont pas configurées sur le serveur.</div>
+  <div class="alert alert--error">The World Anvil keys are not configured on the server.</div>
   {% endif %}
   {% if run %}
   <dl>
     <div>
-      <dt>Dernière synchronisation</dt>
-      <dd>{{ run.started_at | datetime_fr }} · {{ "complète" if run.full else "incrémentale" }} · {{ "depuis l'interface" if run.trigger == "ui" else "en ligne de commande" }}</dd>
+      <dt>Last Sync</dt>
+      <dd>{{ run.started_at | datetime_fr }} · {{ "full" if run.full else "incremental" }} · {{ "from the app" if run.trigger == "ui" else "from the command line" }}</dd>
     </div>
     <div>
-      <dt>État</dt>
+      <dt>Status</dt>
       <dd>
-        {% if run.status == "running" %}<span class="pill pill--warn">{{ ui("sync", "icon spin") }}En cours…</span>
-        {% elif run.status == "success" %}<span class="pill pill--ok">Réussie</span>
-        {% else %}<span class="pill pill--danger">Échec</span>{% endif %}
+        {% if run.status == "running" %}<span class="pill pill--warn">{{ ui("sync", "icon spin") }}Running…</span>
+        {% elif run.status == "success" %}<span class="pill pill--ok">Succeeded</span>
+        {% else %}<span class="pill pill--danger">Failed</span>{% endif %}
       </dd>
     </div>
     {% if run.status != "running" %}
     <div>
-      <dt>Résultat</dt>
-      <dd>{{ run.created_count }} créée(s), {{ run.updated_count }} mise(s) à jour, {{ run.unchanged_count }} inchangée(s), {{ run.removed_count }} retirée(s)</dd>
+      <dt>Result</dt>
+      <dd>{{ run.created_count }} created, {{ run.updated_count }} updated, {{ run.unchanged_count }} unchanged, {{ run.removed_count }} removed</dd>
     </div>
     {% if run.events_created or run.events_updated or run.events_removed %}
     <div>
-      <dt>Chronologie</dt>
-      <dd>{{ run.events_created }} événement(s) ajouté(s), {{ run.events_updated }} mis à jour, {{ run.events_removed }} retiré(s)</dd>
+      <dt>Chronology</dt>
+      <dd>{{ run.events_created }} event(s) added, {{ run.events_updated }} updated, {{ run.events_removed }} removed</dd>
     </div>
     {% endif %}
     {% endif %}
-    {% if run.error %}<div><dt>Erreur</dt><dd class="error-text">{{ run.error }}</dd></div>{% endif %}
+    {% if run.error %}<div><dt>Error</dt><dd class="error-text">{{ run.error }}</dd></div>{% endif %}
   </dl>
   {% else %}
-  <p class="muted">Aucune synchronisation n'a encore été lancée.</p>
+  <p class="muted">No sync has been run yet.</p>
   {% endif %}
   {% if not running %}
   <form method="post" action="/mj/synchroniser" hx-post="/mj/synchroniser" hx-target="#sync-status" hx-swap="outerHTML" class="row">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label class="visually-hidden" for="sync-mode">Mode de synchronisation</label>
+    <label class="visually-hidden" for="sync-mode">Sync mode</label>
     <select id="sync-mode" name="mode" class="sync-mode">
-      <option value="incremental">Incrémentale</option>
-      <option value="full">Complète</option>
+      <option value="incremental">Incremental</option>
+      <option value="full">Full</option>
     </select>
-    <button type="submit" class="btn btn--primary">{{ ui("sync") }}Synchroniser</button>
+    <button type="submit" class="btn btn--primary">{{ ui("sync") }}Sync</button>
   </form>
   {% endif %}
 </div>

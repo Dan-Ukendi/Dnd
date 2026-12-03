@@ -1,31 +1,31 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import ui %}
 {% from "components/ui.html" import page_head, breadcrumb, empty_state %}
-{% block title %}Joueurs{% endblock %}
+{% block title %}Players{% endblock %}
 {% block content %}
-{{ breadcrumb([("Accueil", "/mj"), ("Joueurs", "")]) }}
-{{ page_head("Joueurs", eyebrow="La tablée", lead="Créez les comptes de vos joueurs et transmettez-leur un lien d'invitation à usage unique.") }}
+{{ breadcrumb([("Home", "/mj"), ("Players", "")]) }}
+{{ page_head("Players", eyebrow="The Table", lead="Create your players' accounts and send them a single-use invitation link.") }}
 {% if invitation %}{% include "dm/_invitation_link.html" %}{% endif %}
 
 <section class="panel reveal reveal-delay-1" aria-labelledby="nouveau-joueur">
-  <h2 class="panel__title" id="nouveau-joueur">Nouveau joueur</h2>
+  <h2 class="panel__title" id="nouveau-joueur">New Player</h2>
   {% if error %}<div class="alert alert--error" role="alert">{{ error }}</div>{% endif %}
   <form method="post" action="/mj/joueurs" class="form form--inline">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="field">
-      <label for="display_name">Nom affiché</label>
+      <label for="display_name">Display Name</label>
       <input id="display_name" type="text" name="display_name" value="{{ form.display_name or '' }}" required maxlength="100" autocomplete="off">
     </div>
     <div class="field">
-      <label for="login">Identifiant de connexion</label>
-      <input id="login" type="text" name="login" value="{{ form.login or '' }}" required maxlength="50" autocapitalize="none" autocomplete="off" pattern="[a-z0-9][a-z0-9._\-]{2,49}" title="3 à 50 caractères : minuscules, chiffres, point, tiret, tiret bas">
+      <label for="login">Login</label>
+      <input id="login" type="text" name="login" value="{{ form.login or '' }}" required maxlength="50" autocapitalize="none" autocomplete="off" pattern="[a-z0-9][a-z0-9._\-]{2,49}" title="3 to 50 characters: lowercase letters, digits, dot, hyphen, underscore">
     </div>
-    <button type="submit" class="btn btn--primary">Créer le joueur</button>
+    <button type="submit" class="btn btn--primary">Create Player</button>
   </form>
 </section>
 
 <section class="panel reveal reveal-delay-2" aria-labelledby="comptes">
-  <h2 class="panel__title" id="comptes">Comptes</h2>
+  <h2 class="panel__title" id="comptes">Accounts</h2>
   {% if players %}
   <ul class="ledger-list">
     {% for player in players %}
@@ -34,10 +34,10 @@
         <span class="ledger-list__title">{{ player.display_name }}</span>
         <div class="chips">
           <span class="pill pill--muted">{{ player.login }}</span>
-          {% if not player.is_active %}<span class="pill pill--danger">Désactivé</span>
-          {% elif player.must_change_password %}<span class="pill pill--warn">Code initial</span>
-          {% elif player.has_password %}<span class="pill pill--ok">Actif</span>
-          {% else %}<span class="pill pill--warn">Invitation en attente</span>{% endif %}
+          {% if not player.is_active %}<span class="pill pill--danger">Deactivated</span>
+          {% elif player.must_change_password %}<span class="pill pill--warn">Initial Code</span>
+          {% elif player.has_password %}<span class="pill pill--ok">Active</span>
+          {% else %}<span class="pill pill--warn">Invitation Pending</span>{% endif %}
         </div>
       </div>
       <div class="row">
@@ -45,20 +45,20 @@
         <form method="post" action="/mj/joueurs/{{ player.id }}/invitation" class="inline-form"
           hx-post="/mj/joueurs/{{ player.id }}/invitation" hx-target="#invite-{{ player.id }}" hx-swap="innerHTML">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn">{{ "Nouveau lien" if player.has_password else "Lien d'invitation" }}</button>
+          <button type="submit" class="btn">{{ "New Link" if player.has_password else "Invitation Link" }}</button>
         </form>
         <form method="post" action="/mj/joueurs/{{ player.id }}/code-initial" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn">Réinitialiser le code</button>
+          <button type="submit" class="btn">Reset Code</button>
         </form>
         <form method="post" action="/mj/joueurs/{{ player.id }}/desactiver" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn btn--danger">Désactiver</button>
+          <button type="submit" class="btn btn--danger">Deactivate</button>
         </form>
         {% else %}
         <form method="post" action="/mj/joueurs/{{ player.id }}/reactiver" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="btn">Réactiver</button>
+          <button type="submit" class="btn">Reactivate</button>
         </form>
         {% endif %}
       </div>
@@ -67,7 +67,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  {{ empty_state("Aucun joueur", "Créez le premier compte ci-dessus, puis générez son lien d'invitation.", "users") }}
+  {{ empty_state("No Players", "Create the first account above, then generate its invitation link.", "users") }}
   {% endif %}
 </section>
 {% endblock %}

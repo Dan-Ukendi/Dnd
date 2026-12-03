@@ -104,10 +104,10 @@ COMBAT_FIELDS: tuple[tuple[str, str], ...] = (
 PLAY_FIELDS: tuple[str, ...] = ("hit_dice", "constitution_modifier")
 ROLLABLE_STATS = frozenset({"initiative", "spell_attack"})
 JOURNAL_LISTS: tuple[tuple[str, str], ...] = (
-    ("encounters", "Rencontres"),
-    ("items", "Objets et argent"),
-    ("quests", "Quêtes et engagements"),
-    ("leads", "Pistes et questions"),
+    ("encounters", "Encounters"),
+    ("items", "Items and Money"),
+    ("quests", "Quests and Commitments"),
+    ("leads", "Leads and Questions"),
 )
 MAX_TEXT_LENGTH = 50_000
 MAX_CATEGORY_LENGTH = 40

@@ -58,73 +58,72 @@ from app.worldanvil.bbcode import render_bbcode
 router = APIRouter(prefix="/mj")
 
 PLAYER_ERROR_MESSAGES = {
-    "invalid_display_name": "Le nom affiché est obligatoire (100 caractères maximum).",
+    "invalid_display_name": "The display name is required (100 characters at most).",
     "invalid_login": (
-        "L'identifiant doit faire 3 à 50 caractères : lettres minuscules, chiffres, "
-        "point, tiret ou tiret bas."
+        "The login must have 3 to 50 characters: lowercase letters, digits, "
+        "dot, hyphen or underscore."
     ),
-    "login_taken": "Cet identifiant est déjà utilisé.",
+    "login_taken": "This login is already taken.",
 }
 MEDIA_ERROR_MESSAGES = {
-    "invalid_role": "Type de fichier inconnu.",
-    "missing_file": "Choisissez un fichier à envoyer.",
-    "empty_file": "Le fichier envoyé est vide.",
-    "file_too_large": "Le fichier dépasse la taille maximale de 15 Mo.",
-    "image_too_large": "L'image est trop grande (60 mégapixels au maximum).",
-    "unsupported_type": "Format non pris en charge : envoyez une image JPEG, PNG ou WebP.",
-    "invalid_image": "L'image est illisible ou endommagée.",
-    "invalid_svg": "Le fichier SVG est invalide ou mal formé.",
-    "invalid_pdf": "Ce fichier n'est pas un PDF valide.",
+    "invalid_role": "Unknown file type.",
+    "missing_file": "Choose a file to upload.",
+    "empty_file": "The uploaded file is empty.",
+    "file_too_large": "The file exceeds the maximum size of 15 MB.",
+    "image_too_large": "The image is too large (60 megapixels at most).",
+    "unsupported_type": "Unsupported format: upload a JPEG, PNG or WebP image.",
+    "invalid_image": "The image is unreadable or damaged.",
+    "invalid_svg": "The SVG file is invalid or malformed.",
+    "invalid_pdf": "This file is not a valid PDF.",
 }
 MEDIA_SAVED_MESSAGES = {
-    MediaRole.PORTRAIT: "Portrait enregistré.",
-    MediaRole.MAP: "Carte enregistrée.",
-    MediaRole.SHEET: "Fiche de personnage (PDF) enregistrée.",
+    MediaRole.PORTRAIT: "Portrait saved.",
+    MediaRole.MAP: "Map saved.",
+    MediaRole.SHEET: "Character sheet (PDF) saved.",
 }
 MEDIA_REMOVED_MESSAGES = {
-    MediaRole.PORTRAIT: "Portrait retiré.",
-    MediaRole.MAP: "Carte retirée.",
-    MediaRole.SHEET: "Fiche de personnage (PDF) retirée.",
+    MediaRole.PORTRAIT: "Portrait removed.",
+    MediaRole.MAP: "Map removed.",
+    MediaRole.SHEET: "Character sheet (PDF) removed.",
 }
 RELATION_ERROR_MESSAGES = {
-    "name": "Le nom est obligatoire (200 caractères au plus).",
-    "category": "La catégorie est obligatoire (40 caractères au plus).",
-    "role": "Le lien est trop long (200 caractères au plus).",
-    "status": "Le statut est trop long (100 caractères au plus).",
-    "article": "Aucune fiche World Anvil disponible ne porte exactement ce titre.",
-    "text": "La description est trop longue.",
-    "gm_notes": "Les notes du MJ sont trop longues.",
+    "name": "The name is required (200 characters at most).",
+    "category": "The category is required (40 characters at most).",
+    "role": "The relationship is too long (200 characters at most).",
+    "status": "The status is too long (100 characters at most).",
+    "article": "No available World Anvil article has exactly this title.",
+    "text": "The description is too long.",
+    "gm_notes": "The DM notes are too long.",
 }
 EVENT_ERROR_MESSAGES = {
-    "title": "Le titre est obligatoire (200 caractères au plus).",
-    "session": "La séance est trop longue (100 caractères au plus).",
-    "year": "L'année doit être un nombre entier, négatif avant l'An 0.",
-    "age": "L'âge doit être un nombre entier positif.",
-    "place": "Le lieu est trop long (200 caractères au plus).",
-    "place_article": "Aucune fiche World Anvil disponible ne porte exactement le titre du lieu.",
+    "title": "The title is required (200 characters at most).",
+    "session": "The session is too long (100 characters at most).",
+    "year": "The year must be a whole number, negative before Year 0.",
+    "age": "The age must be a positive whole number.",
+    "place": "The place is too long (200 characters at most).",
+    "place_article": "No available World Anvil article has exactly the place's title.",
     "people": (
-        "Chaque personne doit avoir un nom ou une fiche existante "
-        "(titre exact, 200 caractères au plus)."
+        "Each person needs a name or an existing article (exact title, 200 characters at most)."
     ),
     "organizations": (
-        "Chaque organisation doit avoir un nom ou une fiche existante "
-        "(titre exact, 200 caractères au plus)."
+        "Each organization needs a name or an existing article "
+        "(exact title, 200 characters at most)."
     ),
-    "text": "Le récit de l'événement est trop long.",
-    "consequences": "Les conséquences sont trop longues.",
-    "gm_notes": "Les notes du MJ sont trop longues.",
+    "text": "The event's account is too long.",
+    "consequences": "The consequences are too long.",
+    "gm_notes": "The DM notes are too long.",
 }
 GUEST_ERROR_MESSAGES = {
-    "missing_file": "Choisissez la fiche de personnage (PDF) à envoyer.",
-    "file_too_large": "Le fichier dépasse la taille maximale de 15 Mo.",
-    "invalid_pdf": "Ce fichier n'est pas une fiche de personnage PDF lisible.",
-    "empty_sheet": "Aucune statistique lisible dans cette fiche.",
-    "invalid_name": "Le nom affiché est obligatoire (100 caractères maximum).",
+    "missing_file": "Choose the character sheet (PDF) to upload.",
+    "file_too_large": "The file exceeds the maximum size of 15 MB.",
+    "invalid_pdf": "This file is not a readable PDF character sheet.",
+    "empty_sheet": "No readable statistics in this sheet.",
+    "invalid_name": "The display name is required (100 characters at most).",
 }
 CHARACTER_ERROR_MESSAGES = {
-    "invalid_name": "Le nom du personnage est obligatoire.",
-    "invalid_player": "Choisissez un joueur valide.",
-    "invalid_article": "L'article choisi n'existe pas ou a été supprimé.",
+    "invalid_name": "The character's name is required.",
+    "invalid_player": "Choose a valid player.",
+    "invalid_article": "The chosen article does not exist or was deleted.",
 }
 
 
@@ -170,13 +169,13 @@ def trigger_sync(
 ) -> Response:
     error: str | None = None
     if not get_settings().world_anvil_configured:
-        error = "Les clés World Anvil ne sont pas configurées sur le serveur."
+        error = "The World Anvil keys are not configured on the server."
     else:
         try:
             run = start_run(db, full=mode == "full", trigger="ui")
             background.add_task(run_sync_job, run.id)
         except SyncAlreadyRunningError:
-            error = "Une synchronisation est déjà en cours."
+            error = "A sync is already running."
     if is_htmx(request):
         return render(
             request, "dm/_sync_status.html", {**_sync_context(request, db), "error": error}
@@ -272,7 +271,7 @@ def journal_entry(
             "entry": dossier_service.journal_entry_view(entry, dm_render_context(db)),
             "episodes": [item.episode for item in character.journal],
             "base_href": f"/mj/journal/{character.id}",
-            "crumbs": [("Accueil", "/mj"), ("Aventure", f"/mj/articles?section={ADVENTURE_KEY}")],
+            "crumbs": [("Home", "/mj"), ("Adventure", f"/mj/articles?section={ADVENTURE_KEY}")],
             "back_href": f"/mj/articles?section={ADVENTURE_KEY}",
             "fiche_href": f"/mj/articles/{main.wa_id}" if main is not None else None,
             "player_name": character.player.display_name,
@@ -380,7 +379,7 @@ def upload_media(
         )
     except MediaError as exc:
         db.rollback()
-        flash(request, MEDIA_ERROR_MESSAGES.get(exc.code, "Envoi impossible."), "error")
+        flash(request, MEDIA_ERROR_MESSAGES.get(exc.code, "Could not upload the file."), "error")
     else:
         flash(request, MEDIA_SAVED_MESSAGES[media_role])
     return RedirectResponse(f"/mj/articles/{wa_id}", status_code=303)
@@ -425,13 +424,11 @@ def create_player(
             {
                 "players": character_service.list_players(db),
                 "form": {"display_name": display_name, "login": login},
-                "error": PLAYER_ERROR_MESSAGES.get(exc.code, "Impossible de créer le joueur."),
+                "error": PLAYER_ERROR_MESSAGES.get(exc.code, "Could not create the player."),
             },
             status_code=400,
         )
-    flash(
-        request, f"Joueur « {player.display_name} » créé. Générez maintenant son lien d'invitation."
-    )
+    flash(request, f"Player “{player.display_name}” created. Now generate their invitation link.")
     return RedirectResponse("/mj/joueurs", status_code=303)
 
 
@@ -473,8 +470,7 @@ def reset_player_password(
     set_temporary_password(db, player, get_settings().player_initial_password.get_secret_value())
     flash(
         request,
-        f"{player.display_name} se connecte désormais avec le code initial "
-        "et devra choisir son code PIN.",
+        f"{player.display_name} now signs in with the initial code and will have to choose a PIN.",
     )
     return RedirectResponse("/mj/joueurs", status_code=303)
 
@@ -483,7 +479,7 @@ def reset_player_password(
 def deactivate_player(request: Request, player_id: int, db: DbSession, dm: CurrentDm) -> Response:
     player = _get_player(db, player_id)
     set_active(db, player, False)
-    flash(request, f"Le compte de {player.display_name} est désactivé.")
+    flash(request, f"{player.display_name}'s account is deactivated.")
     return RedirectResponse("/mj/joueurs", status_code=303)
 
 
@@ -491,7 +487,7 @@ def deactivate_player(request: Request, player_id: int, db: DbSession, dm: Curre
 def reactivate_player(request: Request, player_id: int, db: DbSession, dm: CurrentDm) -> Response:
     player = _get_player(db, player_id)
     set_active(db, player, True)
-    flash(request, f"Le compte de {player.display_name} est réactivé.")
+    flash(request, f"{player.display_name}'s account is reactivated.")
     return RedirectResponse("/mj/joueurs", status_code=303)
 
 
@@ -523,11 +519,11 @@ def create_guest(
         character = guest_service.create_guest(db, display_name, data, filename)
     except guest_service.GuestError as exc:
         db.rollback()
-        flash(request, GUEST_ERROR_MESSAGES.get(exc.code, "Ajout impossible."), "error")
+        flash(request, GUEST_ERROR_MESSAGES.get(exc.code, "Could not add the guest."), "error")
         return RedirectResponse("/mj/personnages#invites", status_code=303)
     flash(
         request,
-        f"Personnage invité « {character.name} » ajouté. Identifiant : {character.player.login}.",
+        f"Guest character “{character.name}” added. Login: {character.player.login}.",
     )
     return RedirectResponse(f"/mj/personnages/{character.id}", status_code=303)
 
@@ -538,7 +534,9 @@ def remove_guest(request: Request, character_id: int, db: DbSession, dm: Current
     if not character.is_guest:
         raise HTTPException(status_code=404)
     guest_service.remove_guest(db, character)
-    flash(request, f"{character.name} est retiré : compte désactivé et pion enlevé des combats.")
+    flash(
+        request, f"{character.name} is removed: account deactivated and token taken out of battles."
+    )
     return RedirectResponse("/mj/personnages", status_code=303)
 
 
@@ -564,11 +562,11 @@ def create_character(
                 "players": character_service.list_players(db),
                 "articles": article_service.all_available_articles(db),
                 "form": {"name": name, "player_id": player_id, "main_article_id": main_article_id},
-                "error": CHARACTER_ERROR_MESSAGES.get(exc.code, "Création impossible."),
+                "error": CHARACTER_ERROR_MESSAGES.get(exc.code, "Could not create the character."),
             },
             status_code=400,
         )
-    flash(request, f"Personnage « {character.name} » créé.")
+    flash(request, f"Character “{character.name}” created.")
     return RedirectResponse(f"/mj/personnages/{character.id}", status_code=303)
 
 
@@ -642,9 +640,11 @@ def update_character(
         )
     except character_service.CharacterError as exc:
         db.rollback()
-        flash(request, CHARACTER_ERROR_MESSAGES.get(exc.code, "Modification impossible."), "error")
+        flash(
+            request, CHARACTER_ERROR_MESSAGES.get(exc.code, "Could not save the change."), "error"
+        )
     else:
-        flash(request, "Personnage enregistré.")
+        flash(request, "Character saved.")
     return RedirectResponse(f"/mj/personnages/{character_id}", status_code=303)
 
 
@@ -681,7 +681,7 @@ def delete_character(request: Request, character_id: int, db: DbSession, dm: Cur
     character = _get_character(db, character_id)
     name = character.name
     character_service.delete_character(db, character)
-    flash(request, f"Personnage « {name} » supprimé.")
+    flash(request, f"Character “{name}” deleted.")
     return RedirectResponse("/mj/personnages", status_code=303)
 
 
@@ -714,8 +714,8 @@ def _relation_entry(
 
 def _relation_error(request: Request, db: DbSession, exc: dossier_service.DossierError) -> None:
     db.rollback()
-    message = RELATION_ERROR_MESSAGES.get(exc.field or "", "Relation non enregistrée.")
-    flash(request, f"Relation non enregistrée : {message[:1].lower()}{message[1:]}", "error")
+    message = RELATION_ERROR_MESSAGES.get(exc.field or "", "Relationship not saved.")
+    flash(request, f"Relationship not saved: {message[:1].lower()}{message[1:]}", "error")
 
 
 RelationName = Annotated[str, Form(max_length=300)]
@@ -744,7 +744,7 @@ def add_relation(
     except dossier_service.DossierError as exc:
         _relation_error(request, db, exc)
     else:
-        flash(request, f"Relation « {relation.name} » ajoutée.")
+        flash(request, f"Relationship “{relation.name}” added.")
     return RedirectResponse(_dossier_url(character), status_code=303)
 
 
@@ -771,7 +771,7 @@ def update_relation(
     except dossier_service.DossierError as exc:
         _relation_error(request, db, exc)
     else:
-        flash(request, f"Relation « {relation.name} » enregistrée.")
+        flash(request, f"Relationship “{relation.name}” saved.")
     return RedirectResponse(_dossier_url(character), status_code=303)
 
 
@@ -783,7 +783,7 @@ def delete_relation(
     relation = _get_relation(db, character, relation_id)
     name = relation.name
     dossier_service.delete_relation(db, character, relation)
-    flash(request, f"Relation « {name} » supprimée.")
+    flash(request, f"Relationship “{name}” deleted.")
     return RedirectResponse(_dossier_url(character), status_code=303)
 
 
@@ -855,8 +855,8 @@ def _event_entry(
 
 def _event_error(request: Request, db: DbSession, exc: dossier_service.DossierError) -> None:
     db.rollback()
-    message = EVENT_ERROR_MESSAGES.get(exc.field or "", "Événement non enregistré.")
-    flash(request, f"Événement non enregistré : {message[:1].lower()}{message[1:]}", "error")
+    message = EVENT_ERROR_MESSAGES.get(exc.field or "", "Event not saved.")
+    flash(request, f"Event not saved: {message[:1].lower()}{message[1:]}", "error")
 
 
 @router.post("/personnages/{character_id}/evenements")
@@ -902,10 +902,10 @@ def save_event(
         )
         if event is None:
             event = dossier_service.add_event(db, character, entry)
-            flash(request, f"Événement « {event.title} » ajouté.")
+            flash(request, f"Event “{event.title}” added.")
         else:
             dossier_service.update_event(db, character, event, entry)
-            flash(request, f"Événement « {event.title} » enregistré.")
+            flash(request, f"Event “{event.title}” saved.")
     except dossier_service.DossierError as exc:
         _event_error(request, db, exc)
         return RedirectResponse(_events_url(character), status_code=303)
@@ -920,5 +920,5 @@ def delete_event(
     event = _get_event(db, character, event_id)
     title = event.title
     dossier_service.delete_event(db, character, event)
-    flash(request, f"Événement « {title} » supprimé.")
+    flash(request, f"Event “{title}” deleted.")
     return RedirectResponse(_events_url(character), status_code=303)

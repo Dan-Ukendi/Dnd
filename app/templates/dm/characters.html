@@ -1,58 +1,58 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import ui %}
 {% from "components/ui.html" import page_head, breadcrumb, empty_state %}
-{% block title %}Personnages joués{% endblock %}
+{% block title %}Player Characters{% endblock %}
 {% block content %}
-{{ breadcrumb([("Accueil", "/mj"), ("Personnages joués", "")]) }}
-{{ page_head("Personnages joués", eyebrow="La tablée", lead="Associez chaque personnage à son joueur et à sa fiche, puis choisissez ce qu'il a le droit de lire.") }}
+{{ breadcrumb([("Home", "/mj"), ("Player Characters", "")]) }}
+{{ page_head("Player Characters", eyebrow="The Table", lead="Link each character to its player and its article, then choose what it may read.") }}
 
 <section class="panel reveal reveal-delay-1" aria-labelledby="nouveau-personnage">
-  <h2 class="panel__title" id="nouveau-personnage">Nouveau personnage</h2>
+  <h2 class="panel__title" id="nouveau-personnage">New Character</h2>
   {% if error %}<div class="alert alert--error" role="alert">{{ error }}</div>{% endif %}
   {% if not players %}
-  <p class="muted">Créez d'abord un <a href="/mj/joueurs">joueur</a>.</p>
+  <p class="muted">Create a <a href="/mj/joueurs">player</a> first.</p>
   {% else %}
   <form method="post" action="/mj/personnages" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="field">
-      <label for="name">Nom</label>
+      <label for="name">Name</label>
       <input id="name" type="text" name="name" value="{{ form.name or '' }}" required maxlength="200" autocomplete="off">
     </div>
     <div class="field">
-      <label for="player_id">Joueur</label>
+      <label for="player_id">Player</label>
       <select id="player_id" name="player_id" required>
         {% for player in players %}<option value="{{ player.id }}" {% if form.player_id == player.id %}selected{% endif %}>{{ player.display_name }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">
-      <label for="main_article_id">Fiche principale</label>
+      <label for="main_article_id">Main Article</label>
       {% set selected_main = form.main_article_id or "" %}
       {% include "dm/_main_article_select.html" %}
     </div>
-    <div><button type="submit" class="btn btn--primary">Créer le personnage</button></div>
+    <div><button type="submit" class="btn btn--primary">Create Character</button></div>
   </form>
   {% endif %}
 </section>
 
 <section class="panel reveal reveal-delay-1" id="invites" aria-labelledby="ajout-invite">
-  <h2 class="panel__title" id="ajout-invite">Ajouter un personnage invité</h2>
-  <p class="muted">Pour une séance : le nom et la fiche de personnage PDF suffisent. Le joueur se connecte avec l'identifiant affiché et le code initial, puis choisit son code PIN.</p>
+  <h2 class="panel__title" id="ajout-invite">Add a Guest Character</h2>
+  <p class="muted">For one session: a name and the PDF character sheet are enough. The player signs in with the login shown and the initial code, then chooses a PIN.</p>
   <form method="post" action="/mj/invites" class="form" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="field">
-      <label for="guest-name">Nom affiché</label>
-      <input id="guest-name" type="text" name="display_name" maxlength="100" autocomplete="off" placeholder="Vide : nom inscrit sur la fiche">
+      <label for="guest-name">Display Name</label>
+      <input id="guest-name" type="text" name="display_name" maxlength="100" autocomplete="off" placeholder="Empty: name printed on the sheet">
     </div>
     <div class="field">
-      <label for="guest-sheet">Fiche de personnage (PDF)</label>
+      <label for="guest-sheet">Character Sheet (PDF)</label>
       <input id="guest-sheet" type="file" name="sheet" accept="application/pdf,.pdf" required>
     </div>
-    <div><button type="submit" class="btn btn--primary">Ajouter le personnage invité</button></div>
+    <div><button type="submit" class="btn btn--primary">Add Guest Character</button></div>
   </form>
 </section>
 
 <section class="panel reveal reveal-delay-2" aria-labelledby="personnages-existants">
-  <h2 class="panel__title" id="personnages-existants">Personnages</h2>
+  <h2 class="panel__title" id="personnages-existants">Characters</h2>
   {% if characters %}
   <ul class="ledger-list">
     {% for character in characters %}
@@ -62,22 +62,22 @@
         <span class="character-avatar" aria-hidden="true">{% if portrait %}<img src="{{ portrait | media_url('thumb') }}" alt="" loading="lazy" decoding="async">{% else %}{{ ui("mask") }}{% endif %}</span>
         <div class="candidate__info">
           <a class="ledger-list__title" href="/mj/personnages/{{ character.id }}">{{ character.name }}</a>
-          {% if character.is_guest %}<span class="pill{% if not character.player.is_active %} pill--muted{% endif %}">{{ "Invité" if character.player.is_active else "Invité retiré" }}</span>{% endif %}
-          <span class="muted">Joué par {{ character.player.display_name }} · Fiche : {% if character.main_article %}<a href="/mj/articles/{{ character.main_article.wa_id }}">{{ character.main_article.title }}</a>{% else %}aucune{% endif %}</span>
+          {% if character.is_guest %}<span class="pill{% if not character.player.is_active %} pill--muted{% endif %}">{{ "Guest" if character.player.is_active else "Guest Removed" }}</span>{% endif %}
+          <span class="muted">Played by {{ character.player.display_name }} · Article: {% if character.main_article %}<a href="/mj/articles/{{ character.main_article.wa_id }}">{{ character.main_article.title }}</a>{% else %}none{% endif %}</span>
         </div>
       </div>
-      <a class="btn" href="/mj/personnages/{{ character.id }}">Gérer</a>
+      <a class="btn" href="/mj/personnages/{{ character.id }}">Manage</a>
       {% if character.is_guest and character.player.is_active %}
       <form method="post" action="/mj/invites/{{ character.id }}/retirer" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button type="submit" class="btn btn--danger">Retirer l'invité</button>
+        <button type="submit" class="btn btn--danger">Remove Guest</button>
       </form>
       {% endif %}
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  {{ empty_state("Aucun personnage", "Les personnages de vos joueurs apparaîtront ici.", "mask") }}
+  {{ empty_state("No Characters", "Your players' characters will appear here.", "mask") }}
   {% endif %}
 </section>
 {% endblock %}

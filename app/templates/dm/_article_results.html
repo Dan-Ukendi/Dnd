@@ -6,7 +6,7 @@
 {% set extra_people = app_people if app_people is defined else [] %}
 {% set total = visible_articles | length + extra_people | length %}
 <section id="article-results" class="results" aria-live="polite">
-  <p class="result-count">{{ total }} fiche{{ "s" if total != 1 }}{% if q %} pour « {{ q }} »{% endif %}</p>
+  <p class="result-count">{{ total }} article{{ "s" if total != 1 }}{% if q %} for “{{ q }}”{% endif %}</p>
   {% if total %}
   <ul class="card-grid stagger">
     {% for article in visible_articles %}
@@ -17,10 +17,10 @@
     {% endfor %}
   </ul>
   {% elif q or selected_type %}
-  {{ empty_state("Rien dans les archives", "Aucune fiche ne correspond à cette recherche. Essayez un autre mot ou retirez le filtre.", "search") }}
+  {{ empty_state("Nothing in the Archives", "No article matches this search. Try another word or remove the filter.", "search") }}
   {% elif tag %}
-  {{ empty_state("Aucune fiche pour ce tag", "Aucune fiche de la section Personnage ne porte ce tag pour l'instant. Changez le tag d'une fiche depuis sa page.", "mask") }}
+  {{ empty_state("No Articles with This Tag", "No article of the Characters section has this tag yet. Change an article's tag from its page.", "mask") }}
   {% else %}
-  {{ empty_state("Section encore vide", "Aucune fiche n'est rangée ici pour l'instant. Synchronisez World Anvil ou ajustez le classement des sections.") }}
+  {{ empty_state("Empty Section", "No article is filed here yet. Sync World Anvil or adjust how sections are sorted.") }}
   {% endif %}
 </section>

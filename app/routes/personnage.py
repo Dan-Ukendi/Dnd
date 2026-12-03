@@ -12,8 +12,8 @@ dm_router = APIRouter(prefix="/mj")
 
 PERSON_SECTION = service.PERSON_SECTION
 TAG_ERRORS = {
-    "article": "Seules les fiches de la section Personnage portent un tag.",
-    "category": "Choisissez un tag : Lore, Character ou Rencontre campagne.",
+    "article": "Only articles of the Characters section carry a tag.",
+    "category": "Choose a tag: Lore, Character or Campaign Encounter.",
 }
 
 
@@ -89,8 +89,8 @@ def update_tags(
         service.update_fiche(db, article, category, wanted)
     except service.PersonTagError as exc:
         db.rollback()
-        flash(request, TAG_ERRORS.get(exc.code, "Tags non enregistrés."), "error")
+        flash(request, TAG_ERRORS.get(exc.code, "Tags not saved."), "error")
     else:
         label = service.CATEGORY_LABELS[category] if category in PERSON_CATEGORIES else category
-        flash(request, f"Tags enregistrés : {label}.")
+        flash(request, f"Tags saved: {label}.")
     return RedirectResponse(f"/mj/articles/{wa_id}", status_code=303)

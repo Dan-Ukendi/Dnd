@@ -5,17 +5,17 @@
 {% set position = episodes.index(entry.episode) %}
 {% set previous = episodes[position - 1] if position > 0 else none %}
 {% set following = episodes[position + 1] if position + 1 < episodes | length else none %}
-{% block title %}Épisode {{ entry.episode }} · {{ entry.title }}{% endblock %}
+{% block title %}Episode {{ entry.episode }} · {{ entry.title }}{% endblock %}
 {% block main_attrs %}data-section="aventure"{% endblock %}
 {% block content %}
-{{ breadcrumb(crumbs + [("Épisode " ~ entry.episode, "")]) }}
+{{ breadcrumb(crumbs + [("Episode " ~ entry.episode, "")]) }}
 <article class="journal-entry" aria-labelledby="journal-title">
   <header class="journal-entry__head reveal">
-    <div class="eyebrow">{{ ui("quill") }}Journal de {{ character.name }}</div>
-    <p class="journal-entry__episode">Épisode {{ entry.episode }}</p>
+    <div class="eyebrow">{{ ui("quill") }}{{ character.name }}'s Journal</div>
+    <p class="journal-entry__episode">Episode {{ entry.episode }}</p>
     <h1 class="journal-entry__title" id="journal-title">{{ entry.title }}</h1>
     {% if entry.days %}<p class="journal-entry__days">{{ entry.days }}</p>{% endif %}
-    {% if player_name is defined %}<p class="journal-entry__audience"><span class="pill pill--muted">Visible par {{ player_name }} et le MJ</span></p>{% endif %}
+    {% if player_name is defined %}<p class="journal-entry__audience"><span class="pill pill--muted">Visible to {{ player_name }} and the DM</span></p>{% endif %}
     {{ divider_ornament() }}
   </header>
 
@@ -39,11 +39,11 @@
   {% endif %}
 
   <div class="frieze journal-entry__frieze" aria-hidden="true"></div>
-  <nav class="journal-entry__nav" aria-label="Épisodes">
-    {% if previous %}<a class="btn" href="{{ base_href }}/{{ previous }}" rel="prev">{{ ui("back") }}Épisode {{ previous }}</a>{% endif %}
-    <a class="btn" href="{{ back_href }}">Retour à l'Aventure</a>
-    {% if fiche_href %}<a class="btn" href="{{ fiche_href }}">Fiche de {{ character.name }}</a>{% endif %}
-    {% if following %}<a class="btn" href="{{ base_href }}/{{ following }}" rel="next">Épisode {{ following }}{{ ui("chevron") }}</a>{% endif %}
+  <nav class="journal-entry__nav" aria-label="Episodes">
+    {% if previous %}<a class="btn" href="{{ base_href }}/{{ previous }}" rel="prev">{{ ui("back") }}Episode {{ previous }}</a>{% endif %}
+    <a class="btn" href="{{ back_href }}">Back to the Adventure</a>
+    {% if fiche_href %}<a class="btn" href="{{ fiche_href }}">{{ character.name }}'s Article</a>{% endif %}
+    {% if following %}<a class="btn" href="{{ base_href }}/{{ following }}" rel="next">Episode {{ following }}{{ ui("chevron") }}</a>{% endif %}
   </nav>
 </article>
 {% endblock %}

@@ -11,9 +11,9 @@ from app.services.access import accessible_article_ids
 from app.services.media_processing import MediaError, ProcessedMedia, process_upload
 
 ROLE_TITLES = {
-    MediaRole.PORTRAIT: "Portrait de {title}",
-    MediaRole.MAP: "Carte : {title}",
-    MediaRole.SHEET: "Fiche de personnage de {title}",
+    MediaRole.PORTRAIT: "Portrait of {title}",
+    MediaRole.MAP: "Map: {title}",
+    MediaRole.SHEET: "Character Sheet - {title}",
 }
 MAX_FILENAME_LENGTH = 255
 MAX_TITLE_LENGTH = 300

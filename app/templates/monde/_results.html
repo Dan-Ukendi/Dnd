@@ -7,8 +7,8 @@
     {% endfor %}
   </ul>
   {% elif q %}
-  {{ empty_state(current.empty_label, "Aucune fiche de cette catégorie ne porte ce nom.", "search") }}
+  {{ empty_state(current.empty_label, "No article of this category has this name.", "search") }}
   {% else %}
-  {{ empty_state(current.empty_label, "Cette catégorie ne contient aucune fiche.", "map") }}
+  {{ empty_state(current.empty_label, "This category has no articles.", "map") }}
   {% endif %}
 </section>

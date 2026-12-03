@@ -5,8 +5,8 @@
     <div class="chips">
       <span class="pill">{{ row_section.label }}</span>
       <span class="pill pill--muted">{{ article | type_label }}</span>
-      {% if article.removed_at %}<span class="pill pill--danger">Supprimée</span>
-      {% elif not article.player_visible %}<span class="pill pill--warn" title="{{ article.visibility_reason or '' }}">Invisible pour les joueurs</span>{% endif %}
+      {% if article.removed_at %}<span class="pill pill--danger">Deleted</span>
+      {% elif not article.player_visible %}<span class="pill pill--warn" title="{{ article.visibility_reason or '' }}">Hidden from Players</span>{% endif %}
     </div>
   </div>
   <form method="post" action="/mj/personnages/{{ character.id }}/articles"
@@ -15,10 +15,10 @@
     <input type="hidden" name="article_id" value="{{ article.wa_id }}">
     {% if shared %}
     <input type="hidden" name="shared" value="0">
-    <button type="submit" class="btn btn--danger">Retirer</button>
+    <button type="submit" class="btn btn--danger">Unshare</button>
     {% else %}
     <input type="hidden" name="shared" value="1">
-    <button type="submit" class="btn">Partager</button>
+    <button type="submit" class="btn">Share</button>
     {% endif %}
   </form>
 </li>

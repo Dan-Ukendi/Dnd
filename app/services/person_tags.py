@@ -25,19 +25,19 @@ DEFAULT_CATEGORY = "encounter"
 CHARACTER_CATEGORY = "character"
 LINKS_TAG = "liens"
 LINK_CATEGORY = "autres"
-CATEGORY_LABELS = {"lore": "Lore", "character": "Character", "encounter": "Rencontre campagne"}
+CATEGORY_LABELS = {"lore": "Lore", "character": "Character", "encounter": "Campaign Encounter"}
 TAG_ORDER = ("lore", "character", LINKS_TAG, "encounter")
-TAG_LABELS = {**CATEGORY_LABELS, LINKS_TAG: "Liens"}
+TAG_LABELS = {**CATEGORY_LABELS, LINKS_TAG: "Connections"}
 PLAYER_TAGS = ("character", LINKS_TAG)
 DM_DESCRIPTIONS = {
-    "lore": "Les figures de l'histoire du monde et les personnes très connues.",
-    "character": "Les fiches des personnages joués du groupe.",
-    LINKS_TAG: "Les personnes rattachées à la backstory d'un personnage joué.",
-    "encounter": "Les personnages rencontrés au fil de la campagne.",
+    "lore": "The figures of the world's history and very well-known people.",
+    "character": "The articles of the party's player characters.",
+    LINKS_TAG: "The people tied to a player character's backstory.",
+    "encounter": "The characters met during the campaign.",
 }
 PLAYER_DESCRIPTIONS = {
-    "character": "La fiche de votre personnage.",
-    LINKS_TAG: "Les personnes liées à l'histoire de votre personnage.",
+    "character": "Your character's article.",
+    LINKS_TAG: "The people tied to your character's story.",
 }
 MAX_PREVIEWS = 4
 
@@ -115,7 +115,7 @@ def category_badge(category: str) -> Badge:
 
 
 def link_badge(character: Character) -> Badge:
-    return Badge(f"Lien {character.name}", "lien")
+    return Badge(f"Linked to {character.name}", "lien")
 
 
 def category_map(db: Session) -> dict[str, str]:
@@ -190,7 +190,7 @@ def _previews(entries: Iterable[PersonEntry]) -> list[Preview]:
     ]
 
 
-GM_BADGE = Badge("MJ seulement", "muted")
+GM_BADGE = Badge("DM Only", "muted")
 
 
 def app_npc_entries(db: Session, category: str, query: str = "") -> list[PersonEntry]:

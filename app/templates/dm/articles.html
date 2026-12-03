@@ -7,14 +7,14 @@
 {% block title %}{{ section.label if section else "Archives" }}{% endblock %}
 {% block main_attrs %}{% if section %}data-section="{{ section.key }}"{% endif %}{% endblock %}
 {% block content %}
-{{ breadcrumb([("Accueil", "/mj"), (section.label if section else "Toutes les archives", "")]) }}
+{{ breadcrumb([("Home", "/mj"), (section.label if section else "All Archives", "")]) }}
 {% if section %}
 {{ page_head(section.label, eyebrow="Archives", lead=section.description) }}
 {% else %}
-{{ page_head("Toutes les archives", eyebrow="Archives", lead="Chaque fiche synchronisée depuis World Anvil, toutes sections confondues.") }}
+{{ page_head("All Archives", eyebrow="Archives", lead="Every article synced from World Anvil, across all sections.") }}
 {% endif %}
 {% if banner %}{{ map_banner(banner) }}{% endif %}
-{% if journals %}{{ journal_shelf(journals, "/mj/journal", "Journaux des personnages", "Chaque journal n'est visible que par son joueur et par vous.", True) }}{% endif %}
+{% if journals %}{{ journal_shelf(journals, "/mj/journal", "Character Journals", "Each journal is visible only to its player and to you.", True) }}{% endif %}
 
 {% include "dm/_article_search.html" %}
 {% endblock %}

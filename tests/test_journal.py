@@ -133,10 +133,10 @@ def test_journal_views_render_bbcode_safely(db: Session, party: Party) -> None:
     assert "<em>vieux prêtre</em>" in first.html
     assert "<script" not in first.html
     assert [group.label for group in first.lists] == [
-        "Rencontres",
-        "Objets et argent",
-        "Quêtes et engagements",
-        "Pistes et questions",
+        "Encounters",
+        "Items and Money",
+        "Quests and Commitments",
+        "Leads and Questions",
     ]
     assert (
         str(first.lists[0].lines[0]) == "<strong>Gronk, fils de Brok</strong> : orc de la Guilde."
@@ -150,14 +150,14 @@ def test_player_adventure_page_lists_only_their_journal(
     _import_both(db)
     login(client, "keator")
     page = client.get("/joueur/articles?section=aventure").text
-    assert "Mon journal" in page
+    assert "My Journal" in page
     assert f'href="/joueur/journal/{party.keator.id}/1"' in page
     assert f'href="/joueur/journal/{party.keator.id}/2"' in page
     assert page.index("La route barrée") < page.index("L&#39;amulette du marché noir")
-    assert "Aucun compte rendu de session n'a encore été partagé avec vous." in page
+    assert "No session report has been shared with you yet." in page
     assert "Maelys signe le contrat" not in page
     assert f"/joueur/journal/{party.zilvra.id}/" not in page
-    assert "Mon journal" not in client.get("/joueur/articles").text
+    assert "My Journal" not in client.get("/joueur/articles").text
 
 
 def test_player_without_journal_keeps_the_empty_adventure_page(
@@ -166,8 +166,8 @@ def test_player_without_journal_keeps_the_empty_adventure_page(
     import_dossier(db, copy.deepcopy(KHAETAR))
     login(client, "zilvra")
     page = client.get("/joueur/articles?section=aventure").text
-    assert "Mon journal" not in page
-    assert "Le journal est encore vierge" in page
+    assert "My Journal" not in page
+    assert "The Log Is Still Blank" in page
 
 
 def test_owner_reads_a_journal_entry(client: TestClient, db: Session, party: Party) -> None:
@@ -176,15 +176,15 @@ def test_owner_reads_a_journal_entry(client: TestClient, db: Session, party: Par
     response = client.get(f"/joueur/journal/{party.keator.id}/1")
     assert response.status_code == 200
     page = response.text
-    assert "Journal de Khaetar Voss" in page
+    assert "Khaetar Voss's Journal" in page
     assert "Jours 1 et 2" in page
     assert "<strong>Gronk, fils de Brok</strong>" in page
-    assert "Pistes et questions</h2>" in page
+    assert "Leads and Questions</h2>" in page
     assert bare_numbers(page) == []
     assert "<script>alert" not in page
     assert f'href="/joueur/journal/{party.keator.id}/2"' in page
     assert f'href="/joueur/articles/{party.khaetar_article.wa_id}"' in page
-    assert "Visible par" not in page
+    assert "Visible to" not in page
 
 
 def test_other_player_never_reads_a_journal(client: TestClient, db: Session, party: Party) -> None:
@@ -220,19 +220,19 @@ def test_dm_reads_every_journal(client: TestClient, db: Session, party: Party) -
     _import_both(db)
     login(client, "maitre")
     adventure = client.get("/mj/articles?section=aventure").text
-    assert "Journaux des personnages" in adventure
+    assert "Character Journals" in adventure
     assert f'href="/mj/journal/{party.keator.id}/1"' in adventure
     assert f'href="/mj/journal/{party.zilvra.id}/1"' in adventure
     entry = client.get(f"/mj/journal/{party.zilvra.id}/1")
     assert entry.status_code == 200
-    assert "Visible par Zilvra et le MJ" in entry.text
+    assert "Visible to Zilvra and the DM" in entry.text
     assert f'href="/mj/articles/{party.zilvra_article.wa_id}"' in entry.text
     fiche = client.get(f"/mj/articles/{party.khaetar_article.wa_id}").text
     assert 'data-tab="journal"' in fiche
     assert f'href="/mj/journal/{party.keator.id}/2"' in fiche
     assert client.get(f"/mj/journal/{party.keator.id}/7").status_code == 404
     assert client.get("/mj/journal/999/1").status_code == 404
-    assert "Journaux des personnages" not in client.get("/mj/articles?section=lore").text
+    assert "Character Journals" not in client.get("/mj/articles?section=lore").text
 
 
 def test_journal_routes_need_the_right_role(client: TestClient, db: Session, party: Party) -> None:

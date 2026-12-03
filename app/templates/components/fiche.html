@@ -45,12 +45,12 @@
 
   <div class="fiche-layout">
     <details class="fiche-panel reveal reveal-delay-1" open data-responsive-panel>
-      <summary>Informations clés {{ ui("chevron") }}</summary>
+      <summary>Key Facts {{ ui("chevron") }}</summary>
       <div class="fiche-panel__body">
         {% if sheet %}
         <a class="sheet-link" href="{{ sheet | media_url }}" download>
           {{ ui("download") }}
-          <span class="sheet-link__text">Fiche de personnage (PDF)<span class="sheet-link__meta">{{ sheet.size | filesize }}</span></span>
+          <span class="sheet-link__text">Character Sheet (PDF)<span class="sheet-link__meta">{{ sheet.size | filesize }}</span></span>
         </a>
         {% endif %}
         <dl class="facts">
@@ -69,10 +69,10 @@
       {% if notice %}<p class="alert alert--warn">{{ notice }}</p>{% endif %}
       {% if map %}
       <section class="map-block" aria-labelledby="carte-{{ map.id }}">
-        <h2 class="map-block__title" id="carte-{{ map.id }}">{{ ui("map") }}Carte</h2>
+        <h2 class="map-block__title" id="carte-{{ map.id }}">{{ ui("map") }}Map</h2>
         <a class="map-frame" href="{{ map | media_url }}" data-viewer-open="visionneuse-{{ map.id }}">
           <img src="{{ map | media_url }}" alt="{{ map.title }}"{% if map.width and map.height %} width="{{ map.width }}" height="{{ map.height }}"{% endif %} loading="lazy" decoding="async">
-          <span class="map-frame__hint" aria-hidden="true">{{ ui("expand") }}Agrandir</span>
+          <span class="map-frame__hint" aria-hidden="true">{{ ui("expand") }}Enlarge</span>
         </a>
       </section>
       {{ media_viewer("visionneuse-" ~ map.id, map) }}
@@ -86,8 +86,8 @@
       {% else %}
       <div class="empty-state">
         {{ ui("candle") }}
-        <h2 class="empty-state__title">Page encore blanche</h2>
-        <p>Cette fiche n'a pas encore de contenu.</p>
+        <h2 class="empty-state__title">Blank Page</h2>
+        <p>This article has no content yet.</p>
       </div>
       {% endif %}
       {% endif %}
@@ -115,30 +115,30 @@
       {% set has_dossier = dossier is defined and dossier %}
       {% if has_dossier %}
       {% set tabs_prefix = "dossier-" ~ dossier.character.id %}
-      {% set tabs_label = "Dossier de " ~ dossier.character.name %}
+      {% set tabs_label = dossier.character.name ~ "'s dossier" %}
       {% if player_mode %}
       {% set _ = fiche_tabs.extend([("stats", "Stats"), ("jets", "Rolls"), ("actions", "Actions"), ("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")]) %}
       {% else %}
-      {% set _ = fiche_tabs.extend([("actions", "Actions"), ("relations", "Relations"), ("histoire", "Histoire"), ("inventaire", "Inventaire")]) %}
+      {% set _ = fiche_tabs.extend([("actions", "Actions"), ("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")]) %}
       {% endif %}
       {% endif %}
       {% set has_structure = structure is defined and structure and structure.show_tabs %}
       {% if has_structure %}
       {% set tabs_prefix = "structure" %}
-      {% set tabs_label = "Sections de " ~ article.title %}
+      {% set tabs_label = "Sections of " ~ article.title %}
       {% if structure.building %}
-      {% set _ = fiche_tabs.extend([("architecture", "Architecture"), ("habitants", "Habitants") if structure.building.is_dwelling else ("hierarchie", "Hiérarchie")]) %}
+      {% set _ = fiche_tabs.extend([("architecture", "Architecture"), ("habitants", "Residents") if structure.building.is_dwelling else ("hierarchie", "Hierarchy")]) %}
       {% elif structure.inhabitants is not none %}
-      {% set _ = fiche_tabs.extend([("territoire", "Territoire"), ("habitants", "Habitants")]) %}
+      {% set _ = fiche_tabs.extend([("territoire", "Territory"), ("habitants", "Inhabitants")]) %}
       {% else %}
-      {% set _ = fiche_tabs.extend([("territoire", "Territoire"), ("hierarchie", "Hiérarchie")]) %}
+      {% set _ = fiche_tabs.extend([("territoire", "Territory"), ("hierarchie", "Hierarchy")]) %}
       {% endif %}
       {% endif %}
       {% if fiche_tabs %}
       {% set player_sheet = has_dossier and player_mode and companion is defined and companion %}
-      {% call tabs(tabs_prefix, tabs_label, fiche_tabs if player_sheet else [("fiche", "Fiche")] + fiche_tabs) %}
+      {% call tabs(tabs_prefix, tabs_label, fiche_tabs if player_sheet else [("fiche", "Article")] + fiche_tabs) %}
       {% if not player_sheet %}
-      {% call tab_panel(tabs_prefix, "fiche", "Fiche", "fiche") %}
+      {% call tab_panel(tabs_prefix, "fiche", "Article", "fiche") %}
 {% if has_dossier %}<div class="dice-scope" data-dice-scope>{{ fiche_content }}</div>{% else %}{{ fiche_content }}{% endif %}
       {% endcall %}
       {% endif %}
@@ -154,7 +154,7 @@
   {% if related %}
   <section class="related" aria-labelledby="fiches-liees">
     <div class="related__head">
-      <h2 class="related__title" id="fiches-liees">Fiches liées</h2>
+      <h2 class="related__title" id="fiches-liees">Related Articles</h2>
       {% from "components/icons.html" import divider_ornament %}
       {{ divider_ornament() }}
     </div>
