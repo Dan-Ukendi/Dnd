@@ -5,15 +5,20 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.branding import APP_TAGLINE, APP_TITLE, THEME_COLOR
 from app.config import get_settings
-from app.db import get_engine, ping
-from app.deps import ACCOUNT_SETUP_PATH, NotAuthenticatedError, PasswordChangeRequiredError
+from app.db import get_engine, get_session_factory, ping
+from app.deps import (
+    ACCOUNT_SETUP_PATH,
+    NotAuthenticatedError,
+    PasswordChangeRequiredError,
+    get_current_user,
+)
 from app.routes import (
     auth,
     battles,
@@ -181,10 +186,29 @@ class BodySizeLimitMiddleware:
         await response(scope, receive, send)
 
 
+def _restore_user(request: Request) -> None:
+    """An unknown URL never ran the auth dependency: find the logged-in user, so that the error
+    page keeps the player's bottom bar."""
+    if getattr(request.state, "user", None) is not None or "session" not in request.scope:
+        return
+    try:
+        with get_session_factory()() as db:
+            user = get_current_user(request, db)
+            if user is not None:
+                db.expunge(user)
+    except SQLAlchemyError:
+        request.state.user = None
+
+
 def _error_page(
     request: Request, status_code: int, headers: dict[str, str] | None = None
 ) -> Response:
     title, message = ERROR_MESSAGES.get(status_code, ("Error", "Something went wrong."))
+    if status_code != 503:
+        _restore_user(request)
+    # The request's database session is already closed here: the player bar must not query it
+    # (no Map dot on error pages), or the reopened transaction would never be released.
+    request.state.db = None
     return render(
         request,
         "error.html",

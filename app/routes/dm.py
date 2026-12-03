@@ -31,7 +31,14 @@ from app.routes import monde
 from app.routes.lore import LORE_SECTION, artefact_fiche, lore_add_panel, lore_page_context
 from app.routes.personnage import PERSON_SECTION, dm_page_context
 from app.routes.structures import territory_response
-from app.sections import ADVENTURE_KEY, section_counts
+from app.sections import (
+    ADVENTURE_KEY,
+    SECTIONS,
+    SECTIONS_BY_KEY,
+    Section,
+    section_counts,
+    section_of,
+)
 from app.services import articles as article_service
 from app.services import characters as character_service
 from app.services import dossiers as dossier_service
@@ -44,6 +51,7 @@ from app.services.accounts import (
     AccountError,
     create_invitation,
     create_user,
+    delete_player,
     set_active,
     set_temporary_password,
 )
@@ -491,6 +499,21 @@ def reactivate_player(request: Request, player_id: int, db: DbSession, dm: Curre
     return RedirectResponse("/mj/joueurs", status_code=303)
 
 
+@router.post("/joueurs/{player_id}/supprimer")
+def delete_player_account(
+    request: Request, player_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    player = _get_player(db, player_id)
+    name = player.display_name
+    try:
+        delete_player(db, player)
+    except AccountError:
+        flash(request, "Deactivate the account before deleting it.", "error")
+        return RedirectResponse("/mj/joueurs", status_code=303)
+    flash(request, f"{name}'s account and everything it owned are deleted.")
+    return RedirectResponse("/mj/joueurs", status_code=303)
+
+
 @router.get("/personnages")
 def characters_page(request: Request, db: DbSession, dm: CurrentDm) -> Response:
     return render(
@@ -577,15 +600,52 @@ def _get_character(db: DbSession, character_id: int) -> Character:
     return character
 
 
+def _shared_groups(articles: list[WaArticle]) -> list[tuple[Section, list[WaArticle]]]:
+    """Articles grouped by app section, in the order of the section tiles."""
+    by_key: dict[str, list[WaArticle]] = {}
+    for article in articles:
+        by_key.setdefault(section_of(article).key, []).append(article)
+    return [(section, by_key[section.key]) for section in SECTIONS if section.key in by_key]
+
+
 def _candidate_context(
-    db: DbSession, character: Character, shared_ids: set[str], q: str, template_type: str
+    db: DbSession,
+    character: Character,
+    shared_ids: set[str],
+    q: str,
+    template_type: str,
+    section: str = "",
+    shared_only: bool = False,
 ) -> dict[str, object]:
+    if shared_only:
+        needle = q.strip().casefold()
+        candidates = [
+            article
+            for article in article_service.articles_by_ids(db, shared_ids)
+            if needle in article.title.casefold()
+            and (not template_type or article.template_type == template_type)
+        ]
+    else:
+        candidates = article_service.search_articles(db, query=q, template_type=template_type)
+    truncated = len(candidates) >= article_service.SEARCH_LIMIT
+    candidates = [
+        article
+        for article in candidates
+        if article.wa_id != character.main_article_id
+        and (section not in SECTIONS_BY_KEY or section_of(article).key == section)
+    ]
     return {
         "character": character,
-        "candidates": article_service.search_articles(db, query=q, template_type=template_type),
+        "candidate_groups": _shared_groups(candidates),
+        "candidate_total": len(candidates),
+        "candidates_truncated": truncated,
         "shared_ids": shared_ids,
+        "shared_groups": _shared_groups(article_service.articles_by_ids(db, shared_ids)),
         "q": q,
         "selected_type": template_type,
+        "selected_section": section if section in SECTIONS_BY_KEY else "",
+        "shared_only": shared_only,
+        "filtered": bool(q.strip() or template_type or shared_only or section in SECTIONS_BY_KEY),
     }
 
 
@@ -597,10 +657,12 @@ def character_page(
     dm: CurrentDm,
     q: Annotated[str, Query(max_length=200)] = "",
     type: Annotated[str, Query(max_length=50)] = "",
+    section: Annotated[str, Query(max_length=30)] = "",
+    partage: Annotated[str, Query(max_length=1)] = "",
 ) -> Response:
     character = _get_character(db, character_id)
     shared_ids = character_service.extra_article_ids(db, character)
-    context = _candidate_context(db, character, shared_ids, q, type)
+    context = _candidate_context(db, character, shared_ids, q, type, section, partage == "1")
     if is_htmx(request) and request.headers.get("hx-target") == "candidate-results":
         return render(request, "dm/_character_candidates.html", context)
     return render(
@@ -611,7 +673,6 @@ def character_page(
             "players": character_service.list_players(db),
             "articles": article_service.all_available_articles(db),
             "types": article_service.template_type_counts(db),
-            "shared_articles": article_service.articles_by_ids(db, shared_ids),
             "dossier": build_dossier(character, dm_render_context(db), _dm_article_href, dm=True)
             if character.is_guest or person_service.is_app_character(character)
             else None,
@@ -664,13 +725,16 @@ def toggle_character_article(
         raise HTTPException(status_code=404) from exc
     if is_htmx(request):
         article = db.get(WaArticle, article_id)
+        shared_ids = character_service.extra_article_ids(db, character)
         return render(
             request,
             "dm/_candidate_row.html",
             {
                 "character": character,
                 "article": article,
-                "shared": article_id in character_service.extra_article_ids(db, character),
+                "shared": article_id in shared_ids,
+                "shared_groups": _shared_groups(article_service.articles_by_ids(db, shared_ids)),
+                "summary_oob": True,
             },
         )
     return RedirectResponse(f"/mj/personnages/{character_id}", status_code=303)

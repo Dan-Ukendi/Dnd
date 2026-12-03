@@ -38,24 +38,6 @@
 {% if r %}
 <p class="session-hint">Roll your own d20 and add the number shown. Any roll not listed uses the ability modifier.</p>
 
-<div class="finder" data-finder>
-  <label class="visually-hidden" for="roll-finder">Find a skill or Saving Throw</label>
-  <div class="search-field finder__field">
-    {{ ui("search") }}
-    <input id="roll-finder" type="search" placeholder="Skill or Saving Throw…" autocomplete="off" data-finder-input>
-  </div>
-  <ul class="roll-list finder__results" data-finder-results hidden>
-    {% for entry in r.finder %}
-    <li class="roll-row" data-finder-name="{{ entry.name | lower }} {{ entry.ability | lower }}">
-      <span class="roll-row__name">{{ entry.name }}<span class="roll-row__ability">{{ entry.ability }}</span></span>
-      {{ level_pill(entry) }}
-      {{ s.roll_value(entry.value) }}
-    </li>
-    {% endfor %}
-  </ul>
-  <p class="finder__empty" data-finder-empty hidden>No skill or Saving Throw matches.</p>
-</div>
-
 {% if r.initiative %}
 <div class="roll-row roll-row--wide"><span class="roll-row__name">Initiative</span>{{ s.roll_value(r.initiative) }}</div>
 {% endif %}
@@ -98,6 +80,31 @@
   {% endfor %}
 </ul>
 {% endif %}
+
+<details class="all-rolls" data-finder>
+  <summary class="all-rolls__summary">
+    <span class="all-rolls__title">All Skills and Saving Throws</span>
+    <span class="all-rolls__hint">{{ r.finder | length }} rolls, with search</span>
+    {{ ui("chevron", "icon all-rolls__chevron") }}
+  </summary>
+  <div class="all-rolls__body">
+    <label class="visually-hidden" for="roll-finder">Find a skill or Saving Throw</label>
+    <div class="search-field finder__field">
+      {{ ui("search") }}
+      <input id="roll-finder" type="search" placeholder="Skill or Saving Throw…" autocomplete="off" data-finder-input>
+    </div>
+    <ul class="roll-list finder__results" data-finder-results>
+      {% for entry in r.finder %}
+      <li class="roll-row" data-finder-name="{{ entry.name | lower }} {{ entry.ability | lower }}">
+        <span class="roll-row__name">{{ entry.name }}<span class="roll-row__ability">{{ entry.ability }}</span></span>
+        {{ level_pill(entry) }}
+        {{ s.roll_value(entry.value) }}
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="finder__empty" data-finder-empty hidden>No skill or Saving Throw matches.</p>
+  </div>
+</details>
 
 {% for a in r.abilities %}
 {% call s.bottom_sheet("sheet-ability-" ~ a.key, a.name) %}

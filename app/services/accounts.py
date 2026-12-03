@@ -4,7 +4,7 @@ from datetime import timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Invitation, Role, User, utcnow
+from app.models import BattleToken, Character, Invitation, Role, User, utcnow
 from app.security import (
     MIN_PASSWORD_LENGTH,
     generate_token,
@@ -223,3 +223,22 @@ def set_active(db: Session, user: User, active: bool) -> None:
             delete(Invitation).where(Invitation.user_id == user.id, Invitation.used_at.is_(None))
         )
     db.commit()
+
+
+def delete_player(db: Session, user: User) -> None:
+    """Remove a deactivated player account and everything it owns.
+
+    Characters (dossier, play state, shared articles, media) and invitations go with the
+    account through the database cascades. Battle tokens are deleted first: their foreign
+    key only nulls `character_id`, which would turn them into enemy tokens.
+    """
+    if user.role != Role.PLAYER:
+        raise AccountError("not_a_player")
+    if user.is_active:
+        raise AccountError("still_active")
+    owned = select(Character.id).where(Character.player_id == user.id)
+    db.execute(delete(BattleToken).where(BattleToken.character_id.in_(owned)))
+    db.expunge(user)
+    db.execute(delete(User).where(User.id == user.id, User.role == Role.PLAYER))
+    db.commit()
+    db.expire_all()

@@ -38,7 +38,7 @@ HIGHER_RE = re.compile(
     r"^\[b\](Using a Higher-Level Spell Slot|Cantrip Upgrade):?\[/b\]:?\s*", re.I
 )
 NOTE_RE = re.compile(r"^\[i\](.*)\[/i\]$", re.S)
-ITEM_CATEGORY_RE = re.compile(r"^(?:homebrew\s+)?item\b", re.I)
+ITEM_CATEGORY_RE = re.compile(r"^(?:(?:homebrew|magic)\s+)?item\b", re.I)
 
 
 def d20(modifier: str | int | None) -> str:
@@ -490,7 +490,13 @@ def build_session(dossier: Dossier, context: RenderContext) -> SessionView:
     economy = [
         (key, label, sum(1 for tile in tiles if tile.economy == key)) for key, label in ECONOMY
     ]
-    strip = [_chip(pool) for pool in ((play.slots + play.resources) if play else [])]
+    # Free casts (« X without a Spell Slot ») stay off the strip: their spell tile shows them and
+    # the Resources sheet, opened by any chip, lists every pool.
+    strip = [
+        _chip(pool)
+        for pool in ((play.slots + play.resources) if play else [])
+        if not play_rules.slug(pool.name).endswith(play_rules.FREE_SUFFIXES)
+    ]
     items = sorted(
         dossier.items, key=lambda item: 0 if (item.category or "").lower() == "money" else 1
     )

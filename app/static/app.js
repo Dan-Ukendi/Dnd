@@ -1188,8 +1188,41 @@ function redirectPlayerHash() {
 redirectPlayerHash();
 window.addEventListener("hashchange", redirectPlayerHash);
 
+// Bottom sheets are non-modal dialogs: the bottom bar stays visible and usable above them.
+let sheetOpener = null;
+
+function sheetBackdrop() {
+  let backdrop = document.querySelector("[data-sheet-backdrop]");
+  if (!backdrop) {
+    backdrop = document.createElement("div");
+    backdrop.className = "sheet-backdrop";
+    backdrop.dataset.sheetBackdrop = "";
+    backdrop.hidden = true;
+    document.body.appendChild(backdrop);
+  }
+  return backdrop;
+}
+
 function closeSheets() {
-  document.querySelectorAll("dialog.sheet[open]").forEach((dialog) => dialog.close());
+  const open = document.querySelectorAll("dialog.sheet[open]");
+  open.forEach((dialog) => dialog.close());
+  sheetBackdrop().hidden = true;
+  document.body.classList.remove("has-sheet");
+  if (open.length && sheetOpener && document.contains(sheetOpener)) {
+    sheetOpener.focus({ preventScroll: true });
+  }
+  sheetOpener = null;
+}
+
+function openSheet(dialog, opener) {
+  closeSheets();
+  if (dialog.parentElement !== document.body) {
+    document.body.appendChild(dialog);
+  }
+  sheetOpener = opener;
+  sheetBackdrop().hidden = false;
+  document.body.classList.add("has-sheet");
+  dialog.show();
 }
 
 document.addEventListener("click", (event) => {
@@ -1202,20 +1235,22 @@ document.addEventListener("click", (event) => {
     const dialog = document.getElementById(opener.dataset.sheetOpen);
     if (dialog instanceof HTMLDialogElement) {
       event.preventDefault();
-      closeSheets();
-      dialog.showModal();
+      openSheet(dialog, opener);
     }
     return;
   }
-  if (target.closest("[data-sheet-close]")) {
-    const dialog = target.closest("dialog");
-    if (dialog) {
-      dialog.close();
-    }
-    return;
+  if (
+    target.closest("[data-sheet-close]") ||
+    target.closest("[data-sheet-backdrop]") ||
+    target.closest(".bottom-nav__item")
+  ) {
+    closeSheets();
   }
-  if (target instanceof HTMLDialogElement && target.classList.contains("sheet")) {
-    target.close();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && document.querySelector("dialog.sheet[open]")) {
+    closeSheets();
   }
 });
 
@@ -1369,12 +1404,12 @@ function filterRolls(input) {
   const empty = finder.querySelector("[data-finder-empty]");
   let shown = 0;
   list.querySelectorAll("[data-finder-name]").forEach((row) => {
-    const match = query !== "" && row.dataset.finderName.includes(query);
+    const match = query === "" || row.dataset.finderName.includes(query);
     row.hidden = !match;
     shown += match ? 1 : 0;
   });
-  list.hidden = query === "" || shown === 0;
-  empty.hidden = query === "" || shown > 0;
+  list.hidden = shown === 0;
+  empty.hidden = shown > 0;
 }
 
 document.addEventListener("input", (event) => {

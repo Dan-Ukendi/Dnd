@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Character, CharacterPlayState, Role
+from app.models import Character, CharacterArticle, CharacterPlayState, Role
 from app.services.dossiers import import_dossier
 from app.services.session import d20, save_text
 from tests.factories import bare_numbers, csrf_token, login, make_article, make_character, make_user
@@ -207,6 +207,15 @@ def test_rolls_show_what_to_add_for_every_skill_and_save(
     assert "Athletics" not in proficiencies
     assert "hx-post" not in page.split('<main id="contenu"')[1].split("<dialog")[0]
     assert bare_numbers(page) == []
+    # Abilities and proficiencies first; the complete list is folded at the bottom.
+    folded = re.search(r'<details class="all-rolls" data-finder>(.*?)</details>', page, re.S)
+    assert folded and "open" not in page[folded.start() : folded.start() + 60]
+    assert (
+        "data-finder-input" in folded.group(1) and folded.group(1).count("data-finder-name") == 25
+    )
+    assert "data-finder-results hidden" not in page
+    assert page.index("Abilities</h2>") < page.index("Your proficiencies") < folded.start()
+    assert page.index('class="roll-row roll-row--wide"') < page.index("Abilities</h2>")
 
 
 def test_actions_show_tiles_with_roll_information(client: TestClient, lilith: Character) -> None:
@@ -223,6 +232,10 @@ def test_actions_show_tiles_with_roll_information(client: TestClient, lilith: Ch
     assert "WIS, DC 14" in sheet and "The target rolls" in sheet
     assert "Casting Time" in sheet and "Cast Level 1" in sheet
     assert "DM's note" in sheet and "Lilith hums." in sheet
+    # The effect is readable as soon as the sheet opens: nothing is folded, the control comes first.
+    assert "<details" not in sheet and "Rules text" not in sheet
+    assert "Each creature of your choice must succeed." in sheet
+    assert sheet.index('class="record"') < sheet.index('class="sheet-text"')
     dagger = re.search(
         rf'id="sheet-action-{_action_id(lilith, "Dagger")}".*?</dialog>', page, re.S
     ).group(0)
@@ -315,17 +328,45 @@ def test_sheet_has_stats_and_inventory_and_identity_moved_to_profile(
     page = client.get("/joueur/fiche").text
     assert 'data-tab="stats"' in page and 'data-tab="inventaire"' in page
     assert "Spell Save DC" in page and "Darkvision 18 m" in page
-    assert "Languages" in page and "Silver hair" not in page and "Background" not in page
+    assert "Silver hair" not in page and "Background" not in page
     assert page.index("Gold Pieces") < page.index('<span class="inventory__name">Dagger')
     assert "Roll <span" in page and 'name="regained"' in page
+    body = page.split('<main id="contenu"')[1].split("<dialog")[0]
+    # Hit Points first, key numbers, a read-only recap, Rests last; no abilities grid, no sections.
+    recap = re.search(rf'id="pl-res-{lilith.id}-sheet".*?</section>', body, re.S).group(0)
+    assert "Level 1" in recap and "Lay On Hands" in recap and "15 / 15" in recap
+    assert "<form" not in recap and "Restore</button>" not in recap
+    assert f'data-sheet-open="sheet-resources-{lilith.id}"' in recap
+    assert body.index(f'id="pl-hp-{lilith.id}"') < body.index('class="stat-cells"')
+    assert body.index('class="stat-cells"') < body.index(f'id="pl-res-{lilith.id}-sheet"')
+    assert body.index(f'id="pl-res-{lilith.id}-sheet"') < body.index(f'id="pl-rests-{lilith.id}"')
+    assert "ability-grid" not in body and "sheet-section" not in body
+    assert "Common, Elvish." not in body and 'href="/joueur/profil/aptitudes"' in body
+    # Every pool can still be used or restored by hand in the Resources sheet.
+    for path in ("/joueur/fiche", "/joueur/actions"):
+        dialog = re.search(
+            rf'id="sheet-resources-{lilith.id}".*?</dialog>', client.get(path).text, re.S
+        ).group(0)
+        for key in ("sort-1", "lay-on-hands", "arcane-recovery"):
+            assert f"/ressources/{key}/utiliser" in dialog and f"/ressources/{key}/rendre" in dialog
     identity = client.get("/joueur/profil/identite").text
     assert "Silver hair" in identity and "Sage" in identity
+    features = client.get("/joueur/profil/aptitudes").text
+    assert "Features &amp; Proficiencies" in features
+    assert (
+        "Languages" in features and "Common, Elvish." in features and "Silver hair" not in features
+    )
 
 
 def test_profile_hub_and_reading_pages(client: TestClient, lilith: Character) -> None:
     login(client, "lilith")
     hub = client.get("/joueur/profil").text
-    for href in ("/joueur/profil/histoire", "/joueur/profil/relations", "/joueur/profil/identite"):
+    for href in (
+        "/joueur/profil/histoire",
+        "/joueur/profil/relations",
+        "/joueur/profil/identite",
+        "/joueur/profil/aptitudes",
+    ):
         assert f'href="{href}"' in hub
     assert "Wizard 3 · High Elf" in hub and 'action="/deconnexion"' in hub
     story = client.get("/joueur/profil/histoire").text
@@ -345,6 +386,8 @@ def test_guests_get_a_reduced_profile(client: TestClient, db: Session) -> None:
     login(client, "ska")
     hub = client.get("/joueur/profil").text
     assert "/joueur/profil/histoire" not in hub and "/joueur/profil/identite" in hub
+    assert "/joueur/profil/aptitudes" in hub
+    assert client.get("/joueur/profil/aptitudes").status_code == 200
     assert client.get("/joueur/profil/histoire").status_code == 404
     assert client.get("/joueur/actions").status_code == 200
 
@@ -358,3 +401,100 @@ def test_other_players_cannot_record_for_a_character(
     assert response.status_code == 404
     page = client.get("/joueur/actions").text
     assert f"/jeu/{lilith.id}" not in page
+
+
+def test_magic_item_actions_are_tiles_with_their_own_charges(
+    client: TestClient, db: Session
+) -> None:
+    make_user(db, "maitre", Role.DM)
+    character = make_character(db, "Lilith Akkadien", make_user(db, "lilith"))
+    data = copy.deepcopy(LILITH)
+    data["combat"]["resources"].append(
+        {"name": "Anneau d'argent des Akkadien (charges)", "uses": 3, "recharge": "Dawn"}
+    )
+    data["actions"] += [
+        {
+            "type": "action",
+            "name": "Command",
+            "category": "Level 1 Spell",
+            "save": "WIS 14",
+            "range": "60 ft.",
+        },
+        {
+            "type": "action",
+            "name": "Command (Anneau des Akkadien)",
+            "category": "Magic Item, Voix du sang",
+            "save": "WIS 14",
+            "range": "60 ft.",
+            "uses": "1 charge (Anneau d'argent des Akkadien)",
+        },
+    ]
+    import_dossier(db, data)
+    db.refresh(character)
+    login(client, "lilith")
+    page = client.get("/joueur/actions").text
+    item_id = _action_id(character, "Command (Anneau des Akkadien)")
+    spell_id = _action_id(character, "Command")
+    item = re.search(rf'id="sheet-action-{item_id}".*?</dialog>', page, re.S).group(0)
+    spell = re.search(rf'id="sheet-action-{spell_id}".*?</dialog>', page, re.S).group(0)
+    assert "ressources/anneau-d-argent-des-akkadien-charges/utiliser" in item
+    assert "Cast Level 1" not in item
+    assert "Cast Level 1" in spell and "anneau-d-argent" not in spell
+    tile = re.search(rf'id="tile-{item_id}".*?</li>', page, re.S).group(0)
+    assert "tile--bronze" in tile or "bronze" in tile
+
+    used = _post(
+        client,
+        f"/jeu/{character.id}/ressources/anneau-d-argent-des-akkadien-charges/utiliser",
+        {"amount": 1},
+    )
+    assert used.status_code == 200
+    assert _state(db, character).resources_used == {"anneau-d-argent-des-akkadien-charges": 1}
+    _post(client, f"/jeu/{character.id}/repos-long", {})
+    after_rest = _state(db, character).resources_used
+    assert after_rest["anneau-d-argent-des-akkadien-charges"] == 1
+
+
+def test_every_player_page_keeps_the_bottom_bar(
+    client: TestClient, db: Session, lilith: Character
+) -> None:
+    shared = make_article(db, "La Taverne", template_type="landmark", content="[p]Un lieu.[/p]")
+    db.add(CharacterArticle(character_id=lilith.id, article_id=shared.wa_id))
+    db.commit()
+    login(client, "lilith")
+    pages = (
+        *SESSION_PAGES,
+        *PROFILE_PAGES,
+        "/joueur/profil/aptitudes",
+        "/joueur/articles",
+        "/joueur/articles?section=aventure",
+        "/joueur/articles?section=personnage",
+        "/joueur/articles?section=lore",
+        f"/joueur/articles/{shared.wa_id}",
+        "/joueur/chronologie",
+        "/joueur/mot-de-passe",
+        "/credits",
+        "/joueur/page-inconnue",
+    )
+    for path in pages:
+        page = client.get(path).text
+        assert '<nav class="bottom-nav" aria-label="Player">' in page, path
+        bar = page.split('<nav class="bottom-nav"')[1].split("</nav>")[0]
+        for href in ("/joueur/jets", "/joueur/actions", "/joueur/fiche", "/joueur/combat"):
+            assert f'href="{href}"' in bar, path
+        assert 'href="/joueur/profil"' in bar, path
+    assert '<nav class="bottom-nav"' not in client.get("/static/offline.html").text
+
+
+def test_sheets_are_plain_dialogs_that_leave_the_bar_usable(
+    client: TestClient, lilith: Character
+) -> None:
+    login(client, "lilith")
+    page = client.get("/joueur/actions").text
+    assert '<dialog class="sheet"' in page and "data-sheet-open=" in page
+    script = client.get("/static/app.js").text
+    assert "dialog.show();" in script and "sheetBackdrop" in script
+    sheets = script.split("function openSheet")[1].split("let toastTimer")[0]
+    assert "showModal" not in sheets and ".bottom-nav__item" in sheets
+    styles = client.get("/static/css/session.css").text
+    assert "inset: auto 0 calc(var(--bottom-nav-height) + env(safe-area-inset-bottom)) 0;" in styles

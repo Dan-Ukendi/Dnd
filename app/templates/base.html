@@ -74,6 +74,8 @@
     <a href="/credits"{% if request.url.path == "/credits" %} aria-current="page"{% endif %}>Credits and Licenses</a>
   </footer>
   {% endif %}
+{% endblock %}
+{# Outside the body block: pages that replace the whole body (error pages) keep the player bar. #}
   {% if is_player %}
   <div class="toast" role="status" aria-live="polite" data-toast>
     <div class="toast__panel" data-toast-panel hidden>
@@ -92,6 +94,5 @@
     {% endfor %}
   </nav>
   {% endif %}
-{% endblock %}
 </body>
 </html>

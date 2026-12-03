@@ -1,9 +1,8 @@
-{% set row_section = article | section_of %}
-<li class="candidate" data-section="{{ row_section.key }}">
+<li class="candidate{% if shared %} candidate--shared{% endif %}" data-section="{{ (article | section_of).key }}">
   <div class="candidate__info">
     <a class="ledger-list__title" href="/mj/articles/{{ article.wa_id }}">{{ article.title }}</a>
     <div class="chips">
-      <span class="pill">{{ row_section.label }}</span>
+      {% if shared %}<span class="pill pill--ok">Shared</span>{% endif %}
       <span class="pill pill--muted">{{ article | type_label }}</span>
       {% if article.removed_at %}<span class="pill pill--danger">Deleted</span>
       {% elif not article.player_visible %}<span class="pill pill--warn" title="{{ article.visibility_reason or '' }}">Hidden from Players</span>{% endif %}
@@ -22,3 +21,4 @@
     {% endif %}
   </form>
 </li>
+{% if summary_oob %}{% include "dm/_shared_summary.html" %}{% endif %}

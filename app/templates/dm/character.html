@@ -12,7 +12,62 @@
 </section>
 {% endif %}
 
-<section class="panel reveal reveal-delay-1" aria-labelledby="fiche-perso">
+<section class="panel reveal reveal-delay-1" aria-labelledby="partage">
+  <h2 class="panel__title" id="partage">Articles Shared with {{ character.player.display_name }}</h2>
+  <p class="muted">The player reads the main article and every article shared here, as long as World Anvil leaves it visible to players.</p>
+  <dl class="shared-groups shared-groups--main">
+    <div class="shared-groups__row">
+      <dt>Main Article</dt>
+      <dd class="chips shared-list">
+        {% if character.main_article %}
+        <a class="pill {% if not character.main_article.player_visible %}pill--warn{% endif %}" href="/mj/articles/{{ character.main_article.wa_id }}">{{ character.main_article.title }}{% if not character.main_article.player_visible %} · hidden{% endif %}</a>
+        {% else %}
+        <span class="muted">None (kept in the app)</span>
+        {% endif %}
+      </dd>
+    </div>
+  </dl>
+  {% include "dm/_shared_summary.html" %}
+
+  <h3 class="panel__subtitle" id="partager">Share or Unshare Articles</h3>
+  <form method="get" action="/mj/personnages/{{ character.id }}#partager" class="toolbar share-toolbar" role="search"
+    hx-get="/mj/personnages/{{ character.id }}" hx-target="#candidate-results" hx-swap="outerHTML"
+    hx-trigger="input delay:300ms, change, submit">
+    <div class="search-field">
+      {{ ui("search") }}
+      <label class="visually-hidden" for="recherche-fiche">Search for an article</label>
+      <input id="recherche-fiche" type="search" name="q" value="{{ q }}" placeholder="Search for an article…" maxlength="200" autocomplete="off">
+    </div>
+    <div class="share-toolbar__filters">
+      <div>
+        <label class="visually-hidden" for="section-fiche">Section</label>
+        <select id="section-fiche" name="section">
+          <option value="">All sections</option>
+          {% for section in SECTIONS %}
+          <option value="{{ section.key }}" {% if section.key == selected_section %}selected{% endif %}>{{ section.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="visually-hidden" for="type-fiche">Article type</label>
+        <select id="type-fiche" name="type">
+          <option value="">All types</option>
+          {% for value, _ in types %}
+          <option value="{{ value }}" {% if value == selected_type %}selected{% endif %}>{{ value | type_option_label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <label class="share-toolbar__check" for="partage-fiche">
+        <input id="partage-fiche" type="checkbox" name="partage" value="1" {% if shared_only %}checked{% endif %}>
+        <span>Shared only</span>
+      </label>
+    </div>
+    <noscript><button type="submit" class="btn">Filter</button></noscript>
+  </form>
+  {% include "dm/_character_candidates.html" %}
+</section>
+
+<section class="panel reveal reveal-delay-2" aria-labelledby="fiche-perso">
   <h2 class="panel__title" id="fiche-perso">Settings</h2>
   <form method="post" action="/mj/personnages/{{ character.id }}" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -38,45 +93,10 @@
   </form>
 </section>
 
-<section class="panel reveal reveal-delay-2" aria-labelledby="partage">
-  <h2 class="panel__title" id="partage">Articles Shared with the Player</h2>
-  {% if shared_articles %}
-  <div class="chips shared-list">
-    {% for article in shared_articles %}
-    <a class="pill {% if not article.player_visible or article.removed_at %}pill--warn{% endif %}" data-section="{{ (article | section_of).key }}" href="/mj/articles/{{ article.wa_id }}">{{ article.title }}{% if not article.player_visible or article.removed_at %} · hidden{% endif %}</a>
-    {% endfor %}
-  </div>
-  {% else %}
-  <p class="muted">No extra articles yet.</p>
-  {% endif %}
-
-  <h3 class="panel__subtitle">Share or Unshare Articles</h3>
-  <form method="get" action="/mj/personnages/{{ character.id }}" class="toolbar" role="search"
-    hx-get="/mj/personnages/{{ character.id }}" hx-target="#candidate-results" hx-swap="outerHTML"
-    hx-trigger="input delay:300ms, change, submit">
-    <div class="search-field">
-      {{ ui("search") }}
-      <label class="visually-hidden" for="recherche-fiche">Search for an article</label>
-      <input id="recherche-fiche" type="search" name="q" value="{{ q }}" placeholder="Search for an article…" maxlength="200" autocomplete="off">
-    </div>
-    <div>
-      <label class="visually-hidden" for="type-fiche">Article type</label>
-      <select id="type-fiche" name="type">
-        <option value="">All types</option>
-        {% for value, _ in types %}
-        <option value="{{ value }}" {% if value == selected_type %}selected{% endif %}>{{ value | type_option_label }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <noscript><button type="submit" class="btn">Filter</button></noscript>
-  </form>
-  {% include "dm/_character_candidates.html" %}
-</section>
-
 <section class="panel panel--gm reveal reveal-delay-3" aria-labelledby="suppression">
   <h2 class="panel__title" id="suppression">Remove This Character</h2>
   <p class="muted">The player's account and the World Anvil articles are not affected.</p>
-  <form method="post" action="/mj/personnages/{{ character.id }}/supprimer">
+  <form method="post" action="/mj/personnages/{{ character.id }}/supprimer" data-confirm="Delete the character “{{ character.name }}”? Its dossier and shared articles are removed.">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button type="submit" class="btn btn--danger">Delete This Character</button>
   </form>

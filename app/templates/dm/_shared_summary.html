@@ -1,0 +1,21 @@
+{% set shared_total = namespace(n=0) %}
+{% for _, group in shared_groups %}{% set shared_total.n = shared_total.n + group | length %}{% endfor %}
+<div id="shared-summary" class="shared-summary"{% if summary_oob %} hx-swap-oob="true"{% endif %} aria-live="polite">
+  {% if shared_groups %}
+  <p class="result-count">{{ shared_total.n }} extra article{{ "s" if shared_total.n != 1 }} shared</p>
+  <dl class="shared-groups">
+    {% for section, group in shared_groups %}
+    <div class="shared-groups__row">
+      <dt>{{ section.label }}</dt>
+      <dd class="chips shared-list">
+        {% for article in group %}
+        <a class="pill {% if not article.player_visible %}pill--warn{% endif %}" href="/mj/articles/{{ article.wa_id }}">{{ article.title }}{% if not article.player_visible %} · hidden{% endif %}</a>
+        {% endfor %}
+      </dd>
+    </div>
+    {% endfor %}
+  </dl>
+  {% else %}
+  <p class="muted">No extra article is shared yet. Use the list below to share some.</p>
+  {% endif %}
+</div>

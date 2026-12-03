@@ -32,10 +32,15 @@
   font-size: 1rem;
 }
 
-/* Shell on phone */
+/* Player shell: the bottom bar is there at every width, on every player page, and stays tappable
+   while a bottom sheet is open. Below 48rem the header link row is hidden (the bar replaces it). */
 
-.bottom-nav {
-  display: none;
+.player .page {
+  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 2rem);
+}
+
+.player .site-footer {
+  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 1rem);
 }
 
 @media (max-width: 47.99rem) {
@@ -52,82 +57,81 @@
     padding-block: 0.35rem;
   }
 
-  .player .page {
-    padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 2rem);
-  }
-
   .player--session .page {
     padding-top: 0;
   }
+}
 
-  .player .site-footer {
-    padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 1rem);
-  }
+.bottom-nav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--gold-hair);
+  background: rgba(14, 13, 12, 0.96);
+  backdrop-filter: blur(10px);
+}
 
+.bottom-nav__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 3.5rem;
+  border-top: 2px solid transparent;
+  color: var(--parchment-dim);
+  text-decoration: none;
+}
+
+.bottom-nav__item[aria-current="page"] {
+  border-top-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.bottom-nav__item:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: -4px;
+}
+
+.bottom-nav__icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.bottom-nav__icon .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.bottom-nav__dot {
+  position: absolute;
+  top: -2px;
+  right: -5px;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--ebony-0);
+  border-radius: 50%;
+  background: #d2454c;
+}
+
+.bottom-nav__label {
+  font-family: var(--font-ui);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+@media (min-width: 48rem) {
   .bottom-nav {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 60;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding-bottom: env(safe-area-inset-bottom);
-    border-top: 1px solid var(--gold-hair);
-    background: rgba(14, 13, 12, 0.96);
-    backdrop-filter: blur(10px);
-  }
-
-  .bottom-nav__item {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
     justify-content: center;
-    gap: 0.2rem;
-    min-height: 3.5rem;
-    border-top: 2px solid transparent;
-    color: var(--parchment-dim);
-    text-decoration: none;
-  }
-
-  .bottom-nav__item[aria-current="page"] {
-    border-top-color: var(--gold);
-    color: var(--gold-bright);
-  }
-
-  .bottom-nav__item:focus-visible {
-    outline: 2px solid var(--gold-bright);
-    outline-offset: -4px;
-  }
-
-  .bottom-nav__icon {
-    position: relative;
-    display: inline-flex;
-  }
-
-  .bottom-nav__icon .icon {
-    width: 22px;
-    height: 22px;
-  }
-
-  .bottom-nav__dot {
-    position: absolute;
-    top: -2px;
-    right: -5px;
-    width: 0.5rem;
-    height: 0.5rem;
-    border: 1px solid var(--ebony-0);
-    border-radius: 50%;
-    background: #d2454c;
-  }
-
-  .bottom-nav__label {
-    font-family: var(--font-ui);
-    font-size: 0.66rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    grid-template-columns: repeat(5, minmax(0, 9rem));
   }
 }
 
@@ -304,11 +308,16 @@
 
 /* Bottom sheet */
 
+/* Sheets are non-modal dialogs (dialog.show()): they stop above the bottom bar, which stays usable. */
 dialog.sheet {
+  position: fixed;
+  inset: auto 0 calc(var(--bottom-nav-height) + env(safe-area-inset-bottom)) 0;
+  z-index: 58;
   width: 100%;
   max-width: 40rem;
-  max-height: 85vh;
-  margin: auto auto 0;
+  max-height: calc(85vh - var(--bottom-nav-height));
+  max-height: calc(100dvh - var(--bottom-nav-height) - env(safe-area-inset-bottom) - 2.5rem);
+  margin: 0 auto;
   padding: 0;
   border: 1px solid var(--gold-line);
   border-bottom: 0;
@@ -323,8 +332,15 @@ dialog.sheet[open] {
   animation: rise var(--duration) var(--ease) both;
 }
 
-dialog.sheet::backdrop {
+.sheet-backdrop {
+  position: fixed;
+  inset: 0 0 calc(var(--bottom-nav-height) + env(safe-area-inset-bottom)) 0;
+  z-index: 57;
   background: rgba(0, 0, 0, 0.55);
+}
+
+body.has-sheet {
+  overflow: hidden;
 }
 
 .sheet__panel {
@@ -332,7 +348,6 @@ dialog.sheet::backdrop {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  max-height: 85vh;
 }
 
 .sheet__head {
@@ -402,12 +417,6 @@ dialog.sheet::backdrop {
   justify-content: center;
   padding: 0 0.75rem;
   pointer-events: none;
-}
-
-@media (min-width: 48rem) {
-  .toast {
-    bottom: 1.25rem;
-  }
 }
 
 .toast__panel {
@@ -613,15 +622,8 @@ button.is-pending::after {
 .filter-chips {
   display: flex;
   gap: 0.45rem;
-  margin: 0 calc(var(--gutter) * -1) 0.75rem;
-  padding: 0.1rem var(--gutter) 0.3rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.res-strip::-webkit-scrollbar,
-.filter-chips::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
+  margin: 0 0 0.75rem;
 }
 
 .res-chip,
@@ -639,7 +641,19 @@ button.is-pending::after {
   font-family: var(--font-ui);
   font-size: 0.8rem;
   white-space: nowrap;
+  max-width: 100%;
   cursor: pointer;
+}
+
+.res-chip__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.res-chip--all {
+  border-style: dashed;
+  color: var(--gold-bright);
 }
 
 .res-chip--empty {
@@ -821,6 +835,16 @@ button.is-pending::after {
   font-family: var(--font-ui);
   font-size: 0.72rem;
   line-height: 1.3;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.action-tile__name,
+.action-tile__key {
+  overflow-wrap: anywhere;
 }
 
 .action-tile__key {
@@ -1186,10 +1210,25 @@ button.is-pending::after {
   margin: 0 0 1rem;
 }
 
+@media (max-width: 29.99rem) {
+  .stat-cells {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (min-width: 48rem) {
   .stat-cells {
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   }
+}
+
+.stat-cell--wide {
+  grid-column: 1 / -1;
+}
+
+.stat-cell--wide dd {
+  font-family: var(--font-body);
+  font-size: 1rem;
 }
 
 .stat-cell {
@@ -1222,7 +1261,7 @@ button.is-pending::after {
 }
 
 .sheet-defenses {
-  margin: 0;
+  margin: 0 0 1rem;
   color: var(--parchment);
 }
 
@@ -1336,4 +1375,202 @@ button.is-pending::after {
   font-family: var(--font-body);
   font-size: 19px;
   line-height: 1.68;
+}
+
+/* Rolls: the complete list, folded at the bottom of the page */
+
+.all-rolls {
+  margin-top: 1.25rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-1);
+}
+
+.all-rolls__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.6rem 1rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.all-rolls__summary::-webkit-details-marker {
+  display: none;
+}
+
+.all-rolls__summary:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.all-rolls__title {
+  color: var(--parchment);
+  font-family: var(--font-display);
+  letter-spacing: 0.05em;
+}
+
+.all-rolls__hint {
+  grid-column: 1;
+  color: var(--parchment-faint);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+}
+
+.all-rolls__chevron {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--gold);
+  transition: transform var(--duration) var(--ease);
+}
+
+.all-rolls[open] .all-rolls__chevron {
+  transform: rotate(90deg);
+}
+
+.all-rolls__body {
+  padding: 0 0.75rem 0.9rem;
+}
+
+/* Sheet: read-only recap of Spell Slots and resources */
+
+.recap-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recap-list + .play-block__title,
+.recap-list + .resources {
+  margin-top: 1rem;
+}
+
+.recap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.15rem 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius);
+  background: rgba(232, 220, 194, 0.04);
+}
+
+.recap--empty {
+  opacity: 0.6;
+}
+
+.recap__name {
+  min-width: 0;
+  color: var(--parchment);
+  overflow-wrap: anywhere;
+}
+
+.recap__count {
+  grid-column: 3;
+  color: var(--gold-bright);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recap .pips {
+  grid-column: 2;
+}
+
+.play-recap__hint {
+  margin: 0.9rem 0 0;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold-bright);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sheet-more-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3rem;
+  margin-top: 1rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-1);
+  color: var(--parchment);
+  font-family: var(--font-display);
+  letter-spacing: 0.05em;
+  text-decoration: none;
+}
+
+.sheet-more-link .icon {
+  flex: none;
+  color: var(--gold);
+}
+
+.reading-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 1.5rem;
+}
+
+.reading-toc .pill {
+  text-decoration: none;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+/* Resources sheet on narrow phones: the count stays on the name's line */
+
+.sheet .pool__head {
+  flex-wrap: nowrap;
+}
+
+.sheet .pool__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sheet .pool__count {
+  flex: none;
+}
+
+/* Action sheet: the effect text is always visible under the Cast/Use control */
+
+.sheet-text {
+  padding-top: 0.9rem;
+}
+
+.sheet-text + .sheet-text {
+  margin-top: 0.9rem;
+  border-top: 1px solid var(--gold-hair);
+}
+
+.sheet-text__title {
+  margin: 0 0 0.4rem;
+  color: var(--gold);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.sheet-text .prose > :last-child {
+  margin-bottom: 0;
 }

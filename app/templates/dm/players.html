@@ -4,7 +4,7 @@
 {% block title %}Players{% endblock %}
 {% block content %}
 {{ breadcrumb([("Home", "/mj"), ("Players", "")]) }}
-{{ page_head("Players", eyebrow="The Table", lead="Create your players' accounts and send them a single-use invitation link.") }}
+{{ page_head("Players", eyebrow="The Table", lead="Create your players' accounts and send them a single-use invitation link. A deactivated account can be deleted for good.") }}
 {% if invitation %}{% include "dm/_invitation_link.html" %}{% endif %}
 
 <section class="panel reveal reveal-delay-1" aria-labelledby="nouveau-joueur">
@@ -59,6 +59,10 @@
         <form method="post" action="/mj/joueurs/{{ player.id }}/reactiver" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="btn">Reactivate</button>
+        </form>
+        <form method="post" action="/mj/joueurs/{{ player.id }}/supprimer" class="inline-form" data-confirm="Delete {{ player.display_name }}'s account for good? Its characters, their dossiers and battle tokens are deleted too. This cannot be undone.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn--danger">Delete</button>
         </form>
         {% endif %}
       </div>

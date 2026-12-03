@@ -137,6 +137,42 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 </div>
 {%- endmacro %}
 
+{% macro recap_row(pool) -%}
+<li class="recap{% if not pool.left %} recap--empty{% endif %}">
+  <span class="recap__name">{{ pool.label }}</span>
+  {% if not pool.large %}{{ pips(pool) }}{% endif %}
+  <span class="recap__count">{{ pool.left }} / {{ pool.total }}</span>
+</li>
+{%- endmacro %}
+
+{# Read-only view of what is left (Sheet page). Spending and restoring happen on Actions or in the
+   Resources sheet, which the button opens. #}
+{% macro resources_recap(play, oob=False) -%}
+{% set cid = play.character_id %}
+<section class="play-block play-recap" id="pl-res-{{ cid }}-sheet"{% if oob %} hx-swap-oob="true"{% endif %} aria-label="Spell Slots and Resources left">
+  {% if play.slots %}
+  <h3 class="play-block__title">Spell Slots</h3>
+  <ul class="recap-list">{% for pool in play.slots %}{{ recap_row(pool) }}{% endfor %}</ul>
+  {% endif %}
+  {% if play.resources %}
+  <h3 class="play-block__title">Resources</h3>
+  <ul class="recap-list">{% for pool in play.resources %}{{ recap_row(pool) }}{% endfor %}</ul>
+  {% endif %}
+  {% if play.static_resources %}
+  <ul class="resources" aria-label="Other resources">
+    {% for resource in play.static_resources %}
+    <li class="resource">{% if resource.uses %}<span class="resource__uses">{{ resource.uses }}</span>{% endif %}<span class="resource__name">{{ resource.name }}</span>{% if resource.recharge %}<span class="resource__recharge">{{ resource.recharge }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if play.slots or play.resources %}
+  <p class="play-recap__hint">Spend them from <a href="/joueur/actions">Actions</a>. <button type="button" class="link-button" data-sheet-open="sheet-resources-{{ cid }}">Use or restore by hand</button></p>
+  {% elif not play.static_resources %}
+  <p class="muted">No Spell Slots or limited resources.</p>
+  {% endif %}
+</section>
+{%- endmacro %}
+
 {% macro strip(view, oob=False) -%}
 <div class="res-strip" id="pl-strip-{{ view.character.id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
   {% for pool in view.strip %}
@@ -144,6 +180,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
     <span class="res-chip__label">{{ pool.label }}</span>{{ pips(pool) if not pool.large else "" }}{% if pool.large %}<span class="chip-count">{{ pool.left }}<span class="visually-hidden"> left</span></span>{% elif not pool.is_slot %}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% endif %}
   </button>
   {% endfor %}
+  <button type="button" class="res-chip res-chip--all" data-sheet-open="sheet-resources-{{ view.character.id }}">Use or restore…</button>
 </div>
 {%- endmacro %}
 
@@ -221,24 +258,25 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
   </dl>
   {% endif %}
   {{ record(t, cid) }}
+  {# The effect is read as soon as the sheet opens: nothing here is folded. #}
   {% if t.rules_html | trim or t.reference %}
-  <details class="sheet-more">
-    <summary>Rules text {{ ui("chevron", "icon sheet-more__chevron") }}</summary>
+  <section class="sheet-text">
+    <h3 class="sheet-text__title">Effect</h3>
     {% if t.reference %}{% with entry = t.reference %}{% include "components/rules_entry.html" %}{% endwith %}{% endif %}
     {% if t.rules_html | trim %}<div class="prose">{{ t.rules_html }}</div>{% endif %}
-  </details>
+  </section>
   {% endif %}
   {% if t.higher_html | trim %}
-  <details class="sheet-more">
-    <summary>{{ t.higher_label }} {{ ui("chevron", "icon sheet-more__chevron") }}</summary>
+  <section class="sheet-text">
+    <h3 class="sheet-text__title">{{ t.higher_label }}</h3>
     <div class="prose">{{ t.higher_html }}</div>
-  </details>
+  </section>
   {% endif %}
   {% if t.note_html | trim %}
-  <details class="sheet-more">
-    <summary>DM's note {{ ui("chevron", "icon sheet-more__chevron") }}</summary>
+  <section class="sheet-text">
+    <h3 class="sheet-text__title">DM's note</h3>
     <div class="prose prose--note">{{ t.note_html }}</div>
-  </details>
+  </section>
   {% endif %}
 </div>
 {% endcall %}

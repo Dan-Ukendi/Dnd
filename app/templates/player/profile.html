@@ -52,6 +52,7 @@
     {{ hub_row("/joueur/profil/histoire", "Story", "Backstory, key events, journal", "quill") }}
     {{ hub_row("/joueur/profil/relations", "Relationships", "Family, allies, acquaintances, enemies", "users") }}
     {{ hub_row("/joueur/profil/identite", "Identity", "Appearance, personality, themes", "portrait") }}
+    {% if view.sheet_sections %}{{ hub_row("/joueur/profil/aptitudes", "Features & Proficiencies", "Languages, proficiencies, class and species features", "scroll") }}{% endif %}
   </ul>
 </section>
 <section class="hub-group" aria-labelledby="hub-world">
@@ -63,11 +64,12 @@
     {{ hub_row("/joueur/chronologie", "Chronology", "The history of the world and the campaign", "hourglass") }}
   </ul>
 </section>
-{% elif view.identity_rows or view.identity_sections %}
+{% elif view.identity_rows or view.identity_sections or view.sheet_sections %}
 <section class="hub-group" aria-labelledby="hub-who">
   <h2 class="hub-group__title" id="hub-who">Who you are</h2>
   <ul class="hub-list">
-    {{ hub_row("/joueur/profil/identite", "Identity", "Appearance, personality, themes", "portrait") }}
+    {% if view.identity_rows or view.identity_sections %}{{ hub_row("/joueur/profil/identite", "Identity", "Appearance, personality, themes", "portrait") }}{% endif %}
+    {% if view.sheet_sections %}{{ hub_row("/joueur/profil/aptitudes", "Features & Proficiencies", "Languages, proficiencies, class and species features", "scroll") }}{% endif %}
   </ul>
 </section>
 {% endif %}

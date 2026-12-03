@@ -90,6 +90,11 @@ p {
   margin: 0 0 1em;
 }
 
+/* The hidden attribute always wins, even over a class that sets display. */
+[hidden] {
+  display: none !important;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -5935,4 +5940,119 @@ a.autolink:focus-visible {
   margin-top: 0.75rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--gold-hair);
+}
+
+/* DM character page: shared articles */
+
+.shared-groups {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+}
+
+.shared-groups--main {
+  margin-top: 1rem;
+}
+
+.shared-groups__row {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.shared-groups__row dt {
+  color: var(--parchment-faint);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.shared-groups__row dd {
+  margin: 0;
+}
+
+.share-toolbar {
+  margin-bottom: 1rem;
+}
+
+.share-toolbar__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.share-toolbar__check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  color: var(--parchment);
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+
+.share-toolbar__check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--gold);
+}
+
+.share-group {
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+}
+
+.share-group + .share-group {
+  margin-top: 0.75rem;
+}
+
+.share-group[open] {
+  border-color: var(--gold-line);
+}
+
+.share-group__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: 3rem;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+}
+
+.share-group__summary:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.share-group__title {
+  color: var(--parchment);
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  letter-spacing: var(--tracking-display);
+}
+
+.share-group__count {
+  color: var(--parchment-faint);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: 0.06em;
+}
+
+.share-group > .ledger-list {
+  padding: 0.25rem 1rem 1rem;
+}
+
+.ledger-list > li.candidate--shared .ledger-list__title {
+  color: var(--gold-bright);
+}
+
+@media (max-width: 40rem) {
+  .ledger-list > li.candidate form,
+  .ledger-list > li.candidate form .btn {
+    width: 100%;
+  }
 }

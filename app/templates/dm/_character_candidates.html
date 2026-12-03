@@ -1,8 +1,20 @@
-<ul id="candidate-results" class="ledger-list" aria-live="polite">
-  {% for article in candidates if article.wa_id != character.main_article_id %}
-  {% set shared = article.wa_id in shared_ids %}
-  {% include "dm/_candidate_row.html" %}
+<div id="candidate-results" class="share-results" aria-live="polite">
+  <p class="result-count">{{ candidate_total }} article{{ "s" if candidate_total != 1 }}{% if q %} for “{{ q }}”{% endif %}{% if candidates_truncated %} (first results only: refine the search to see more){% endif %}</p>
+  {% for section, group in candidate_groups %}
+  {% set shared_count = group | selectattr("wa_id", "in", shared_ids) | list | length %}
+  <details class="share-group"{% if filtered or shared_count %} open{% endif %}>
+    <summary class="share-group__summary">
+      <span class="share-group__title">{{ section.label }}</span>
+      <span class="share-group__count">{{ group | length }} article{{ "s" if group | length != 1 }}{% if shared_count %} · {{ shared_count }} shared{% endif %}</span>
+    </summary>
+    <ul class="ledger-list">
+      {% for article in group %}
+      {% set shared = article.wa_id in shared_ids %}
+      {% include "dm/_candidate_row.html" %}
+      {% endfor %}
+    </ul>
+  </details>
   {% else %}
-  <li class="muted">No matching article.</li>
+  <p class="muted">No matching article.</p>
   {% endfor %}
-</ul>
+</div>

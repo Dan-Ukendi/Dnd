@@ -128,14 +128,16 @@ PROFILE_PAGES = {
     "histoire": "player/story.html",
     "relations": "player/relationships.html",
     "identite": "player/identity.html",
+    "aptitudes": "player/features.html",
 }
+GUEST_PROFILE_PAGES = ("identite", "aptitudes")
 
 
 @router.get("/profil/{page}")
 def profile_page(request: Request, page: str, db: DbSession, player: CurrentPlayer) -> Response:
     template = PROFILE_PAGES.get(page)
     view = current_session(db, player)
-    if template is None or view is None or (view.dossier.guest and page != "identite"):
+    if template is None or view is None or (view.dossier.guest and page not in GUEST_PROFILE_PAGES):
         raise HTTPException(status_code=404)
     return render(request, template, {"view": view, "nav": "profile", "dossier": view.dossier})
 

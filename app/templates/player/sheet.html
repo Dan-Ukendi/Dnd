@@ -10,39 +10,22 @@
 {% set play = view.dossier.play %}
 {% call tabs("sheet", "Character sheet", [("stats", "Stats"), ("inventaire", "Inventory")], "segments") %}
 {% call tab_panel("sheet", "stats", "Stats") %}
-  {% if play %}
-  {{ s.hp_block(play) }}
-  {{ s.rests_block(play) }}
-  {% endif %}
+  {% if play %}{{ s.hp_block(play) }}{% endif %}
   {% if view.combat_cells %}
   <dl class="stat-cells">
-    {% for label, value in view.combat_cells %}<div class="stat-cell"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+    {% for label, value in view.combat_cells %}<div class="stat-cell{% if label == "Senses" %} stat-cell--wide{% endif %}"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
   </dl>
-  {% endif %}
-  {% if play %}<section class="play-block" aria-label="Spell Slots and Resources">{{ s.resources_rows(play, "sheet") }}</section>{% endif %}
-  {% if view.rolls %}
-  <h3 class="player-stats__title">Abilities</h3>
-  <ul class="ability-grid ability-grid--three">
-    {% for a in view.rolls.abilities %}
-    <li class="ability-tile">
-      <span class="ability-tile__abbr">{{ a.abbreviation }}</span>
-      <span class="ability-tile__mod">{{ a.modifier }}</span>
-      {% if a.score %}<span class="ability-tile__score">Score {{ a.score }}</span>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
   {% endif %}
   {% set defenses = view.dossier.sheet.get("defenses") if view.dossier.sheet else none %}
   {% if defenses %}
   <h3 class="player-stats__title">Defenses</h3>
   <p class="sheet-defenses">{{ defenses }}</p>
   {% endif %}
-  {% for title, body in view.sheet_sections %}
-  <details class="sheet-section">
-    <summary class="sheet-section__summary"><span>{{ title }}</span>{{ ui("chevron", "icon sheet-section__chevron") }}</summary>
-    <div class="prose sheet-section__body">{{ body }}</div>
-  </details>
-  {% endfor %}
+  {% if play %}{{ s.resources_recap(play) }}{% endif %}
+  {% if view.sheet_sections %}
+  <a class="sheet-more-link" href="/joueur/profil/aptitudes">Features &amp; Proficiencies{{ ui("chevron") }}</a>
+  {% endif %}
+  {% if play %}{{ s.rests_block(play) }}{% endif %}
 {% endcall %}
 {% call tab_panel("sheet", "inventaire", "Inventory") %}
   {% if view.items %}

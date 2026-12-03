@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb, empty_state %}
+{% block title %}Features &amp; Proficiencies{% endblock %}
+{% block content %}
+{{ breadcrumb([("Profile", "/joueur/profil"), ("Features & Proficiencies", "")]) }}
+<h1 class="page-title reading-title">Features &amp; Proficiencies</h1>
+{% if view.sheet_sections %}
+{% if view.sheet_sections | length > 3 %}
+<nav class="reading-toc" aria-label="On this page">
+  {% for title, _ in view.sheet_sections %}<a class="pill" href="#aptitude-{{ loop.index }}">{{ title }}</a>{% endfor %}
+</nav>
+{% endif %}
+{% for title, body in view.sheet_sections %}
+<section class="identity-section" id="aptitude-{{ loop.index }}" aria-labelledby="aptitude-titre-{{ loop.index }}">
+  <h2 class="identity-section__title" id="aptitude-titre-{{ loop.index }}">{{ title }}</h2>
+  <div class="prose prose--story">{{ body }}</div>
+</section>
+{% endfor %}
+{% else %}
+{{ empty_state("Nothing Recorded Yet", "Languages, proficiencies, class features and your spellbook will appear here.", "scroll") }}
+{% endif %}
+{% endblock %}
