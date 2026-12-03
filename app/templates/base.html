@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="/static/css/fiches.css?v={{ ASSET_VERSION }}">
   <link rel="stylesheet" href="/static/css/session.css?v={{ ASSET_VERSION }}">
   <link rel="stylesheet" href="/static/css/shop.css?v={{ ASSET_VERSION }}">
+  <link rel="stylesheet" href="/static/css/monsters.css?v={{ ASSET_VERSION }}">
   <script src="/static/vendor/htmx.min.js?v=2.0.4" defer></script>
   <script src="/static/app.js?v={{ ASSET_VERSION }}" defer></script>
 </head>
@@ -44,6 +45,7 @@
         <a href="/mj/articles?section={{ ADVENTURE_KEY }}" {% if path == "/mj/articles" and request.query_params.get("section") == ADVENTURE_KEY %}aria-current="page"{% endif %}>{{ ui("compass") }}{{ SECTIONS_BY_KEY[ADVENTURE_KEY].label }}</a>
         <a href="/mj/chronologie" {% if path.startswith("/mj/chronologie") %}aria-current="page"{% endif %}>{{ ui("hourglass") }}Chronology</a>
         <a href="/mj/combat" {% if path.startswith("/mj/combat") %}aria-current="page"{% endif %}>{{ ui("map") }}Combat</a>
+        <a href="/mj/monstres" {% if path.startswith("/mj/monstres") or path.startswith("/mj/rencontres") %}aria-current="page"{% endif %}>{{ ui("sword") }}Monsters</a>
         <a href="/mj/boutiques" {% if path.startswith("/mj/boutiques") %}aria-current="page"{% endif %}>{{ ui("pouch") }}Shops</a>
         <a href="/mj/joueurs" {% if path.startswith("/mj/joueurs") %}aria-current="page"{% endif %}>{{ ui("users") }}Players</a>
         <a href="/mj/personnages" {% if path.startswith("/mj/personnages") %}aria-current="page"{% endif %}>{{ ui("mask") }}Player Characters</a>

@@ -1,0 +1,313 @@
+import json
+from typing import Annotated
+
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse, Response
+
+from app.deps import CurrentDm, DbSession
+from app.models import Encounter, MonsterInstance
+from app.routes.play import Rng
+from app.services import monsters as monster_rules
+from app.templating import flash, is_htmx, render
+
+dm_router = APIRouter(prefix="/mj")
+
+PLAY_TARGET = "encounter-play"
+Name = Annotated[str, Form(max_length=200)]
+Selected = Annotated[str, Form(max_length=12)]
+Amount = Annotated[int, Form(ge=0, le=monster_rules.MAX_AMOUNT)]
+Count = Annotated[int, Form(ge=1, le=monster_rules.MAX_COPIES)]
+HP_OPERATIONS = {
+    "degats": monster_rules.take_damage,
+    "soins": monster_rules.heal,
+    "temporaires": monster_rules.set_temp_hp,
+}
+
+
+@dm_router.get("/monstres")
+def monster_list(request: Request, db: DbSession, dm: CurrentDm) -> Response:
+    filters = monster_rules.Filters.parse(dict(request.query_params))
+    context = {
+        "filters": filters,
+        "options": monster_rules.filter_options(db),
+        "monsters": monster_rules.browse(db, filters),
+        "sorts": monster_rules.SORTS,
+    }
+    return render(request, "monsters/list.html", context)
+
+
+@dm_router.get("/monstres/{key}")
+def monster_detail(request: Request, db: DbSession, dm: CurrentDm, key: str) -> Response:
+    monster = monster_rules.get_monster(db, key)
+    if monster is None:
+        raise HTTPException(status_code=404)
+    context = {
+        "sheet": monster_rules.stat_block(monster),
+        "encounters": monster_rules.list_encounters(db),
+        "default_name": monster_rules.default_encounter_name(db),
+    }
+    return render(request, "monsters/detail.html", context)
+
+
+@dm_router.post("/monstres/{key}/rencontre")
+def monster_to_encounter(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    key: str,
+    rencontre: Annotated[str, Form(max_length=12)] = "",
+    nom: Name = "",
+    nombre: Count = 1,
+) -> Response:
+    """Add copies of this monster to an encounter, or to a new one (`rencontre` empty)."""
+    monster = monster_rules.get_monster(db, key)
+    if monster is None:
+        raise HTTPException(status_code=404)
+    try:
+        if rencontre.isdigit():
+            encounter = _encounter(db, int(rencontre))
+        else:
+            encounter = monster_rules.create_encounter(
+                db, nom or monster_rules.default_encounter_name(db)
+            )
+        added = monster_rules.add_monsters(db, encounter, monster, nombre)
+    except monster_rules.MonsterError as exc:
+        db.rollback()
+        flash(request, str(exc), "error")
+        return RedirectResponse(f"/mj/monstres/{key}", status_code=303)
+    db.commit()
+    flash(request, f"Added {len(added)} × {monster.name} to {encounter.name}.", "success")
+    return RedirectResponse(f"/mj/rencontres/{encounter.id}?creature={added[0].id}", 303)
+
+
+def _encounter(db: DbSession, encounter_id: int) -> Encounter:
+    encounter = db.get(Encounter, encounter_id)
+    if encounter is None:
+        raise HTTPException(status_code=404)
+    return encounter
+
+
+def _instance(db: DbSession, encounter_id: int, instance_id: int) -> MonsterInstance:
+    instance = db.get(MonsterInstance, instance_id)
+    if instance is None or instance.encounter_id != encounter_id:
+        raise HTTPException(status_code=404)
+    return instance
+
+
+@dm_router.get("/rencontres")
+def encounter_list(request: Request, db: DbSession, dm: CurrentDm) -> Response:
+    context = {
+        "encounters": monster_rules.list_encounters(db),
+        "default_name": monster_rules.default_encounter_name(db),
+    }
+    return render(request, "monsters/encounters.html", context)
+
+
+@dm_router.post("/rencontres")
+def encounter_create(request: Request, db: DbSession, dm: CurrentDm, nom: Name = "") -> Response:
+    try:
+        encounter = monster_rules.create_encounter(
+            db, nom or monster_rules.default_encounter_name(db)
+        )
+    except monster_rules.MonsterError as exc:
+        db.rollback()
+        flash(request, str(exc), "error")
+        return RedirectResponse("/mj/rencontres", status_code=303)
+    db.commit()
+    flash(request, f"{encounter.name} created: add its monsters.", "success")
+    return RedirectResponse(f"/mj/rencontres/{encounter.id}", status_code=303)
+
+
+def _selected(value: str | None) -> int | None:
+    return int(value) if value and value.isdigit() else None
+
+
+def _play_page(db: DbSession, encounter: Encounter, selected: int | None) -> dict:
+    return {
+        "view": monster_rules.encounter_view(db, encounter, selected),
+        "monster_names": monster_rules.monster_names(db),
+    }
+
+
+@dm_router.get("/rencontres/{encounter_id}")
+def encounter_detail(request: Request, db: DbSession, dm: CurrentDm, encounter_id: int) -> Response:
+    encounter = _encounter(db, encounter_id)
+    selected = _selected(request.query_params.get("creature"))
+    if is_htmx(request) and request.headers.get("hx-target") == PLAY_TARGET:
+        view = monster_rules.encounter_view(db, encounter, selected)
+        return render(request, "monsters/_play.html", {"view": view})
+    return render(request, "monsters/encounter.html", _play_page(db, encounter, selected))
+
+
+@dm_router.post("/rencontres/{encounter_id}/renommer")
+def encounter_rename(
+    request: Request, db: DbSession, dm: CurrentDm, encounter_id: int, nom: Name = ""
+) -> Response:
+    encounter = _encounter(db, encounter_id)
+    try:
+        monster_rules.rename_encounter(encounter, nom)
+    except monster_rules.MonsterError as exc:
+        db.rollback()
+        flash(request, str(exc), "error")
+    else:
+        db.commit()
+        flash(request, f"Encounter renamed {encounter.name}.", "success")
+    return RedirectResponse(f"/mj/rencontres/{encounter_id}", status_code=303)
+
+
+@dm_router.post("/rencontres/{encounter_id}/supprimer")
+def encounter_delete(request: Request, db: DbSession, dm: CurrentDm, encounter_id: int) -> Response:
+    encounter = _encounter(db, encounter_id)
+    name = encounter.name
+    db.delete(encounter)
+    db.commit()
+    flash(request, f"{name} deleted.", "success")
+    return RedirectResponse("/mj/rencontres", status_code=303)
+
+
+@dm_router.post("/rencontres/{encounter_id}/monstres")
+def encounter_add(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    encounter_id: int,
+    monstre: Name = "",
+    nombre: Count = 1,
+) -> Response:
+    encounter = _encounter(db, encounter_id)
+    monster = monster_rules.find_monster(db, monstre)
+    if monster is None:
+        flash(request, "No monster of that name: pick one from the list.", "error")
+        return RedirectResponse(f"/mj/rencontres/{encounter_id}", status_code=303)
+    try:
+        added = monster_rules.add_monsters(db, encounter, monster, nombre)
+    except monster_rules.MonsterError as exc:
+        db.rollback()
+        flash(request, str(exc), "error")
+        return RedirectResponse(f"/mj/rencontres/{encounter_id}", status_code=303)
+    db.commit()
+    flash(request, f"Added {len(added)} × {monster.name}.", "success")
+    return RedirectResponse(
+        f"/mj/rencontres/{encounter_id}?creature={added[0].id}", status_code=303
+    )
+
+
+def _answer(
+    request: Request,
+    db: DbSession,
+    encounter: Encounter,
+    selected: int | None,
+    message: str,
+    *,
+    error: bool = False,
+    details: list[str] | None = None,
+) -> Response:
+    """Commit (or roll back) a play change. HTMX: the play area (roster + selected sheet) and
+    the message for the dice log; otherwise flash and back to the encounter page."""
+    if error:
+        db.rollback()
+    else:
+        db.commit()
+    db.expire_all()
+    if not is_htmx(request):
+        flash(request, message, "error" if error else "success")
+        suffix = f"?creature={selected}" if selected else ""
+        return RedirectResponse(f"/mj/rencontres/{encounter.id}{suffix}", status_code=303)
+    payload = {"text": message, "kind": "error" if error else "success", "details": details or []}
+    headers = {"HX-Trigger": json.dumps({"play-message": payload})}
+    view = monster_rules.encounter_view(db, encounter, selected)
+    return render(request, "monsters/_play.html", {"view": view}, headers=headers)
+
+
+@dm_router.post("/rencontres/{encounter_id}/creatures/{instance_id}/pv")
+def instance_hit_points(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    encounter_id: int,
+    instance_id: int,
+    operation: Annotated[str, Form(max_length=20)] = "",
+    amount: Amount = 0,
+    vue: Selected = "",
+) -> Response:
+    instance = _instance(db, encounter_id, instance_id)
+    change = HP_OPERATIONS.get(operation)
+    if change is None:
+        raise HTTPException(status_code=400)
+    selected = _selected(vue) or instance.id
+    try:
+        message = change(instance, amount)
+    except monster_rules.MonsterError as exc:
+        return _answer(request, db, instance.encounter, selected, str(exc), error=True)
+    return _answer(request, db, instance.encounter, selected, message)
+
+
+@dm_router.post("/rencontres/{encounter_id}/creatures/{instance_id}/usages/{key}/{operation}")
+def instance_use(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    encounter_id: int,
+    instance_id: int,
+    key: str,
+    operation: str,
+    rng: Rng,
+    vue: Selected = "",
+) -> Response:
+    """`utiliser` spends a use, `rendre` gives one back, `recharger` rolls the Recharge d6."""
+    instance = _instance(db, encounter_id, instance_id)
+    selected = _selected(vue) or instance.id
+    try:
+        if operation == "utiliser":
+            message = monster_rules.spend(instance, key)
+        elif operation == "rendre":
+            message = monster_rules.restore(instance, key)
+        elif operation == "recharger":
+            message = monster_rules.roll_recharge(instance, key, rng)
+        else:
+            raise HTTPException(status_code=404)
+    except monster_rules.MonsterError as exc:
+        return _answer(request, db, instance.encounter, selected, str(exc), error=True)
+    return _answer(request, db, instance.encounter, selected, message)
+
+
+@dm_router.post("/rencontres/{encounter_id}/creatures/{instance_id}/{operation}")
+def instance_operation(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    encounter_id: int,
+    instance_id: int,
+    operation: str,
+    rng: Rng,
+    vue: Selected = "",
+    valeur: Annotated[str, Form(max_length=monster_rules.NOTES_LENGTH)] = "",
+) -> Response:
+    """Turn, rest, lair, defeat, notes, battle token and removal of one instance."""
+    instance = _instance(db, encounter_id, instance_id)
+    encounter = instance.encounter
+    selected = _selected(vue) or instance.id
+    details: list[str] = []
+    try:
+        if operation == "debut-tour":
+            report = monster_rules.start_turn(instance, rng)
+            message, details = report.message, report.details
+        elif operation == "repos-long":
+            message = monster_rules.long_rest(instance)
+        elif operation == "antre":
+            message = monster_rules.set_lair(instance, in_lair=valeur == "1")
+        elif operation == "vaincu":
+            message = monster_rules.set_defeated(instance, defeated=valeur == "1")
+        elif operation == "notes":
+            message = monster_rules.set_notes(instance, valeur)
+        elif operation == "pion":
+            message = monster_rules.link_token(db, instance, _selected(valeur))
+        elif operation == "retirer":
+            message = f"{instance.label} removed from the encounter."
+            db.delete(instance)
+            selected = None if selected == instance.id else selected
+        else:
+            raise HTTPException(status_code=404)
+    except monster_rules.MonsterError as exc:
+        return _answer(request, db, encounter, selected, str(exc), error=True)
+    return _answer(request, db, encounter, selected, message, details=details)

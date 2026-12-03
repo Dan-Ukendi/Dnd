@@ -30,6 +30,9 @@ from app.db import get_engine, get_session_factory, reset_engine  # noqa: E402
 from app.services import linking  # noqa: E402
 
 TABLES = (
+    "monster_instances",
+    "encounters",
+    "monsters",
     "character_purchases",
     "shop_items",
     "shop_sections",

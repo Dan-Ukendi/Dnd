@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head, breadcrumb, empty_state %}
+{% block title %}Encounters{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Monsters", "/mj/monstres"), ("Encounters", "")]) }}
+{{ page_head("Encounters", eyebrow="Monster Manual", lead="Prepare groups of monsters, then run them: Hit Points, attacks, limited uses, Recharge and Legendary Actions on one page.") }}
+<form class="form form--inline mencounters__new" method="post" action="/mj/rencontres">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="field">
+    <label for="encounter-name">New encounter</label>
+    <input id="encounter-name" type="text" name="nom" maxlength="100" placeholder="{{ default_name }}">
+  </div>
+  <button type="submit" class="btn btn--primary">Create</button>
+</form>
+{% if encounters %}
+<ul class="mencounters">
+  {% for encounter in encounters %}
+  {% set alive = encounter.instances | rejectattr("defeated") | list %}
+  <li class="mencounters__item">
+    <a class="mencounters__name" href="/mj/rencontres/{{ encounter.id }}">{{ encounter.name }}</a>
+    <span class="mencounters__meta">{{ encounter.instances | length }} monsters, {{ alive | length }} still standing</span>
+    <form method="post" action="/mj/rencontres/{{ encounter.id }}/supprimer" data-confirm="Delete {{ encounter.name }} and its monsters?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small btn--quiet">Delete</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ empty_state("No encounters yet", "Create one here, or open a monster and add it to a new encounter.", "sword") }}
+{% endif %}
+{% endblock %}

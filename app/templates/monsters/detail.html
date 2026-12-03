@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb %}
+{% import "monsters/_macros.html" as mm with context %}
+{% set monster = sheet.monster %}
+{% block title %}{{ monster.name }}{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Monsters", "/mj/monstres"), (monster.name, "")]) }}
+<div class="mdetail">
+  {{ mm.stat_block(sheet, monster.name) }}
+  <aside class="mdetail__side">
+    <section class="mpanel">
+      <h2 class="mpanel__title">Add to an Encounter</h2>
+      <form class="form" method="post" action="/mj/monstres/{{ monster.key }}/rencontre">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field">
+          <label for="add-encounter">Encounter</label>
+          <select id="add-encounter" name="rencontre">
+            {% for encounter in encounters %}<option value="{{ encounter.id }}">{{ encounter.name }}</option>{% endfor %}
+            <option value="">New encounter</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="add-name">Name of a new encounter</label>
+          <input id="add-name" type="text" name="nom" maxlength="100" placeholder="{{ default_name }}">
+        </div>
+        <div class="field">
+          <label for="add-count">Copies</label>
+          <input class="play__amount" id="add-count" type="number" name="nombre" min="1" max="20" value="1" inputmode="numeric">
+        </div>
+        <button type="submit" class="btn btn--primary">Add {{ monster.name }}</button>
+      </form>
+    </section>
+    <section class="mpanel">
+      <h2 class="mpanel__title">Reference</h2>
+      <dl class="mpanel__facts">
+        {% if monster.entry and monster.entry != monster.name %}<div><dt>Entry</dt><dd>{{ monster.entry }}</dd></div>{% endif %}
+        {% if sheet.line("habitat") %}<div><dt>Habitat</dt><dd>{{ sheet.line("habitat") }}</dd></div>{% endif %}
+        {% if monster.treasure %}<div><dt>Treasure</dt><dd>{{ monster.treasure }}</dd></div>{% endif %}
+        {% if monster.page %}<div><dt>Monster Manual</dt><dd>Page {{ monster.page }}</dd></div>{% endif %}
+      </dl>
+    </section>
+  </aside>
+</div>
+{% endblock %}

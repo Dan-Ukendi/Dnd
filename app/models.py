@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     Computed,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -1347,3 +1348,108 @@ class CharacterPurchase(Base):
     )
 
     character: Mapped["Character"] = relationship(back_populates="purchases")
+
+
+class Monster(Base):
+    """A Monster Manual stat block (2024 layout), imported by `import-monsters`.
+
+    `data` is the transcribed object as printed (without its `description`); the other columns
+    are copies for lists, filters and sorting. To Hit, damage, saves and limited uses are derived
+    from the text by `app/services/monster_rules.py`, never stored.
+    """
+
+    __tablename__ = "monsters"
+    __table_args__ = (CheckConstraint("cr_value >= 0", name="ck_monsters_cr_value"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    entry: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    page: Mapped[int | None] = mapped_column(Integer)
+    size: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    creature_type: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    creature_types: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    alignment: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    armor_class: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    hit_points: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    hit_dice: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    cr: Mapped[str] = mapped_column(String(10))
+    cr_value: Mapped[float] = mapped_column(Float, index=True)
+    xp: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    xp_lair: Mapped[int | None] = mapped_column(Integer)
+    proficiency_bonus: Mapped[int] = mapped_column(Integer, default=2, server_default="2")
+    habitats: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    treasure: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    source: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+
+class Encounter(Base):
+    """A DM-prepared group of monster instances, played on `/mj/rencontres/{id}`."""
+
+    __tablename__ = "encounters"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+    instances: Mapped[list["MonsterInstance"]] = relationship(
+        back_populates="encounter",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="MonsterInstance.position",
+    )
+
+
+class MonsterInstance(Base):
+    """One monster of an encounter (`Goblin Warrior 2`) and its play state.
+
+    `uses` = {pool key: used count} for every counter of `monster_rules.pools_of` (N/Day,
+    per-spell N/Day, Recharge and rest abilities as 0/1, `legendary`).
+    """
+
+    __tablename__ = "monster_instances"
+    __table_args__ = (
+        CheckConstraint(
+            "max_hp >= 0 AND current_hp >= 0 AND temp_hp >= 0", name="ck_monster_instances_hp"
+        ),
+        UniqueConstraint("encounter_id", "label", name="uq_monster_instances_label"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    encounter_id: Mapped[int] = mapped_column(
+        ForeignKey("encounters.id", ondelete="CASCADE"), index=True
+    )
+    monster_id: Mapped[int] = mapped_column(
+        ForeignKey("monsters.id", ondelete="RESTRICT"), index=True
+    )
+    label: Mapped[str] = mapped_column(String(120))
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    max_hp: Mapped[int] = mapped_column(Integer)
+    current_hp: Mapped[int] = mapped_column(Integer)
+    temp_hp: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    uses: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    in_lair: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    defeated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    notes: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    battle_token_id: Mapped[int | None] = mapped_column(
+        ForeignKey("battle_tokens.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+
+    encounter: Mapped[Encounter] = relationship(back_populates="instances")
+    monster: Mapped[Monster] = relationship(lazy="joined")
+    battle_token: Mapped[BattleToken | None] = relationship()

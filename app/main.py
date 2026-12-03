@@ -29,6 +29,7 @@ from app.routes import (
     lore,
     media,
     monde,
+    monsters,
     personnage,
     play,
     player,
@@ -257,6 +258,7 @@ def create_app() -> FastAPI:
     app.include_router(monde.dm_router)
     app.include_router(battles.dm_router)
     app.include_router(shops.dm_router)
+    app.include_router(monsters.dm_router)
     app.include_router(dm.router)
     app.include_router(chronology.player_router)
     app.include_router(lore.player_router)

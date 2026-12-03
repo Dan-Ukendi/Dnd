@@ -1,0 +1,159 @@
+{# Monster Manual: stat block (2024 layout) and encounter play tiles. Import "with context". #}
+
+{% macro roll(text, expression, kind, label, damage=[]) -%}
+<button type="button" class="dice-roll" data-roll="{{ expression }}" data-roll-kind="{{ kind }}" data-roll-label="{{ label }}"{% if damage %} data-roll-damage="{{ damage | join(';') }}"{% endif %} title="Roll {{ expression }}">{{ text }}</button>
+{%- endmacro %}
+
+{% macro rich(pieces, label, damage=[]) -%}
+{% for piece in pieces %}{% if piece.roll %}{{ roll(piece.text, piece.roll, piece.kind, label, damage if piece.kind == "attack" else []) }}{% else %}{{ piece.text }}{% endif %}{% endfor %}
+{%- endmacro %}
+
+{% macro entry_paragraphs(entry, label, with_name=True) -%}
+{% for paragraph in entry.paragraphs %}
+<p class="sb-entry__text">{% if loop.first and with_name %}<strong class="sb-entry__name">{{ entry.name.printed }}.</strong> {% endif %}{{ rich(paragraph, label ~ ": " ~ entry.name.base, entry.damage_rolls) }}</p>
+{% endfor %}
+{%- endmacro %}
+
+{% macro stat_block(sheet, label) %}
+{% set m = sheet.monster %}
+<article class="statblock" aria-label="Stat block of {{ m.name }}">
+  <header class="statblock__head">
+    <h2 class="statblock__name">{{ m.name }}</h2>
+    <p class="statblock__meta">{{ m.size }} {{ m.creature_type }}, {{ m.alignment }}</p>
+  </header>
+  <dl class="statblock__core">
+    <div><dt>AC</dt><dd>{{ m.armor_class }}</dd></div>
+    <div><dt>Initiative</dt><dd>{{ roll(sheet.initiative_text ~ " (" ~ sheet.initiative_score ~ ")", sheet.initiative_text, "initiative", label ~ ": Initiative") }}</dd></div>
+    <div><dt>HP</dt><dd>{{ m.hit_points }}{% if sheet.line("hit_dice") %} ({% if sheet.hit_dice_roll %}{{ roll(sheet.line("hit_dice"), sheet.hit_dice_roll, "damage", label ~ ": Hit Points") }}{% else %}{{ sheet.line("hit_dice") }}{% endif %}){% endif %}</dd></div>
+    <div class="statblock__speed"><dt>Speed</dt><dd>{{ sheet.line("speed") }}</dd></div>
+  </dl>
+  <table class="statblock__abilities">
+    <thead>
+      <tr>{% for _ in range(3) %}<th scope="col"><span class="visually-hidden">Ability</span></th><th scope="col"><span class="visually-hidden">Score</span></th><th scope="col">Mod</th><th scope="col">Save</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for row in sheet.abilities | batch(3) %}
+      <tr>
+        {% for ability in row %}
+        <th scope="row" class="statblock__ability" title="{{ ability.name }}">{{ ability.abbreviation | title }}</th>
+        <td class="statblock__score">{{ ability.score }}</td>
+        <td>{{ roll(ability.mod_text, ability.mod_text, "check", label ~ ": " ~ ability.name ~ " Check") }}</td>
+        <td>{{ roll(ability.save_text, ability.save_text, "save", label ~ ": " ~ ability.name ~ " Saving Throw") }}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <dl class="statblock__lines">
+    {% if sheet.skill_rolls %}
+    <div><dt>Skills</dt><dd>{% for name, bonus in sheet.skill_rolls %}{{ roll(name ~ " " ~ bonus, bonus, "check", label ~ ": " ~ name ~ " Check") }}{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+    {% elif sheet.line("skills") %}
+    <div><dt>Skills</dt><dd>{{ sheet.line("skills") }}</dd></div>
+    {% endif %}
+    {% for key, title in [("vulnerabilities", "Vulnerabilities"), ("resistances", "Resistances"), ("immunities", "Immunities"), ("gear", "Gear"), ("senses", "Senses"), ("languages", "Languages")] %}
+    {% if sheet.line(key) %}<div><dt>{{ title }}</dt><dd>{{ sheet.line(key) }}</dd></div>{% endif %}
+    {% endfor %}
+    <div><dt>CR</dt><dd>{{ sheet.challenge }}</dd></div>
+  </dl>
+  {% for section in sheet.sections %}
+  <section class="statblock__section">
+    <h3 class="statblock__section-title">{{ section.title }}</h3>
+    {% if section.key == "legendary_actions" and sheet.legendary_intro %}
+    <p class="sb-entry__text sb-entry__intro">{{ rich(sheet.legendary_intro, label) }}</p>
+    {% endif %}
+    {% for entry in section.entries %}
+    <div class="sb-entry">{{ entry_paragraphs(entry, label) }}</div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</article>
+{% endmacro %}
+
+{# Encounter play view --------------------------------------------------------------------- #}
+
+{% macro act(instance, path, text, selected_id, cls="btn btn--small", disabled=False, values={}, confirm="") -%}
+{% set url = "/mj/rencontres/" ~ instance.encounter_id ~ "/creatures/" ~ instance.id ~ "/" ~ path %}
+<form class="mplay-form" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#encounter-play" hx-swap="outerHTML"{% if confirm %} hx-confirm="{{ confirm }}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="vue" value="{{ selected_id }}">
+  {% for name, value in values.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <button type="submit" class="{{ cls }}"{% if disabled %} disabled{% endif %}>{{ text }}</button>
+</form>
+{%- endmacro %}
+
+{% macro counter(instance, state, selected_id) %}
+{% set kind = state.pool.kind %}
+<div class="mcounter mcounter--{{ kind }}{% if state.spent %} mcounter--spent{% endif %}">
+  {% if kind in ("recharge", "rest") %}
+  <span class="mcounter__state">{{ state.text }}</span>
+  {% if kind == "recharge" %}<span class="mcounter__hint">Recharge {{ "6" if state.pool.recharge_min == 6 else (state.pool.recharge_min ~ "-6") }}</span>{% else %}<span class="mcounter__hint">Back after a Rest</span>{% endif %}
+  {% if state.spent %}
+  {% if kind == "recharge" %}{{ act(instance, "usages/" ~ state.key ~ "/recharger", "Roll d6 to Recharge", selected_id, "btn btn--small btn--primary") }}{% endif %}
+  {{ act(instance, "usages/" ~ state.key ~ "/rendre", "Mark Ready", selected_id, "btn btn--small btn--quiet") }}
+  {% else %}
+  {{ act(instance, "usages/" ~ state.key ~ "/utiliser", "Use", selected_id) }}
+  {% endif %}
+  {% else %}
+  <span class="mcounter__state">{{ state.left }} / {{ state.total }} left</span>
+  {% if state.total <= 10 %}<span class="pool__pips" aria-hidden="true">{% for n in range(state.total) %}<span class="pip{% if n >= state.left %} pip--used{% endif %}"></span>{% endfor %}</span>{% endif %}
+  {{ act(instance, "usages/" ~ state.key ~ "/utiliser", "Use", selected_id, disabled=state.spent) }}
+  {{ act(instance, "usages/" ~ state.key ~ "/rendre", "Restore", selected_id, "btn btn--small btn--quiet", disabled=state.used == 0) }}
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro tile(row, entry, label, selected_id) %}
+{% set instance = row.instance %}
+{% set state = row.by_entry.get((entry.section, entry.name.printed)) %}
+{% set spells = row.spells %}
+<li class="mtile{% if state and state.spent %} mtile--spent{% endif %}">
+  <div class="mtile__head">
+    <h4 class="mtile__name">{{ entry.name.base }}</h4>
+    {% if entry.name.limit %}<span class="pill">{{ entry.name.limit.text }}</span>{% endif %}
+    {% for note in entry.name.notes %}<span class="pill pill--muted">{{ note }}</span>{% endfor %}
+  </div>
+  {% if state %}{{ counter(instance, state, selected_id) }}{% endif %}
+  {% set caster = entry.spellcasting %}
+  {% if entry.attacks or entry.damage or entry.saves or (caster and (caster.save_dc or caster.attack_bonus)) %}
+  <dl class="mtile__stats">
+    {% for attack in entry.attacks %}
+    <div><dt>{{ attack.kind }} To Hit</dt><dd>{{ roll(attack.bonus_text, attack.bonus_text, "attack", label ~ ": " ~ entry.name.base, entry.damage_rolls) }}</dd></div>
+    {% endfor %}
+    {% if entry.damage %}
+    <div><dt>Damage</dt><dd>{% for damage in entry.damage %}{% if damage.expression %}{{ roll(damage.text, damage.expression, "damage", label ~ ": " ~ entry.name.base ~ " (" ~ damage.type ~ ")") }}{% else %}<span class="mtile__flat">{{ damage.text }}</span>{% endif %}{% if not loop.last %} <span class="mtile__plus">+</span> {% endif %}{% endfor %}</dd></div>
+    {% endif %}
+    {% for save in entry.saves %}
+    <div><dt>Save</dt><dd><span class="mtile__save" title="{{ save.label }}">{{ save.short }}</span></dd></div>
+    {% endfor %}
+    {% if caster and caster.save_dc %}<div><dt>Spell Save DC</dt><dd><span class="mtile__save">{{ caster.save_dc }}</span></dd></div>{% endif %}
+    {% if caster and caster.attack_bonus is not none %}<div><dt>Spell Attack</dt><dd>{{ roll(caster.attack_text, caster.attack_text, "attack", label ~ ": Spell Attack") }}</dd></div>{% endif %}
+  </dl>
+  {% endif %}
+  {% if caster and caster.groups %}
+  <div class="mspells">
+    {% for group in caster.groups %}
+    <div class="mspells__group">
+      <p class="mspells__label">{{ group.label }}{% if group.note %} ({{ group.note }}){% endif %}</p>
+      {% if group.at_will %}
+      <p class="mspells__at-will">{% for spell in group.spells %}{{ spell.printed }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      {% else %}
+      <ul class="mspells__list">
+        {% for spell in group.spells %}
+        {% set spell_state = spells.get((entry.section, entry.name.printed, spell.base)) %}
+        <li class="mspells__spell{% if spell_state and spell_state.spent %} mspells__spell--spent{% endif %}">
+          <span class="mspells__name">{{ spell.printed }}</span>
+          {% if spell_state %}{{ counter(instance, spell_state, selected_id) }}{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <details class="mtile__details"{% if not (entry.attacks or entry.damage or caster) %} open{% endif %}>
+    <summary>Printed text</summary>
+    {{ entry_paragraphs(entry, label, with_name=False) }}
+  </details>
+</li>
+{% endmacro %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb %}
+{% set encounter = view.encounter %}
+{% block title %}{{ encounter.name }}{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Monsters", "/mj/monstres"), ("Encounters", "/mj/rencontres"), (encounter.name, "")]) }}
+<header class="mencounter__head">
+  <div>
+    <p class="eyebrow">Encounter</p>
+    <h1 class="page-title mencounter__title">{{ encounter.name }}</h1>
+  </div>
+  <div class="mencounter__tools">
+    <form class="form form--inline" method="post" action="/mj/rencontres/{{ encounter.id }}/monstres">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="add-monster">Monster</label>
+        <input id="add-monster" type="text" name="monstre" list="monster-names" maxlength="200" required autocomplete="off" placeholder="Goblin Warrior">
+        <datalist id="monster-names">{% for name in monster_names %}<option value="{{ name }}">{% endfor %}</datalist>
+      </div>
+      <div class="field mencounter__count">
+        <label for="add-copies">Copies</label>
+        <input class="play__amount" id="add-copies" type="number" name="nombre" min="1" max="20" value="1" inputmode="numeric">
+      </div>
+      <button type="submit" class="btn btn--primary">Add</button>
+    </form>
+    <details class="mencounter__settings">
+      <summary class="btn btn--quiet">Rename or Delete</summary>
+      <form class="form form--inline" method="post" action="/mj/rencontres/{{ encounter.id }}/renommer">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field">
+          <label for="encounter-name">Name</label>
+          <input id="encounter-name" type="text" name="nom" maxlength="100" value="{{ encounter.name }}" required>
+        </div>
+        <button type="submit" class="btn">Rename</button>
+      </form>
+      <form method="post" action="/mj/rencontres/{{ encounter.id }}/supprimer" data-confirm="Delete {{ encounter.name }} and its monsters?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--danger">Delete the Encounter</button>
+      </form>
+    </details>
+  </div>
+</header>
+{% include "monsters/_play.html" %}
+{% endblock %}

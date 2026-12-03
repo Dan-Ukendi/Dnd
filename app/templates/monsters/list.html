@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head, breadcrumb, empty_state %}
+{% block title %}Monsters{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Monsters", "")]) }}
+{{ page_head("Monsters", eyebrow="Monster Manual", lead="Every stat block of the Monster Manual. Open one to roll its attacks and saves, or add copies of it to an encounter.") }}
+<p class="mbrowse__links"><a class="btn btn--quiet" href="/mj/rencontres">Encounters</a></p>
+{% if options.total %}
+<form class="mfilters" method="get" action="/mj/monstres" role="search">
+  <div class="field">
+    <label for="monster-q">Name</label>
+    <input id="monster-q" type="search" name="q" value="{{ filters.q }}" maxlength="100" placeholder="Goblin, Dragon…" autocomplete="off">
+  </div>
+  <div class="field">
+    <label for="monster-type">Creature Type</label>
+    <select id="monster-type" name="type">
+      <option value="">All types</option>
+      {% for name in options.types %}<option value="{{ name }}"{% if filters.type == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="monster-habitat">Habitat</label>
+    <select id="monster-habitat" name="habitat">
+      <option value="">All habitats</option>
+      {% for name in options.habitats %}<option value="{{ name }}"{% if filters.habitat == name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="monster-cr-min">CR from</label>
+    <select id="monster-cr-min" name="cr_min">
+      <option value="">Any</option>
+      {% for cr in options.crs %}<option value="{{ cr }}"{% if filters.cr_min == cr %} selected{% endif %}>{{ cr }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="monster-cr-max">CR to</label>
+    <select id="monster-cr-max" name="cr_max">
+      <option value="">Any</option>
+      {% for cr in options.crs %}<option value="{{ cr }}"{% if filters.cr_max == cr %} selected{% endif %}>{{ cr }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="monster-sort">Sort by</label>
+    <select id="monster-sort" name="tri">
+      {% for key, label in sorts.items() %}<option value="{{ key }}"{% if filters.sort == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="mfilters__actions">
+    <button type="submit" class="btn btn--primary">Search</button>
+    {% if filters.active %}<a class="btn btn--quiet" href="/mj/monstres">Clear</a>{% endif %}
+  </div>
+</form>
+<p class="mbrowse__count">{{ monsters | length }} of {{ options.total }} stat blocks</p>
+{% if monsters %}
+<table class="mtable">
+  <thead>
+    <tr><th scope="col">Name</th><th scope="col">CR</th><th scope="col">Type</th><th scope="col">Size</th><th scope="col">AC</th><th scope="col">HP</th><th scope="col">Habitat</th></tr>
+  </thead>
+  <tbody>
+    {% for monster in monsters %}
+    <tr>
+      <th scope="row"><a href="/mj/monstres/{{ monster.key }}">{{ monster.name }}</a></th>
+      <td>CR {{ monster.cr }}</td>
+      <td>{{ monster.creature_type }}</td>
+      <td>{{ monster.size }}</td>
+      <td>AC {{ monster.armor_class }}</td>
+      <td>{{ monster.hit_points }} HP</td>
+      <td>{{ monster.habitats | join(", ") }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+{{ empty_state("No monster matches", "Change or clear the filters.", "search") }}
+{% endif %}
+{% else %}
+{{ empty_state("No monsters yet", "Import the transcribed stat blocks with: python -m app.cli import-monsters source/monsters/batches", "sword") }}
+{% endif %}
+{% endblock %}

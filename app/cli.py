@@ -27,6 +27,7 @@ from app.services.imports import (
     import_media,
     load_manifest,
 )
+from app.services.monsters import import_monsters, monster_files
 from app.services.shops import ShopError, import_shops, load_shop_file, shop_files
 from app.services.structure_import import (
     StructureError,
@@ -220,6 +221,18 @@ def cmd_import_shops(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_import_monsters(args: argparse.Namespace) -> int:
+    files = monster_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .json monster file found in %s", ", ".join(args.paths))
+        return 1
+    with get_session_factory()() as db:
+        status = _print_report(import_monsters(db, files, dry_run=args.dry_run))
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
 def cmd_load_timeline(args: argparse.Namespace) -> int:
     with get_session_factory()() as db:
         try:
@@ -323,6 +336,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     shops.set_defaults(handler=cmd_import_shops)
+
+    monsters = commands.add_parser(
+        "import-monsters", help="Import Monster Manual stat blocks (JSON batch files)"
+    )
+    monsters.add_argument("paths", nargs="+", help="Folders or .json batch files to import")
+    monsters.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    monsters.set_defaults(handler=cmd_import_monsters)
 
     timeline = commands.add_parser(
         "load-timeline", help="Insert the chronology events of the versioned dataset"

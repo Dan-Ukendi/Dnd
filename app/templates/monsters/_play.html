@@ -1,0 +1,147 @@
+{% import "monsters/_macros.html" as mm with context %}
+{% set selected = view.selected %}
+{% set sid = selected.instance.id if selected else "" %}
+{% set eid = view.encounter.id %}
+<div class="mplay" id="encounter-play">
+  <section class="mroster" aria-label="Monsters of the encounter">
+    {% if view.rows %}
+    <p class="mroster__summary">{{ view.rows | length }} monsters · XP {{ "{:,}".format(view.xp) }}</p>
+    <ol class="mroster__list">
+      {% for row in view.rows %}
+      {% set instance = row.instance %}
+      <li class="mroster__row mroster__row--{{ row.hp_band }}{% if selected and instance.id == sid %} mroster__row--selected{% endif %}">
+        <div class="mroster__head">
+          <a class="mroster__name" href="/mj/rencontres/{{ eid }}?creature={{ instance.id }}" hx-get="/mj/rencontres/{{ eid }}?creature={{ instance.id }}" hx-target="#encounter-play" hx-swap="outerHTML" hx-push-url="true"{% if selected and instance.id == sid %} aria-current="true"{% endif %}>{{ instance.label }}</a>
+          {% if instance.defeated %}<span class="pill pill--danger">Defeated</span>{% elif row.hp_band == "bloodied" %}<span class="pill pill--warn">Bloodied</span>{% endif %}
+        </div>
+        <p class="mroster__meta">AC {{ instance.monster.armor_class }} · CR {{ instance.monster.cr }}{% if instance.notes %} · {{ instance.notes }}{% endif %}</p>
+        <meter class="play__meter" min="0" max="{{ instance.max_hp }}" low="{{ (instance.max_hp / 2) | round(0, 'ceil') | int }}" high="{{ instance.max_hp }}" optimum="{{ instance.max_hp }}" value="{{ instance.current_hp }}">{{ instance.current_hp }} / {{ instance.max_hp }}</meter>
+        <form class="mroster__hp" method="post" action="/mj/rencontres/{{ eid }}/creatures/{{ instance.id }}/pv" hx-post="/mj/rencontres/{{ eid }}/creatures/{{ instance.id }}/pv" hx-target="#encounter-play" hx-swap="outerHTML">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="vue" value="{{ sid }}">
+          <span class="mroster__hp-value"><strong>{{ instance.current_hp }}</strong> / {{ instance.max_hp }} HP{% if instance.temp_hp %} <span class="pill pill--ok">+{{ instance.temp_hp }} temp</span>{% endif %}</span>
+          <label class="visually-hidden" for="roster-amount-{{ instance.id }}">Hit Points of {{ instance.label }}</label>
+          <input class="play__amount" id="roster-amount-{{ instance.id }}" type="number" name="amount" min="0" max="999" inputmode="numeric" placeholder="HP" required>
+          <button type="submit" class="btn btn--small btn--danger" name="operation" value="degats">Damage</button>
+          <button type="submit" class="btn btn--small" name="operation" value="soins">Heal</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="mroster__empty">No monsters yet: add some with the form above.</p>
+    {% endif %}
+  </section>
+
+  {% if selected %}
+  {% set instance = selected.instance %}
+  {% set sheet = selected.sheet %}
+  {% set monster = instance.monster %}
+  {% set label = instance.label %}
+  <section class="msheet" aria-label="{{ label }}">
+    <header class="msheet__head">
+      <div>
+        <h2 class="msheet__name">{{ label }}</h2>
+        <p class="msheet__meta">{{ monster.size }} {{ monster.creature_type }}, {{ monster.alignment }} · CR {{ sheet.challenge }} · <a href="/mj/monstres/{{ monster.key }}">Stat block</a></p>
+      </div>
+      <div class="msheet__turn">
+        {{ mm.act(instance, "debut-tour", "Start of Turn", sid, "btn btn--primary") }}
+        {{ mm.act(instance, "repos-long", "Long Rest", sid, "btn btn--quiet", confirm="Long Rest for " ~ label ~ "? Hit Points and every use come back.") }}
+      </div>
+    </header>
+
+    <div class="msheet__vitals">
+      <div class="msheet__block msheet__hp{% if instance.current_hp == 0 %} msheet__hp--down{% endif %}">
+        <h3 class="msheet__block-title">Hit Points</h3>
+        <p class="msheet__hp-value"><strong>{{ instance.current_hp }}</strong> / {{ instance.max_hp }}{% if instance.temp_hp %} <span class="pill pill--ok">+{{ instance.temp_hp }} temp</span>{% endif %}</p>
+        <meter class="play__meter" min="0" max="{{ instance.max_hp }}" low="{{ (instance.max_hp / 2) | round(0, 'ceil') | int }}" high="{{ instance.max_hp }}" optimum="{{ instance.max_hp }}" value="{{ instance.current_hp }}">{{ instance.current_hp }} / {{ instance.max_hp }}</meter>
+        <form class="play__hp-form" method="post" action="/mj/rencontres/{{ eid }}/creatures/{{ instance.id }}/pv" hx-post="/mj/rencontres/{{ eid }}/creatures/{{ instance.id }}/pv" hx-target="#encounter-play" hx-swap="outerHTML">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="vue" value="{{ sid }}">
+          <label class="visually-hidden" for="sheet-amount">Hit Points</label>
+          <input class="play__amount" id="sheet-amount" type="number" name="amount" min="0" max="999" inputmode="numeric" placeholder="HP" required>
+          <button type="submit" class="btn btn--small btn--danger" name="operation" value="degats">Damage</button>
+          <button type="submit" class="btn btn--small" name="operation" value="soins">Heal</button>
+          <button type="submit" class="btn btn--small btn--quiet" name="operation" value="temporaires">Temp HP</button>
+        </form>
+        <div class="msheet__flags">
+          {% if instance.defeated %}
+          {{ mm.act(instance, "vaincu", "Back in the Fight", sid, "btn btn--small", values={"valeur": "0"}) }}
+          {% else %}
+          {{ mm.act(instance, "vaincu", "Mark Defeated", sid, "btn btn--small btn--quiet", values={"valeur": "1"}) }}
+          {% endif %}
+          {% if sheet.has_lair %}
+          {{ mm.act(instance, "antre", "Leave the Lair" if instance.in_lair else "In its Lair", sid, "btn btn--small" ~ (" btn--primary" if not instance.in_lair else " btn--quiet"), values={"valeur": "0" if instance.in_lair else "1"}) }}
+          {% if instance.in_lair %}<span class="pill pill--ok">In Lair</span>{% endif %}
+          {% endif %}
+        </div>
+      </div>
+      <div class="msheet__block">
+        <h3 class="msheet__block-title">Combat</h3>
+        <dl class="msheet__facts">
+          <div><dt>AC</dt><dd>{{ monster.armor_class }}</dd></div>
+          <div><dt>Initiative</dt><dd>{{ mm.roll(sheet.initiative_text ~ " (" ~ sheet.initiative_score ~ ")", sheet.initiative_text, "initiative", label ~ ": Initiative") }}</dd></div>
+          <div><dt>Speed</dt><dd>{{ sheet.line("speed") }}</dd></div>
+          {% for key, title in [("vulnerabilities", "Vulnerabilities"), ("resistances", "Resistances"), ("immunities", "Immunities"), ("senses", "Senses")] %}
+          {% if sheet.line(key) %}<div><dt>{{ title }}</dt><dd>{{ sheet.line(key) }}</dd></div>{% endif %}
+          {% endfor %}
+        </dl>
+        <table class="msheet__abilities">
+          <thead><tr><th scope="col"><span class="visually-hidden">Ability</span></th>{% for ability in sheet.abilities %}<th scope="col" title="{{ ability.name }}">{{ ability.abbreviation }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            <tr><th scope="row">Check</th>{% for ability in sheet.abilities %}<td>{{ mm.roll(ability.mod_text, ability.mod_text, "check", label ~ ": " ~ ability.name ~ " Check") }}</td>{% endfor %}</tr>
+            <tr><th scope="row">Save</th>{% for ability in sheet.abilities %}<td>{{ mm.roll(ability.save_text, ability.save_text, "save", label ~ ": " ~ ability.name ~ " Saving Throw") }}</td>{% endfor %}</tr>
+          </tbody>
+        </table>
+        {% if sheet.skill_rolls %}
+        <p class="msheet__skills"><span class="msheet__skills-label">Skills</span> {% for name, bonus in sheet.skill_rolls %}{{ mm.roll(name ~ " " ~ bonus, bonus, "check", label ~ ": " ~ name ~ " Check") }} {% endfor %}</p>
+        {% endif %}
+      </div>
+    </div>
+
+    {% for section in sheet.sections %}
+    <section class="msheet__section msheet__section--{{ section.key }}">
+      <div class="msheet__section-head">
+        <h3 class="msheet__section-title">{{ section.title }}</h3>
+        {% if section.key == "legendary_actions" and selected.legendary %}{{ mm.counter(instance, selected.legendary, sid) }}{% endif %}
+      </div>
+      {% if section.key == "legendary_actions" and sheet.legendary_intro %}
+      <p class="msheet__intro">{{ mm.rich(sheet.legendary_intro, label) }}</p>
+      {% endif %}
+      <ul class="mtiles">
+        {% for entry in section.entries %}{{ mm.tile(selected, entry, label, sid) }}{% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+
+    <div class="msheet__footer">
+      {% set notes_url = "/mj/rencontres/" ~ eid ~ "/creatures/" ~ instance.id ~ "/notes" %}
+      <form class="form form--inline" method="post" action="{{ notes_url }}" hx-post="{{ notes_url }}" hx-target="#encounter-play" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="vue" value="{{ sid }}">
+        <div class="field">
+          <label for="instance-notes">Notes and conditions</label>
+          <input id="instance-notes" type="text" name="valeur" maxlength="300" value="{{ instance.notes }}" placeholder="Poisoned, Prone…">
+        </div>
+        <button type="submit" class="btn btn--small">Save Notes</button>
+      </form>
+      {% if view.battle %}
+      {% set token_url = "/mj/rencontres/" ~ eid ~ "/creatures/" ~ instance.id ~ "/pion" %}
+      <form class="form form--inline" method="post" action="{{ token_url }}" hx-post="{{ token_url }}" hx-target="#encounter-play" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="vue" value="{{ sid }}">
+        <div class="field">
+          <label for="instance-token">Token in {{ view.battle.name }}</label>
+          <select id="instance-token" name="valeur">
+            <option value="">No token</option>
+            {% for token in view.tokens %}<option value="{{ token.id }}"{% if instance.battle_token_id == token.id %} selected{% endif %}>{{ token.label }}{% if token.defeated %} (defeated){% endif %}</option>{% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn--small">Link</button>
+      </form>
+      {% endif %}
+      {{ mm.act(instance, "retirer", "Remove from the Encounter", sid, "btn btn--small btn--quiet", confirm="Remove " ~ label ~ " from the encounter?") }}
+    </div>
+  </section>
+  {% endif %}
+</div>
