@@ -132,7 +132,7 @@ def test_rules_reference_is_an_empty_hook_for_now(monkeypatch) -> None:
     entry = RulesEntry("Charm Person", "spell", level=1, casting_time="1 action", range="30 ft.")
     monkeypatch.setitem(rules_reference.REFERENCE, "charm-person", entry)
     assert lookup("Charm Person") is entry
-    assert ("Temps d'incantation", "1 action") in entry.facts
+    assert ("Casting Time", "1 action") in entry.facts
 
 
 DOSSIER = {

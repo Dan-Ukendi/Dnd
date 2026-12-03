@@ -31,13 +31,13 @@ class RulesEntry:
     @property
     def facts(self) -> list[tuple[str, str]]:
         rows = [
-            ("Niveau", "Sort mineur" if self.level == 0 else str(self.level or "")),
-            ("École", self.school),
-            ("Temps d'incantation", self.casting_time),
-            ("Portée", self.range),
-            ("Composantes", self.components),
-            ("Durée", self.duration),
-            ("Propriétés", ", ".join(self.properties)),
+            ("Level", "Cantrip" if self.level == 0 else str(self.level or "")),
+            ("School", self.school),
+            ("Casting Time", self.casting_time),
+            ("Range", self.range),
+            ("Components", self.components),
+            ("Duration", self.duration),
+            ("Properties", ", ".join(self.properties)),
         ]
         return [(label, value) for label, value in rows if value]
 
