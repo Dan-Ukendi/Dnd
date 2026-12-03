@@ -119,8 +119,8 @@
 
 {% macro disclosure_toolbar(target, label) -%}
 <div class="structure-toolbar" role="group" aria-label="{{ label }}">
-  <button type="button" class="btn btn--compact" data-disclosure-all="open" aria-controls="{{ target }}">{{ ui("expand") }}Tout déplier</button>
-  <button type="button" class="btn btn--compact" data-disclosure-all="close" aria-controls="{{ target }}">{{ ui("close") }}Tout replier</button>
+  <button type="button" class="btn btn--compact" data-disclosure-all="open" aria-controls="{{ target }}">{{ ui("expand") }}Expand all</button>
+  <button type="button" class="btn btn--compact" data-disclosure-all="close" aria-controls="{{ target }}">{{ ui("close") }}Collapse all</button>
 </div>
 {%- endmacro %}
 

@@ -98,7 +98,7 @@ def roll_dice(
         return render(
             request,
             "components/dice_result.html",
-            {"error": "Formule de dés invalide.", "label": label.strip(), "expression": expression},
+            {"error": "Invalid dice formula.", "label": label.strip(), "expression": expression},
             status_code=422,
         )
     follow_ups = []

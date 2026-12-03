@@ -69,8 +69,8 @@ class Pool:
     @property
     def label(self) -> str:
         if self.pact:
-            return f"Magie de pacte, niveau {self.level}"
-        return f"Niveau {self.level}"
+            return f"Pact Magic, Level {self.level}"
+        return f"Level {self.level}"
 
     @property
     def is_large(self) -> bool:
@@ -190,13 +190,13 @@ def _hit_dice_left(sheet: Sheet, state: CharacterPlayState | None) -> int:
 
 def _amount(value: int) -> int:
     if not 1 <= value <= MAX_AMOUNT:
-        raise PlayError("Indiquez une valeur entre 1 et 999.")
+        raise PlayError("Enter a number from 1 to 999.")
     return value
 
 
 def _require_hp(sheet: Sheet) -> int:
     if sheet.max_hp is None:
-        raise PlayError("Les points de vie maximum ne sont pas renseignés.")
+        raise PlayError("Maximum hit points are not set.")
     return sheet.max_hp
 
 
@@ -214,8 +214,8 @@ def take_damage(character: Character, amount: int) -> str:
     state.temp_hp = (state.temp_hp or 0) - absorbed
     state.current_hp = max(hp - (amount - absorbed), 0)
     _touch(state)
-    detail = f" ({absorbed} absorbés par les PV temporaires)" if absorbed else ""
-    return f"{amount} dégâts subis{detail} : {state.current_hp} PV sur {sheet.max_hp}."
+    detail = f" ({absorbed} absorbed by temporary HP)" if absorbed else ""
+    return f"Took {amount} damage{detail}: {state.current_hp} / {sheet.max_hp} HP."
 
 
 def heal(character: Character, amount: int) -> str:
@@ -225,18 +225,18 @@ def heal(character: Character, amount: int) -> str:
     state = state_of(character)
     state.current_hp = min((current_hp(sheet, state) or 0) + amount, maximum)
     _touch(state)
-    return f"{amount} PV rendus : {state.current_hp} PV sur {maximum}."
+    return f"Healed {amount} HP: {state.current_hp} / {maximum} HP."
 
 
 def set_temp_hp(character: Character, amount: int) -> str:
     sheet = sheet_of(character)
     _require_hp(sheet)
     if not 0 <= amount <= MAX_AMOUNT:
-        raise PlayError("Indiquez une valeur entre 0 et 999.")
+        raise PlayError("Enter a number from 0 to 999.")
     state = state_of(character)
     state.temp_hp = amount
     _touch(state)
-    return f"PV temporaires : {amount}." if amount else "PV temporaires retirés."
+    return f"Temporary HP: {amount}." if amount else "Temporary HP removed."
 
 
 @dataclass
@@ -252,9 +252,9 @@ def short_rest(character: Character, hit_dice_spent: int, rng: random.Random) ->
     rolls = []
     if hit_dice_spent:
         if sheet.hit_dice is None or sheet.hit_die is None or sheet.max_hp is None:
-            raise PlayError("Les dés de vie ne sont pas renseignés.")
+            raise PlayError("Hit Dice are not set.")
         if not 0 < hit_dice_spent <= min(_hit_dice_left(sheet, state), MAX_HIT_DICE_SPENT):
-            raise PlayError("Pas assez de dés de vie disponibles.")
+            raise PlayError("Not enough Hit Dice left.")
         bonus = sheet.hit_die_bonus or 0
         healed = 0
         for _ in range(hit_dice_spent):
@@ -265,8 +265,8 @@ def short_rest(character: Character, hit_dice_spent: int, rng: random.Random) ->
             healed += max(result.total, 0)
         state.hit_dice_used = min(state.hit_dice_used + hit_dice_spent, sheet.hit_dice)
         state.current_hp = min((current_hp(sheet, state) or 0) + healed, sheet.max_hp)
-        plural = "s" if hit_dice_spent > 1 else ""
-        parts.append(f"{hit_dice_spent} dé{plural} de vie : {healed} PV rendus")
+        dice_word = "Die" if hit_dice_spent == 1 else "Dice"
+        parts.append(f"{hit_dice_spent} Hit {dice_word} spent: {healed} HP regained")
     restored = []
     for pool in sheet.slots + sheet.resources:
         used = _used(state, pool)
@@ -274,10 +274,10 @@ def short_rest(character: Character, hit_dice_spent: int, rng: random.Random) ->
             _set_used(state, pool, used - pool.short_rest)
             restored.append(pool.name)
     if restored:
-        parts.append("récupéré : " + ", ".join(restored))
+        parts.append("recovered: " + ", ".join(restored))
     _touch(state)
-    detail = " ; ".join(parts) if parts else "rien à récupérer"
-    return RestReport(f"Repos court terminé ({detail}).", rolls)
+    detail = "; ".join(parts) if parts else "nothing to recover"
+    return RestReport(f"Short Rest finished ({detail}).", rolls)
 
 
 def long_rest(character: Character) -> RestReport:
@@ -290,14 +290,14 @@ def long_rest(character: Character) -> RestReport:
         if pool.long_rest:
             _set_used(state, pool, 0)
     _touch(state)
-    hp = f" : {sheet.max_hp} PV" if sheet.max_hp is not None else ""
-    return RestReport(f"Repos long terminé{hp}, emplacements et ressources récupérés.")
+    hp = f": {sheet.max_hp} HP" if sheet.max_hp is not None else ""
+    return RestReport(f"Long Rest finished{hp}, spell slots and resources recovered.")
 
 
 def _pool(sheet: Sheet, key: str) -> Pool:
     pool = sheet.pool(key)
     if pool is None:
-        raise PlayError("Cette ressource n'existe plus dans le dossier.")
+        raise PlayError("This resource is no longer in the dossier.")
     return pool
 
 
@@ -307,10 +307,10 @@ def spend(character: Character, key: str, amount: int = 1) -> str:
     state = state_of(character)
     left = pool.total - _used(state, pool)
     if amount > left:
-        raise PlayError(f"Plus assez de « {pool.name} » ({left} sur {pool.total}).")
+        raise PlayError(f"Not enough {pool.name} left ({left} / {pool.total}).")
     _set_used(state, pool, _used(state, pool) + amount)
     _touch(state)
-    return f"{pool.name} : {left - amount} sur {pool.total}."
+    return f"{pool.name}: {left - amount} / {pool.total}."
 
 
 def restore(character: Character, key: str, amount: int = 1) -> str:
@@ -319,10 +319,10 @@ def restore(character: Character, key: str, amount: int = 1) -> str:
     state = state_of(character)
     used = _used(state, pool)
     if not used:
-        raise PlayError(f"« {pool.name} » est déjà au maximum.")
+        raise PlayError(f"{pool.name} is already full.")
     _set_used(state, pool, used - amount)
     _touch(state)
-    return f"{pool.name} : {pool.total - _used(state, pool)} sur {pool.total}."
+    return f"{pool.name}: {pool.total - _used(state, pool)} / {pool.total}."
 
 
 @dataclass(frozen=True)
@@ -369,11 +369,11 @@ def spell_info(sheet: Sheet, action: CharacterAction) -> SpellInfo | None:
     ]
     free = _free_resource(sheet, action)
     if free is not None:
-        options.append(CastOption(f"free:{free.key}", "Sans emplacement"))
+        options.append(CastOption(f"free:{free.key}", "Without a spell slot"))
     if "rituel-uniquement" in slug(action.category or ""):
         options = []
     if "rituel" in slug(action.category or ""):
-        options.append(CastOption("ritual", "En rituel, sans emplacement"))
+        options.append(CastOption("ritual", "As a Ritual"))
     return SpellInfo(level, False, options)
 
 
@@ -393,24 +393,24 @@ def cast(character: Character, action: CharacterAction, option: str) -> str:
     sheet = sheet_of(character)
     info = spell_info(sheet, action)
     if info is None or info.at_will:
-        raise PlayError("Ce sort ne consomme rien.")
+        raise PlayError("This spell uses nothing.")
     if option not in {choice.value for choice in info.options}:
-        raise PlayError("Choisissez un emplacement valable pour ce sort.")
+        raise PlayError("Choose a valid spell slot for this spell.")
     if option == "ritual":
-        return f"{action.name} lancé en rituel, sans emplacement."
+        return f"{action.name} cast as a Ritual, no spell slot used."
     kind, key = option.split(":", 1)
     pool = _pool(sheet, key)
     state = state_of(character)
     left = pool.total - _used(state, pool)
     if left <= 0:
         if pool.is_slot:
-            raise PlayError(f"Plus d'emplacement ({pool.label.lower()}) : {action.name} refusé.")
-        raise PlayError(f"« {pool.name} » est épuisé : {action.name} refusé.")
+            raise PlayError(f"No spell slot left ({pool.label}): {action.name} not cast.")
+        raise PlayError(f"{pool.name} is used up: {action.name} not cast.")
     _set_used(state, pool, _used(state, pool) + 1)
     _touch(state)
     if kind == "free":
-        return f"{action.name} lancé sans emplacement ({pool.name} : {left - 1} sur {pool.total})."
-    return f"{action.name} lancé ({pool.label.lower()}) : {left - 1} sur {pool.total} restant."
+        return f"{action.name} cast without a spell slot ({pool.name}: {left - 1} / {pool.total})."
+    return f"{action.name} cast ({pool.label}): {left - 1} / {pool.total} left."
 
 
 @dataclass(frozen=True)

@@ -486,7 +486,7 @@ def test_dm_organisation_page_has_territory_and_hierarchy_tabs(
     assert ">Territoire</button>" in page and ">Hiérarchie</button>" in page
     assert bare_numbers(page) == []
     assert "Brunhild" in page and "Titulaire non nommé" in page
-    assert "Tout déplier" in page and "Tout replier" in page
+    assert "Expand all" in page and "Collapse all" in page
     assert "Note réservée au MJ, jamais publiée" in page
     assert "À valider" not in page and "MJ seulement" in page
     empty = client.get(f"/mj/articles/{world.nuit.wa_id}").text

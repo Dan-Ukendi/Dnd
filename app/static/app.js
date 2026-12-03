@@ -700,8 +700,8 @@ const DICE_ICON =
   '<path d="M4 7.4l3.6 7.2M20 7.4l-3.6 7.2M7.6 14.6 12 21.2l4.4-6.6"/></svg>';
 const DICE_MODES = [
   ["normal", "Normal"],
-  ["advantage", "Avantage"],
-  ["disadvantage", "Désavantage"],
+  ["advantage", "Advantage"],
+  ["disadvantage", "Disadvantage"],
 ];
 const DICE_LOG_SIZE = 8;
 const D20_COLUMNS = [
@@ -736,7 +736,7 @@ function diceTray() {
   tray = document.createElement("aside");
   tray.id = "dice-tray";
   tray.className = "dice-tray";
-  tray.setAttribute("aria-label", "Jets de dés");
+  tray.setAttribute("aria-label", "Dice rolls");
   const current = storedDiceMode();
   const modes = DICE_MODES.map(
     ([value, label]) =>
@@ -745,14 +745,14 @@ function diceTray() {
       }><span>${label}</span></label>`,
   ).join("");
   tray.innerHTML =
-    `<button type="button" class="dice-tray__toggle" aria-expanded="false" aria-controls="dice-tray-panel">${DICE_ICON}<span>Dés</span></button>` +
+    `<button type="button" class="dice-tray__toggle" aria-expanded="false" aria-controls="dice-tray-panel">${DICE_ICON}<span>Dice</span></button>` +
     '<div class="dice-tray__panel" id="dice-tray-panel" hidden>' +
-    '<div class="dice-tray__head"><p class="dice-tray__title">Jets de dés</p>' +
-    '<button type="button" class="dice-tray__close" aria-label="Fermer les jets de dés">×</button></div>' +
-    `<fieldset class="dice-tray__modes"><legend class="visually-hidden">Jets de d20</legend>${modes}</fieldset>` +
-    '<form class="dice-tray__free"><label class="visually-hidden" for="dice-tray-expression">Formule de dés</label>' +
+    '<div class="dice-tray__head"><p class="dice-tray__title">Dice Rolls</p>' +
+    '<button type="button" class="dice-tray__close" aria-label="Close dice rolls">×</button></div>' +
+    `<fieldset class="dice-tray__modes"><legend class="visually-hidden">d20 rolls</legend>${modes}</fieldset>` +
+    '<form class="dice-tray__free"><label class="visually-hidden" for="dice-tray-expression">Dice formula</label>' +
     '<input id="dice-tray-expression" name="expression" type="text" maxlength="60" placeholder="2d6+3" autocomplete="off" required>' +
-    '<button type="submit" class="btn btn--small">Lancer</button></form>' +
+    '<button type="submit" class="btn btn--small">Roll</button></form>' +
     '<ol class="dice-tray__log" aria-live="polite"></ol></div>';
   document.body.appendChild(tray);
   return tray;
@@ -816,9 +816,9 @@ async function sendRoll(values) {
       pushDiceLog(item);
       return;
     }
-    pushDiceMessage({ text: "Le jet n'a pas pu être lancé.", kind: "error" });
+    pushDiceMessage({ text: "The roll could not be made.", kind: "error" });
   } catch (error) {
-    pushDiceMessage({ text: "Le jet n'a pas pu être lancé (connexion).", kind: "error" });
+    pushDiceMessage({ text: "The roll could not be made (connection).", kind: "error" });
   }
 }
 
@@ -832,7 +832,7 @@ function rollButton(text, expression, kind, label, damage) {
   if (damage && damage.length) {
     button.dataset.rollDamage = damage.join(";");
   }
-  button.title = `Lancer ${expression}`;
+  button.title = `Roll ${expression}`;
   button.textContent = text;
   return button;
 }

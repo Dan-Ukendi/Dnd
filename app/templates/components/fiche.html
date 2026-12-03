@@ -117,7 +117,7 @@
       {% set tabs_prefix = "dossier-" ~ dossier.character.id %}
       {% set tabs_label = "Dossier de " ~ dossier.character.name %}
       {% if player_mode %}
-      {% set _ = fiche_tabs.extend([("stats", "Stats"), ("jets", "Jets"), ("actions", "Actions"), ("relations", "Relations"), ("histoire", "Histoire"), ("inventaire", "Inventaire")]) %}
+      {% set _ = fiche_tabs.extend([("stats", "Stats"), ("jets", "Rolls"), ("actions", "Actions"), ("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")]) %}
       {% else %}
       {% set _ = fiche_tabs.extend([("actions", "Actions"), ("relations", "Relations"), ("histoire", "Histoire"), ("inventaire", "Inventaire")]) %}
       {% endif %}

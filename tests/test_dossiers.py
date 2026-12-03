@@ -243,9 +243,9 @@ def test_combat_actions_are_grouped_by_action_type(db: Session, table: Table) ->
     dossier = build_dossier(character, dm_render_context(db), lambda article: None)
     assert [group.label for group in dossier.action_groups] == [
         "Action",
-        "Action bonus",
-        "Réaction",
-        "Caractéristique",
+        "Bonus Action",
+        "Reaction",
+        "Features",
     ]
     assert [action.name for action in dossier.action_groups[0].actions] == [
         "Trait de feu",
@@ -254,10 +254,10 @@ def test_combat_actions_are_grouped_by_action_type(db: Session, table: Table) ->
     assert dossier.action_groups[0].actions[1].concentration
     assert dossier.action_count == 5
     assert [(stat.label, stat.value) for stat in dossier.combat_stats] == [
-        ("Classe d'armure", "11"),
-        ("Points de vie", "24"),
-        ("Vitesse", "9 m"),
-        ("DD des sorts", "13"),
+        ("Armor Class", "11"),
+        ("Hit Points", "24"),
+        ("Speed", "9 m"),
+        ("Spell Save DC", "13"),
     ]
     assert dossier.resources[0].uses == "2"
 

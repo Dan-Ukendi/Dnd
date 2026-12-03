@@ -206,7 +206,7 @@
 {% endmacro %}
 
 {% macro roll_button(text, expression, kind, label, damage=[]) -%}
-<button type="button" class="dice-roll" data-roll="{{ expression }}" data-roll-kind="{{ kind }}" data-roll-label="{{ label }}"{% if damage %} data-roll-damage="{{ damage | join(';') }}"{% endif %} title="Lancer {{ expression }}">{{ text }}</button>
+<button type="button" class="dice-roll" data-roll="{{ expression }}" data-roll-kind="{{ kind }}" data-roll-label="{{ label }}"{% if damage %} data-roll-damage="{{ damage | join(';') }}"{% endif %} title="Roll {{ expression }}">{{ text }}</button>
 {%- endmacro %}
 
 {% macro action_list(actions) %}
@@ -221,11 +221,11 @@
     </div>
     {% if action.hit or action.damage or action.save or action.range or action.uses %}
     <dl class="action-card__stats">
-      {% if action.hit %}<div><dt>Toucher</dt><dd>{% if action.hit_roll %}{{ roll_button(action.hit, action.hit_roll, "attack", action.name, action.damage_rolls) }}{% else %}{{ action.hit }}{% endif %}</dd></div>{% endif %}
-      {% if action.damage %}<div><dt>Effet</dt><dd>{% for text, expression in action.damage_segments %}{% if expression %}{{ roll_button(text, expression, "damage", action.name) }}{% else %}{{ text }}{% endif %}{% endfor %}</dd></div>{% endif %}
-      {% if action.save %}<div><dt>Sauvegarde</dt><dd>{{ action.save }}</dd></div>{% endif %}
-      {% if action.range %}<div><dt>Portée</dt><dd>{{ action.range }}</dd></div>{% endif %}
-      {% if action.uses %}<div><dt>Utilisation</dt><dd>{{ action.uses }}</dd></div>{% endif %}
+      {% if action.hit %}<div><dt>To Hit</dt><dd>{% if action.hit_roll %}{{ roll_button(action.hit, action.hit_roll, "attack", action.name, action.damage_rolls) }}{% else %}{{ action.hit }}{% endif %}</dd></div>{% endif %}
+      {% if action.damage %}<div><dt>Effect</dt><dd>{% for text, expression in action.damage_segments %}{% if expression %}{{ roll_button(text, expression, "damage", action.name) }}{% else %}{{ text }}{% endif %}{% endfor %}</dd></div>{% endif %}
+      {% if action.save %}<div><dt>Save</dt><dd>{{ action.save }}</dd></div>{% endif %}
+      {% if action.range %}<div><dt>Range</dt><dd>{{ action.range }}</dd></div>{% endif %}
+      {% if action.uses %}<div><dt>Uses</dt><dd>{{ action.uses }}</dd></div>{% endif %}
     </dl>
     {% endif %}
     {% if action.definition %}{% with entry = action.definition %}{% include "components/rules_entry.html" %}{% endwith %}{% endif %}
@@ -236,14 +236,14 @@
     <form class="action-card__use" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#play-{{ cid }}" hx-swap="outerHTML">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% if options | length > 1 %}
-      <label class="action-card__use-label" for="{{ prefix }}-cast-{{ action.id }}">Lancer avec</label>
+      <label class="action-card__use-label" for="{{ prefix }}-cast-{{ action.id }}">Cast with</label>
       <select id="{{ prefix }}-cast-{{ action.id }}" name="option">
         {% for option in options %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
       </select>
-      <button type="submit" class="btn btn--small">Lancer le sort</button>
+      <button type="submit" class="btn btn--small">Cast</button>
       {% else %}
       <input type="hidden" name="option" value="{{ options[0].value }}">
-      <button type="submit" class="btn btn--small">Lancer le sort <span class="action-card__use-hint">{{ options[0].label }}</span></button>
+      <button type="submit" class="btn btn--small">Cast <span class="action-card__use-hint">{{ options[0].label }}</span></button>
       {% endif %}
     </form>
     {% elif action.resource %}
@@ -251,10 +251,10 @@
     <form class="action-card__use" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#play-{{ cid }}" hx-swap="outerHTML">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% if action.resource.is_large %}
-      <label class="action-card__use-label" for="{{ prefix }}-use-{{ action.id }}">Quantité</label>
+      <label class="action-card__use-label" for="{{ prefix }}-use-{{ action.id }}">Amount</label>
       <input class="pool__amount" id="{{ prefix }}-use-{{ action.id }}" type="number" name="amount" min="1" max="{{ action.resource.total }}" value="1" inputmode="numeric">
       {% endif %}
-      <button type="submit" class="btn btn--small">Utiliser <span class="action-card__use-hint">{{ action.resource.name }}</span></button>
+      <button type="submit" class="btn btn--small">Use <span class="action-card__use-hint">{{ action.resource.name }}</span></button>
     </form>
     {% endif %}
   </li>
@@ -273,7 +273,7 @@
 
 {% macro roll_row(roll, show_level=True) %}
 <li class="jet-roll">
-  <span class="jet-roll__label">{{ roll.label }}{% if roll.english %}<span class="jet-roll__en" lang="en">{{ roll.english }}</span>{% endif %}</span>
+  <span class="jet-roll__label">{{ roll.label }}</span>
   {% if show_level %}<span class="pill jet-roll__level jet-roll__level--{{ roll.level }}">{{ roll.level_label }}</span>{% endif %}
   <span class="jet-roll__value">{{ roll_button(roll.modifier, roll.modifier, roll.kind, roll.label) }}</span>
 </li>
@@ -282,7 +282,7 @@
 {% macro action_groups_block() %}
   {% if dossier.action_groups %}
   {% set actions_id = prefix ~ "-action-groups" %}
-  {{ disclosure_toolbar(actions_id, "Menus des actions") }}
+  {{ disclosure_toolbar(actions_id, "Action menus") }}
   <div class="action-groups" id="{{ actions_id }}">
     {% for group in dossier.action_groups %}
     <details class="action-group action-group--{{ group.key }}" data-action-group="{{ group.key }}">
@@ -311,8 +311,8 @@
   {% else %}
   <div class="empty-state">
     {{ ui("candle") }}
-    <h3 class="empty-state__title">Aucune action consignée</h3>
-    <p>Armes, sorts et capacités utilisables en combat apparaîtront ici.{{ dm_hint }}</p>
+    <h3 class="empty-state__title">No actions yet</h3>
+    <p>Weapons, spells and features usable in combat will appear here.{{ dm_hint }}</p>
   </div>
   {% endif %}
 {% endmacro %}
@@ -323,12 +323,12 @@
 {% call tab_panel(prefix, "stats", "Stats") %}
 <div class="dice-scope player-stats" data-dice-scope>
   {% set extra = [] %}
-  {% if rolls and rolls.proficiency_bonus %}{% set _ = extra.append(("Bonus de maîtrise", rolls.proficiency_bonus)) %}{% endif %}
-  {% if play and play.hit_dice and play.hit_die %}{% set _ = extra.append(("Dés de vie", play.hit_dice_left ~ " / " ~ play.hit_dice ~ " d" ~ play.hit_die)) %}{% endif %}
+  {% if rolls and rolls.proficiency_bonus %}{% set _ = extra.append(("Proficiency Bonus", rolls.proficiency_bonus)) %}{% endif %}
+  {% if play and play.hit_dice and play.hit_die %}{% set _ = extra.append(("Hit Dice", play.hit_dice_left ~ " / " ~ play.hit_dice ~ " d" ~ play.hit_die)) %}{% endif %}
   {% if dossier.combat_stats or extra %}{{ combat_strip(dossier.combat_stats, play, extra) }}{% endif %}
   {% if play %}{% with play_part = "hp" %}{% include "components/play_panel.html" %}{% endwith %}{% endif %}
   {% if rolls %}
-  <h3 class="player-stats__title">Caractéristiques</h3>
+  <h3 class="player-stats__title">Abilities</h3>
   <ul class="ability-grid">
     {% for ability in rolls.abilities %}
     <li class="ability-tile">
@@ -343,9 +343,9 @@
   {% set info = dossier.sheet %}
   {% set passives = [] %}
   {% if rolls %}{% for ability in rolls.abilities %}{% for passive in ability.passives %}{% set _ = passives.append((passive.label, passive.value)) %}{% endfor %}{% endfor %}{% endif %}
-  {% set facts = [("Classe et niveau", info.class_level), ("Espèce", info.species), ("Sens", info.senses), ("Défenses", info.defenses)] | selectattr("1") | list %}
+  {% set facts = [("Class & Level", info.class_level), ("Species", info.species), ("Senses", info.senses), ("Defenses", info.defenses)] | selectattr("1") | list %}
   {% if facts or passives or info.identity %}
-  <h3 class="player-stats__title">Profil</h3>
+  <h3 class="player-stats__title">Profile</h3>
   <dl class="facts">
     {% for label, value in facts + passives %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
     {% for row in info.identity or [] %}<div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>{% endfor %}
@@ -360,22 +360,22 @@
   {% if not (dossier.combat_stats or rolls or play and play.tracks_anything) %}
   <div class="empty-state">
     {{ ui("candle") }}
-    <h3 class="empty-state__title">Statistiques à venir</h3>
-    <p>Votre MJ n'a pas encore saisi les statistiques de {{ dossier.character.name }}.</p>
+    <h3 class="empty-state__title">Stats coming soon</h3>
+    <p>Your DM has not entered {{ dossier.character.name }}'s stats yet.</p>
   </div>
   {% endif %}
 </div>
 {% endcall %}
 
-{% call tab_panel(prefix, "jets", "Jets") %}
+{% call tab_panel(prefix, "jets", "Rolls") %}
 {% if rolls %}
-<p class="jets__hint">Touchez une caractéristique pour voir ses jets maîtrisés{% if rolls.proficiency_bonus %} (une maîtrise ajoute {{ rolls.proficiency_bonus }}, une expertise le double){% endif %}. Tout jet absent de la liste utilise simplement le modificateur de la caractéristique. Touchez un bonus pour lancer le dé.</p>
+<p class="jets__hint">Tap an ability to see the rolls you are proficient in{% if rolls.proficiency_bonus %} (Proficiency adds {{ rolls.proficiency_bonus }}, Expertise doubles it){% endif %}. Any roll not listed uses the ability modifier. Tap a bonus to roll.</p>
 <div class="jets dice-scope" data-dice-scope>
   {% for ability in rolls.abilities %}
   <details class="jet" name="{{ prefix }}-jets" data-exclusive="{{ prefix }}-jets">
     <summary class="jet__summary">
       <span class="jet__abbr">{{ ability.abbreviation }}</span>
-      <span class="jet__name">{{ ability.name }}{% if ability.score %}<span class="jet__score">Valeur {{ ability.score }}</span>{% endif %}</span>
+      <span class="jet__name">{{ ability.name }}{% if ability.score %}<span class="jet__score">Score {{ ability.score }}</span>{% endif %}</span>
       <span class="jet__mod">{{ ability.modifier }}</span>
       {{ ui("chevron", "icon jet__chevron") }}
     </summary>
@@ -388,15 +388,15 @@
       </ul>
       {% endif %}
       {% if skills %}
-      <h4 class="jet__subtitle">Compétences maîtrisées</h4>
+      <h4 class="jet__subtitle">Proficient Skills</h4>
       <ul class="jet__rolls">
         {% for roll in skills %}{{ roll_row(roll) }}{% endfor %}
       </ul>
       {% endif %}
-      {% if not special and not skills %}<p class="jet__none">Aucune maîtrise en {{ ability.name }}.</p>{% endif %}
+      {% if not special and not skills %}<p class="jet__none">No {{ ability.name }} proficiencies.</p>{% endif %}
       <ul class="jet__rolls jet__rolls--base">
         <li class="jet-roll">
-          <span class="jet-roll__label">Tout autre jet {{ ability.of_name }}<span class="jet-roll__en">Test, sauvegarde ou compétence sans maîtrise</span></span>
+          <span class="jet-roll__label">Any other {{ ability.name }} roll<span class="jet-roll__en">Check, save or skill without proficiency</span></span>
           <span class="jet-roll__value">{{ roll_button(ability.modifier, ability.modifier, "check", ability.check.label) }}</span>
         </li>
       </ul>
@@ -410,8 +410,8 @@
 {% else %}
 <div class="empty-state">
   {{ ui("candle") }}
-  <h3 class="empty-state__title">Jets à venir</h3>
-  <p>Les caractéristiques et compétences de {{ dossier.character.name }} n'ont pas encore été saisies par votre MJ.</p>
+  <h3 class="empty-state__title">Rolls coming soon</h3>
+  <p>Your DM has not entered {{ dossier.character.name }}'s abilities and skills yet.</p>
 </div>
 {% endif %}
 {% endcall %}

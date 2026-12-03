@@ -304,7 +304,7 @@ def test_casting_uses_the_chosen_slot_and_refuses_when_empty(db: Session, table:
     play.cast(character, blur, "slot:pacte-2")
     play.cast(character, blur, "slot:pacte-2")
     assert _used(character, "pacte-2") == 2
-    with pytest.raises(play.PlayError, match="Plus d'emplacement"):
+    with pytest.raises(play.PlayError, match="No spell slot left"):
         play.cast(character, blur, "slot:pacte-2")
     with pytest.raises(play.PlayError):
         play.cast(character, blur, "slot:sort-9")
@@ -319,7 +319,7 @@ def test_free_casting_and_rituals(db: Session, table: Table) -> None:
     assert options == ["slot:pacte-2", "free:represailles-infernales-sans-emplacement"]
     play.cast(character, rebuke, "free:represailles-infernales-sans-emplacement")
     assert _used(character, "pacte-2") == 0
-    with pytest.raises(play.PlayError, match="épuisé"):
+    with pytest.raises(play.PlayError, match="is used up"):
         play.cast(character, rebuke, "free:represailles-infernales-sans-emplacement")
     zilvra = _imported(db, ZILVRA)
     ritual = _action(zilvra, "Détection")
@@ -363,7 +363,7 @@ def test_short_rest_spends_hit_dice_and_restores_short_rest_resources(
     play.spend(zilvra, "sort-1", 2)
     play.short_rest(zilvra, 0, FixedRng([]))
     assert (_used(zilvra, "conduit-divin"), _used(zilvra, "sort-1")) == (1, 2)
-    with pytest.raises(play.PlayError, match="dés de vie"):
+    with pytest.raises(play.PlayError, match="Hit Dice"):
         play.short_rest(zilvra, 1, FixedRng([4]))
 
 
@@ -430,18 +430,18 @@ def test_roll_endpoint_returns_the_detailed_result(
         token,
     )
     assert response.status_code == 200
-    assert "Coup critique" in response.text and ">25<" in response.text
+    assert "Critical Hit" in response.text and ">25<" in response.text
     assert 'data-roll="1d12+3"' in response.text and 'data-roll-crit="1"' in response.text
     rolls.extend([4, 6])
     response = _htmx(client, "/des", {"expression": "1d12+3", "kind": "damage", "crit": "1"}, token)
-    assert ">13<" in response.text and "critique" in response.text
+    assert ">13<" in response.text and "critical" in response.text
     rolls.extend([3, 15])
     response = _htmx(
         client, "/des", {"expression": "+1", "kind": "save", "mode": "disadvantage"}, token
     )
-    assert "avec désavantage" in response.text and ">4<" in response.text
+    assert "with Disadvantage" in response.text and ">4<" in response.text
     bad = _htmx(client, "/des", {"expression": "1d6;drop", "kind": "damage"}, token)
-    assert bad.status_code == 422 and "Formule de dés invalide" in bad.text
+    assert bad.status_code == 422 and "Invalid dice formula" in bad.text
 
 
 def test_roll_endpoint_needs_csrf_and_a_session(
@@ -468,7 +468,7 @@ def test_owner_changes_hit_points_through_htmx(
         f'id="play-{table.keator.id}"' in response.text and "<strong>17</strong>" in response.text
     )
     message = json.loads(response.headers["HX-Trigger"])["play-message"]
-    assert message["kind"] == "success" and "17 PV sur 24" in message["text"]
+    assert message["kind"] == "success" and "17 / 24 HP" in message["text"]
     refused = _htmx(client, path, {"operation": "degats", "amount": "0"}, token)
     assert json.loads(refused.headers["HX-Trigger"])["play-message"]["kind"] == "error"
     plain = client.post(
@@ -491,7 +491,7 @@ def test_casting_through_the_route(client: TestClient, db: Session, table: Table
         response = _htmx(client, path, {"option": "slot:pacte-2"}, token)
         assert json.loads(response.headers["HX-Trigger"])["play-message"]["kind"] == "success"
     refused = _htmx(client, path, {"option": "slot:pacte-2"}, token)
-    assert "Plus d'emplacement" in json.loads(refused.headers["HX-Trigger"])["play-message"]["text"]
+    assert "No spell slot left" in json.loads(refused.headers["HX-Trigger"])["play-message"]["text"]
     db.expire_all()
     assert db.get(CharacterPlayState, table.keator.id).slots_used == {"pacte-2": 2}
     rest = _htmx(client, f"/jeu/{table.keator.id}/repos-court", {"hit_dice": "0"}, token)
@@ -557,7 +557,7 @@ def test_dm_can_change_any_character(client: TestClient, db: Session, table: Tab
         {"amount": "5"},
         token,
     )
-    assert response.status_code == 200 and "10 sur 15" in response.text
+    assert response.status_code == 200 and "10 / 15" in response.text
     plain = client.post(
         f"/jeu/{table.zilvra.id}/repos-long", data={"csrf_token": token}, follow_redirects=False
     )
@@ -615,12 +615,12 @@ def test_dossier_shows_roll_buttons_and_the_play_panel(
     )
     assert 'data-roll="2d10"' in page and 'data-roll="3d10"' in page
     assert 'data-roll="+1" data-roll-kind="initiative"' in page
-    assert "Lancer avec" in page and 'value="free:represailles-infernales-sans-emplacement"' in page
+    assert "Cast with" in page and 'value="free:represailles-infernales-sans-emplacement"' in page
     assert (
         f'action="/jeu/{table.keator.id}/ressources/malediction-de-la-lame-maudite/utiliser"'
         in page
     )
-    assert "Dés de vie à dépenser" in page and "data-dice-scope" in page
+    assert "Hit Dice to spend" in page and "data-dice-scope" in page
     assert "Inspiration" in page
     fiche = client.get(f"/joueur/articles/{table.khaetar.wa_id}").text
     assert f'id="play-{table.keator.id}"' in fiche

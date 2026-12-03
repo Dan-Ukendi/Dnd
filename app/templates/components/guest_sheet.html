@@ -11,18 +11,18 @@
     <img src="{{ portrait | media_url('thumb') }}" srcset="{{ portrait | media_url('thumb') }} 1x, {{ portrait | media_url }} 2x" alt="{{ portrait.title }}"{% if portrait.width and portrait.height %} width="{{ portrait.width }}" height="{{ portrait.height }}"{% endif %} decoding="async">
   </a>
   <div class="fiche-hero__content">
-    <div class="eyebrow">{{ "Personnage invité" if dossier.guest else ("Mon personnage" if player_mode else "Personnage joué") }}</div>
+    <div class="eyebrow">{{ "Guest character" if dossier.guest else ("My character" if player_mode else "Played character") }}</div>
     {% if player_mode %}<h1 class="fiche-hero__title">{{ dossier.character.name }}</h1>{% else %}<p class="fiche-hero__title">{{ dossier.character.name }}</p>{% endif %}
     {% if lead %}<p class="fiche-hero__tagline">{{ lead }}</p>{% endif %}
   </div>
   <div class="frieze" aria-hidden="true"></div>
 </header>
 {{ media_viewer("visionneuse-" ~ portrait.id, portrait) }}
-{% elif player_mode %}{{ page_head(dossier.character.name, eyebrow="Personnage invité" if dossier.guest else "Mon personnage", lead=lead or None) }}{% elif lead %}<p class="muted">{{ lead }}</p>{% endif %}
+{% elif player_mode %}{{ page_head(dossier.character.name, eyebrow="Guest character" if dossier.guest else "My character", lead=lead or None) }}{% elif lead %}<p class="muted">{{ lead }}</p>{% endif %}
 {% set guest_prefix = "dossier-" ~ dossier.character.id %}
 <div class="fiche-main reveal reveal-delay-1">
-{% set sheet_tabs = [("stats", "Stats"), ("jets", "Jets"), ("actions", "Actions")] if player_mode else [("fiche", "Fiche"), ("actions", "Actions")] %}
-{% if not dossier.guest %}{% set sheet_tabs = sheet_tabs + [("relations", "Relations"), ("histoire", "Histoire"), ("inventaire", "Inventaire")] %}{% endif %}
+{% set sheet_tabs = [("stats", "Stats"), ("jets", "Rolls"), ("actions", "Actions")] if player_mode else [("fiche", "Fiche"), ("actions", "Actions")] %}
+{% if not dossier.guest %}{% set sheet_tabs = sheet_tabs + ([("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")] if player_mode else [("relations", "Relations"), ("histoire", "Histoire"), ("inventaire", "Inventaire")]) %}{% endif %}
 {% call tabs(guest_prefix, "Dossier de " ~ dossier.character.name, sheet_tabs) %}
 {% if not player_mode %}
 {% call tab_panel(guest_prefix, "fiche", "Fiche", "fiche") %}

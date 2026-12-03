@@ -156,13 +156,13 @@ def test_upload_creates_a_guest_with_actions(client: TestClient, db: Session) ->
     client.cookies.clear()
     login(client, "brakka")
     page = client.get("/joueur").text
-    assert "Personnage invité" in page
+    assert "Guest character" in page
     assert 'data-tab="actions"' in page
     assert 'data-tab="relations"' not in page
     assert 'data-tab="histoire"' not in page
     assert 'data-roll="+5"' in page
     assert f'action="/jeu/{character.id}/' in page
-    assert "2 sur 2" in page
+    assert "2 / 2" in page
 
 
 def test_second_guest_gets_a_distinct_login(client: TestClient, db: Session) -> None:

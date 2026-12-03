@@ -67,13 +67,13 @@ CATEGORY_ALIASES = {
 CATEGORY_LABELS = dict(RELATION_CATEGORIES)
 ACTION_KINDS: tuple[tuple[str, str], ...] = (
     ("action", "Action"),
-    ("bonus", "Action bonus"),
-    ("reaction", "Réaction"),
-    ("free", "Caractéristique"),
+    ("bonus", "Bonus Action"),
+    ("reaction", "Reaction"),
+    ("free", "Features"),
 )
 ACTION_FAMILIES: dict[str, tuple[tuple[str, str], ...]] = {
-    "action": (("attack", "Attaques"), ("spell", "Sorts"), ("other", "Divers")),
-    "bonus": (("spell", "Sorts"), ("other", "Divers")),
+    "action": (("attack", "Attacks"), ("spell", "Spells"), ("other", "Other")),
+    "bonus": (("spell", "Spells"), ("other", "Other")),
 }
 SPELL_CATEGORY_RE = re.compile(r"^sorts?(?:-|$)")
 ATTACK_CATEGORY_RE = re.compile(r"(?:^|-)attaques?(?:-|$)")
@@ -93,12 +93,12 @@ ACTION_ALIASES = {
     "caracteristiques": "free",
 }
 COMBAT_FIELDS: tuple[tuple[str, str], ...] = (
-    ("armor_class", "Classe d'armure"),
-    ("hit_points", "Points de vie"),
-    ("speed", "Vitesse"),
+    ("armor_class", "Armor Class"),
+    ("hit_points", "Hit Points"),
+    ("speed", "Speed"),
     ("initiative", "Initiative"),
-    ("spell_save_dc", "DD des sorts"),
-    ("spell_attack", "Attaque des sorts"),
+    ("spell_save_dc", "Spell Save DC"),
+    ("spell_attack", "Spell Attack"),
 )
 PLAY_FIELDS: tuple[str, ...] = ("hit_dice", "constitution_modifier")
 ROLLABLE_STATS = frozenset({"initiative", "spell_attack"})

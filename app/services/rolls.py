@@ -1,8 +1,8 @@
 """Every d20 roll a player can be asked for, built from the character sheet of a dossier.
 
 The sheet (`combat["sheet"]` of a character profile) comes from a dossier TOML `[sheet]` block
-or from a D&D Beyond PDF (guests). Ability and skill labels may be French or English; they are
-normalised here.
+or from a D&D Beyond PDF (guests). Ability and skill labels may be French or English in the data;
+they are always displayed with their official English D&D names.
 """
 
 import re
@@ -43,10 +43,10 @@ SKILLS: tuple[tuple[str, str, str], ...] = (
     ("Tromperie", "Deception", "cha"),
 )
 PROFICIENCY_LABELS = {
-    "none": "Sans maîtrise",
-    "proficient": "Maîtrise",
+    "none": "Not Proficient",
+    "proficient": "Proficient",
     "expertise": "Expertise",
-    "other": "Bonus particulier",
+    "other": "Bonus",
 }
 PARENTHESES_RE = re.compile(r"\s*\(.*?\)\s*")
 
@@ -75,7 +75,6 @@ class Roll:
     modifier: str
     kind: str
     level: str = "none"
-    english: str | None = None
 
     @property
     def level_label(self) -> str:
@@ -101,10 +100,6 @@ class AbilityRolls:
     extras: list[Roll] = field(default_factory=list)
     passives: list[Passive] = field(default_factory=list)
 
-    @property
-    def of_name(self) -> str:
-        return of(self.name)
-
 
 @dataclass(frozen=True)
 class RollSheet:
@@ -113,11 +108,6 @@ class RollSheet:
 
     def ability(self, key: str) -> AbilityRolls | None:
         return next((item for item in self.abilities if item.key == key), None)
-
-
-def of(name: str) -> str:
-    """French « de » with elision: « de Force », « d'Intelligence »."""
-    return f"d'{name}" if _key(name[:1]) in "aeiouy" else f"de {name}"
 
 
 def _modifier(value: object) -> int | None:
@@ -166,13 +156,13 @@ def build_rolls(
         bonus = _modifier(entry.get("bonus"))
         if known is None or bonus is None:
             continue
-        french, english, ability = known
+        _french, english, ability = known
         base = _modifier((raw_abilities.get(ability) or {}).get("modifier"))
         if base is None:
             base = _score_modifier((raw_abilities.get(ability) or {}).get("score")) or 0
         level = _level(bonus, base, bool(entry.get("proficient")), proficiency, label)
         skills_by_ability[ability].append(
-            Roll(french, dice.format_modifier(bonus), "check", level, english)
+            Roll(english, dice.format_modifier(bonus), "check", level)
         )
         if english == "Perception":
             perception = bonus
@@ -181,7 +171,7 @@ def build_rolls(
         elif english == "Investigation":
             investigation = bonus
     abilities = []
-    for key, name, abbreviation, _english_abbr, english in ABILITIES:
+    for key, _french, _french_abbr, abbreviation, name in ABILITIES:
         entry = raw_abilities.get(key)
         if entry is None:
             continue
@@ -208,11 +198,11 @@ def build_rolls(
                 )
         if key == "wis":
             if perception is not None:
-                passives.append(Passive("Perception passive", 10 + perception))
+                passives.append(Passive("Passive Perception", 10 + perception))
             if insight is not None:
-                passives.append(Passive("Intuition passive", 10 + insight))
+                passives.append(Passive("Passive Insight", 10 + insight))
         if key == "int" and investigation is not None:
-            passives.append(Passive("Investigation passive", 10 + investigation))
+            passives.append(Passive("Passive Investigation", 10 + investigation))
         formatted = dice.format_modifier(modifier)
         abilities.append(
             AbilityRolls(
@@ -221,13 +211,9 @@ def build_rolls(
                 abbreviation=abbreviation,
                 score=str(entry.get("score") or "") or None,
                 modifier=formatted,
-                check=Roll(f"Test {of(name)}", formatted, "check", "none", f"{english} check"),
+                check=Roll(f"{name} Check", formatted, "check", "none"),
                 save=Roll(
-                    f"Sauvegarde {of(name)}",
-                    dice.format_modifier(save_bonus),
-                    "save",
-                    save_level,
-                    f"{english} saving throw",
+                    f"{name} Saving Throw", dice.format_modifier(save_bonus), "save", save_level
                 ),
                 skills=sorted(skills_by_ability[key], key=lambda roll: _key(roll.label)),
                 extras=extras,

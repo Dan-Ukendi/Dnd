@@ -68,29 +68,29 @@ def _skill(sheet, ability: str, name: str):
 def test_pdf_sheet_gives_every_roll_with_its_proficiency() -> None:
     sheet = build_rolls(PDF_SHEET, {"initiative": "+1"})
     assert [item.abbreviation for item in sheet.abilities] == [
-        "FOR",
+        "STR",
         "DEX",
         "CON",
         "INT",
-        "SAG",
+        "WIS",
         "CHA",
     ]
     strength = sheet.ability("str")
-    assert (strength.modifier, strength.score) == ("+3", "16")
-    assert strength.check.modifier == "+3" and strength.check.kind == "check"
-    assert (strength.save.modifier, strength.save.level, strength.save.kind) == (
+    assert (strength.name, strength.modifier, strength.score) == ("Strength", "+3", "16")
+    assert strength.check.label == "Strength Check" and strength.check.kind == "check"
+    assert (strength.save.label, strength.save.modifier, strength.save.level) == (
+        "Strength Saving Throw",
         "+3",
         "none",
-        "save",
     )
     assert sheet.ability("cha").save.level == "proficient"
     assert _skill(sheet, "cha", "Intimidation").level == "proficient"
-    assert _skill(sheet, "str", "Athlétisme").level == "none"
+    assert _skill(sheet, "str", "Athletics").level == "none"
     # A bonus equal to modifier + proficiency counts as proficiency even when the flag is missing.
-    assert _skill(sheet, "wis", "Dressage").level == "proficient"
+    assert _skill(sheet, "wis", "Animal Handling").level == "proficient"
     # A bonus that matches neither rule is shown as a special bonus.
-    assert _skill(sheet, "dex", "Discrétion").level == "other"
-    assert _skill(sheet, "dex", "Discrétion").english == "Stealth"
+    stealth = _skill(sheet, "dex", "Stealth")
+    assert (stealth.level, stealth.level_label) == ("other", "Bonus")
     initiative = sheet.ability("dex").extras[0]
     assert (initiative.label, initiative.modifier, initiative.kind) == (
         "Initiative",
@@ -98,32 +98,26 @@ def test_pdf_sheet_gives_every_roll_with_its_proficiency() -> None:
         "initiative",
     )
     assert [(p.label, p.value) for p in sheet.ability("wis").passives] == [
-        ("Perception passive", 11)
+        ("Passive Perception", 11)
     ]
 
 
 def test_toml_sheet_with_english_labels_and_expertise() -> None:
     sheet = build_rolls(TOML_SHEET)
     assert [item.key for item in sheet.abilities] == ["dex", "int", "wis"]
-    medicine = _skill(sheet, "wis", "Médecine")
-    assert (medicine.modifier, medicine.level, medicine.english) == ("+5", "expertise", "Medicine")
-    assert _skill(sheet, "int", "Arcanes").level == "proficient"
+    medicine = _skill(sheet, "wis", "Medicine")
+    assert (medicine.modifier, medicine.level, medicine.level_label) == (
+        "+5",
+        "expertise",
+        "Expertise",
+    )
+    assert _skill(sheet, "int", "Arcana").level == "proficient"
     assert sheet.ability("wis").save.level == "proficient"
     assert sheet.ability("dex").extras == []
-    assert [(p.label, p.value) for p in sheet.ability("wis").passives] == [
-        ("Intuition passive", 11)
-    ]
+    assert [(p.label, p.value) for p in sheet.ability("wis").passives] == [("Passive Insight", 11)]
     assert [(p.label, p.value) for p in sheet.ability("int").passives] == [
-        ("Investigation passive", 13)
+        ("Passive Investigation", 13)
     ]
-
-
-def test_french_elision_in_labels() -> None:
-    sheet = build_rolls(TOML_SHEET)
-    assert sheet.ability("int").check.label == "Test d'Intelligence"
-    assert sheet.ability("int").save.label == "Sauvegarde d'Intelligence"
-    assert sheet.ability("wis").save.label == "Sauvegarde de Sagesse"
-    assert sheet.ability("dex").of_name == "de Dextérité"
 
 
 def test_no_abilities_means_no_rolls() -> None:
@@ -166,17 +160,17 @@ def test_player_sees_stats_jets_and_actions_tabs(client: TestClient, db: Session
     ]
     assert 'data-tab="fiche"' not in page
     assert page.count('<details class="jet"') == 3
-    assert 'data-roll="+5" data-roll-kind="check" data-roll-label="Médecine"' in page
+    assert 'data-roll="+5" data-roll-kind="check" data-roll-label="Medicine"' in page
     assert "jet-roll__level--expertise" in page
     assert 'data-roll="+5" data-roll-kind="save"' in page
     # Only rolls that differ from the plain modifier are listed, plus an "any other roll" line.
-    assert 'data-roll-label="Intuition"' not in page
-    assert 'data-roll-label="Sauvegarde de Dextérité"' not in page
-    assert page.count("Tout autre jet ") == 3
-    assert "Tout autre jet d&#39;Intelligence" in page and "Tout autre jet de Sagesse" in page
-    assert "Aucune maîtrise en Dextérité." in page
+    assert 'data-roll-label="Insight"' not in page
+    assert 'data-roll-label="Dexterity Saving Throw"' not in page
+    assert page.count("Any other ") == 3
+    assert "Any other Intelligence roll" in page and "Any other Wisdom roll" in page
+    assert "No Dexterity proficiencies." in page
     assert f'id="play-{character.id}"' in page and f'id="play-{character.id}-ressources"' in page
-    assert "Bonus de maîtrise" in page and "Investigation passive" in page
+    assert "Proficiency Bonus" in page and "Passive Investigation" in page
     client.cookies.clear()
     login(client, "maitre")
     dm_page = client.get(f"/mj/personnages/{character.id}").text
@@ -210,4 +204,4 @@ def test_player_without_sheet_gets_a_clear_empty_state(client: TestClient, db: S
     import_dossier(db, {"character": "Bob"}, "bob.toml")
     login(client, "bob")
     page = client.get("/joueur").text
-    assert "Jets à venir" in page and 'data-tab="jets"' in page
+    assert "Rolls coming soon" in page and 'data-tab="jets"' in page
