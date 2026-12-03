@@ -248,29 +248,29 @@ def test_only_city_fiches_get_the_habitants_tab(
 ) -> None:
     assert not any(line.failed for line in run(db)), [line.detail for line in run(db)]
     assert tabs(dm_page(client, f"/mj/articles/{world.city.wa_id}")) == [
-        "Fiche",
-        "Territoire",
-        "Habitants",
+        "Article",
+        "Territory",
+        "Inhabitants",
     ]
     assert tabs(dm_page(client, f"/mj/articles/{world.nation.wa_id}")) == [
-        "Fiche",
-        "Territoire",
-        "Hiérarchie",
+        "Article",
+        "Territory",
+        "Hierarchy",
     ]
     assert tabs(dm_page(client, f"/mj/articles/{world.clerge.wa_id}")) == [
-        "Fiche",
-        "Territoire",
-        "Hiérarchie",
+        "Article",
+        "Territory",
+        "Hierarchy",
     ]
     assert tabs(dm_page(client, f"/mj/articles/{world.lux.wa_id}")) == [
-        "Fiche",
+        "Article",
         "Architecture",
-        "Hiérarchie",
+        "Hierarchy",
     ]
     assert tabs(dm_page(client, f"/mj/articles/{world.demeure.wa_id}")) == [
-        "Fiche",
+        "Article",
         "Architecture",
-        "Habitants",
+        "Residents",
     ]
     city = dm_page(client, f"/mj/articles/{world.city.wa_id}")
     assert 'id="structure-hierarchie"' not in city
@@ -283,17 +283,17 @@ def test_habitants_lists_the_leaders_then_the_people_by_organisation(
     people = panel(dm_page(client, f"/mj/articles/{world.city.wa_id}"), "habitants")
     found = sections(people)
     assert list(found) == [
-        "Chef de la ville",
+        "City Leader",
         CLERGE,
         GUILDE,
         SHONO,
-        "Autres habitants",
+        "Other Inhabitants",
     ]
-    assert found["Chef de la ville"] == ["Checheg"]
+    assert found["City Leader"] == ["Checheg"]
     assert found[CLERGE] == ["Kratos"]
     assert found[GUILDE] == ["Gronk", "Zilvra", "Miri"]
     assert found[SHONO] == ["Erdene", "Bob"]
-    assert found["Autres habitants"] == ["Orianna", "Tömörzorig", "Sophie"]
+    assert found["Other Inhabitants"] == ["Orianna", "Tömörzorig", "Sophie"]
     for absent in ("Les prêtres", "Kara", "Sükhbat"):
         assert absent not in people, absent
     assert people.index('id="habitants-chefs"') < people.index("Kratos")
@@ -314,16 +314,16 @@ def test_territoire_of_a_city_lists_places_only(
     for place in ("La ville haute", LUX, "Le marché noir", DEMEURE, "Le Hall du Silence"):
         assert place in territory, place
     assert 'class="member__name"' not in territory
-    for absent in ("Personnes notables", "Organisations présentes", "Checheg", "Kratos", "Bob"):
+    for absent in ("Notable People", "Organizations Present", "Checheg", "Kratos", "Bob"):
         assert absent not in territory, absent
     fragment = client.get(
         f"/mj/articles/{world.city.wa_id}/territoire?lieu=ville-haute",
         headers={"HX-Request": "true"},
     ).text
     assert "La Guilde de la Vallée" in fragment
-    assert "Personnes notables" not in fragment and "Gronk" not in fragment
+    assert "Notable People" not in fragment and "Gronk" not in fragment
     nation = panel(dm_page(client, f"/mj/articles/{world.nation.wa_id}"), "territoire")
-    assert "Personnes notables" in nation or "Organisations présentes" in nation
+    assert "Notable People" in nation or "Organizations Present" in nation
 
 
 def test_players_never_see_dm_only_inhabitants(
@@ -338,15 +338,15 @@ def test_players_never_see_dm_only_inhabitants(
     run(db, docs)
     login(client, "alice")
     page = client.get(f"/joueur/articles/{world.city.wa_id}").text
-    assert tabs(page) == ["Fiche", "Territoire", "Habitants"]
+    assert tabs(page) == ["Article", "Territory", "Inhabitants"]
     people = panel(page, "habitants")
     found = sections(people)
-    assert found["Chef de la ville"] == ["Checheg"]
+    assert found["City Leader"] == ["Checheg"]
     assert found[GUILDE] == ["Zilvra", "Miri"]
     assert CLERGE not in found and SHONO not in found
     for secret in ("Orianna", "Tömörzorig", "Gronk", "Bob", "Erdene", "Le marché noir"):
         assert secret not in page, secret
-    for secret in (SECRET_NOTE, "MJ seulement", "Kratos"):
+    for secret in (SECRET_NOTE, "DM Only", "Kratos"):
         assert secret not in page, secret
 
 

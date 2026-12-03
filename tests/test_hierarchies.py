@@ -147,8 +147,8 @@ def test_organisation_page_shows_the_top_rank_and_direct_subordinates_only(
         assert hidden not in page, hidden
     assert "Anton" not in page and "Hesperia" not in page
     assert 'id="hierarchie-personnel"' not in page
-    assert page.count("1 subordonné sur la fiche du lieu") == 3
-    assert "Hiérarchie complète par lieu" in page
+    assert page.count("1 subordinate on the place page") == 3
+    assert "Full Hierarchy by Place" in page
     assert 'href="/mj/lieux/lux#hierarchie"' in page
     assert 'href="/mj/lieux/tertre#hierarchie"' in page
 
@@ -239,7 +239,7 @@ def test_players_never_see_dm_only_branches_or_staff(
     for secret in ("Agathokles", "Les sergents", "Les prêtres", "Les acolytes", "Hesperia"):
         assert secret not in lux.text, secret
     assert staff_names(page) == ["Anton"]
-    assert "MJ seulement" not in lux.text
+    assert "DM Only" not in lux.text
 
 
 def test_institution_rows_are_removed_by_the_migration(db: Session, world: World) -> None:

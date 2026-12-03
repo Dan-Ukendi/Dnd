@@ -2,12 +2,12 @@
 {% from "components/structure_macros.html" import place_card, place_details, disclosure_toolbar, explore_link, member_list, visibility_pill %}
 {% from "components/ui.html" import empty_state %}
 {% set territory = structure.territory %}
-{% set dm_hint = "" if player_mode else " Ajoutez-les dans source/structures puis lancez import-structures." %}
+{% set dm_hint = "" if player_mode else " Add them in source/structures, then run import-structures." %}
 {% if territory.mode == "organisation" %}
 {% if territory.entries %}
 <section class="place-section" aria-labelledby="structure-lieux-contenus">
-  <h3 class="place-level-head__title" id="structure-lieux-contenus">Lieux contenus</h3>
-  <ul class="fiche-places" aria-label="Lieux contenus">
+  <h3 class="place-level-head__title" id="structure-lieux-contenus">Places Within</h3>
+  <ul class="fiche-places" aria-label="Places within">
     {% for entry in territory.entries %}
     {% set target = entry.href or entry.page_href %}
     <li class="fiche-place" data-place="{{ entry.key }}">
@@ -22,18 +22,18 @@
 </section>
 {% endif %}
 {% if territory.cards %}
-{{ disclosure_toolbar("structure-places", "Cartes du territoire") }}
+{{ disclosure_toolbar("structure-places", "Territory cards") }}
 <ul class="place-list" id="structure-places">
   {% for card in territory.cards %}<li>{{ place_card(card, "organisation", structure) }}</li>{% endfor %}
 </ul>
 {% elif not territory.entries %}
-{{ empty_state("Aucun territoire consigné", "Aucun bâtiment ni aucune terre de cette organisation n'est encore consigné." ~ dm_hint, "map") }}
+{{ empty_state("No Territory Recorded", "No building or land of this organization is recorded yet." ~ dm_hint, "map") }}
 {% endif %}
 {% elif not territory.has_root %}
-{{ empty_state("Aucun lieu consigné", "Cette rubrique n'a pas encore d'endroits rattachés." ~ dm_hint, "map") }}
+{{ empty_state("No Places Recorded", "This entry has no places tied to it yet." ~ dm_hint, "map") }}
 {% else %}
 {% set focus = territory.focus %}
-<nav class="breadcrumb territory-crumbs" aria-label="Niveau du territoire">
+<nav class="breadcrumb territory-crumbs" aria-label="Territory level">
   <ol>
     {% for crumb in territory.crumbs %}
     {% if crumb.href %}
@@ -52,25 +52,25 @@
   </div>
   {% if territory.crumbs | length > 1 %}
   <details class="place-focus__more" open>
-    <summary>Détails de ce lieu</summary>
+    <summary>About This Place</summary>
     <div class="place-focus__body">
       {{ place_details(focus, territory.card_mode) }}
-      {% if focus.page_href %}<a class="btn btn--compact" href="{{ focus.page_href }}"{{ focus.page_href | boost }}>Page du lieu</a>{% endif %}
-      {% if focus.href %}<a class="btn btn--compact" href="{{ focus.href }}"{{ focus.href | boost }}>Voir la fiche</a>{% endif %}
+      {% if focus.page_href %}<a class="btn btn--compact" href="{{ focus.page_href }}"{{ focus.page_href | boost }}>Place Page</a>{% endif %}
+      {% if focus.href %}<a class="btn btn--compact" href="{{ focus.href }}"{{ focus.href | boost }}>View Article</a>{% endif %}
     </div>
   </details>
   {% elif focus.members or focus.organisations %}
   <div class="place-focus__body">
     {% if focus.organisations %}
     <section class="place-section">
-      <h3 class="place-section__title">Organisations présentes</h3>
+      <h3 class="place-section__title">Organizations Present</h3>
       <ul class="chip-list">{% for organisation in focus.organisations %}<li class="chip">{% if organisation.href %}<a href="{{ organisation.href }}"{{ organisation.href | boost }}>{{ organisation.label }}</a>{% else %}{{ organisation.label }}{% endif %}</li>{% endfor %}</ul>
     </section>
     {% endif %}
     {% if focus.members %}
     <section class="place-section">
-      <h3 class="place-section__title">Personnes notables</h3>
-      {{ member_list(focus.members, "Personnes notables de " ~ focus.name, "") }}
+      <h3 class="place-section__title">Notable People</h3>
+      {{ member_list(focus.members, "Notable people of " ~ focus.name, "") }}
     </section>
     {% endif %}
   </div>
@@ -78,13 +78,13 @@
 </section>
 {% if territory.cards %}
 <div class="place-level-head">
-  <h3 class="place-level-head__title">Lieux contenus</h3>
-  {{ disclosure_toolbar("structure-places", "Cartes des lieux") }}
+  <h3 class="place-level-head__title">Places Within</h3>
+  {{ disclosure_toolbar("structure-places", "Place cards") }}
 </div>
 <ul class="place-list" id="structure-places">
   {% for card in territory.cards %}<li>{{ place_card(card, territory.card_mode, structure) }}</li>{% endfor %}
 </ul>
 {% else %}
-{{ empty_state("Aucun lieu à ce niveau", "Aucun endroit n'est consigné à l'intérieur de " ~ focus.name ~ ".", "map") }}
+{{ empty_state("No Places at This Level", "No place is recorded inside " ~ focus.name ~ ".", "map") }}
 {% endif %}
 {% endif %}

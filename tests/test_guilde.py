@@ -419,7 +419,7 @@ def test_direction_fiches_and_staff_groups_render_with_their_stat_blocks(
             name,
             title,
             race,
-            '<span class="pill pill--encounter">Rencontre campagne</span>',
+            '<span class="pill pill--encounter">Campaign Encounter</span>',
             'class="statblock"',
             f'href="/mj/articles/{world.guilde.wa_id}"',
             'href="/mj/lieux/guilde-khuchniin-khondii"',
@@ -428,13 +428,13 @@ def test_direction_fiches_and_staff_groups_render_with_their_stat_blocks(
             assert shows(page, expected), (key, expected)
     assert "cône de froid" in client.get("/mj/pnj/althaea").text
     miri = client.get("/mj/pnj/miri").text
-    assert "Taille P" in miri and "Commandement" in miri and "FP 6" in miri
+    assert "Taille P" in miri and "Commandement" in miri and "CR 6" in miri
     for key, (name, headcount, block, _) in ROLES.items():
         page = client.get(f"/mj/roles/{key}").text
         assert shows(page, name) and SHARED_BLOCKS[block][0] in page, key
-        assert f"FP {SHARED_BLOCKS[block][1]}" in page, key
+        assert f"CR {SHARED_BLOCKS[block][1]}" in page, key
         if headcount:
-            assert "Effectif" in page and headcount in page, key
+            assert "Headcount" in page and headcount in page, key
     encounters = client.get("/mj/articles?section=personnage&tag=encounter").text
     for key in DIRECTION:
         assert f'href="/mj/pnj/{key}"' in encounters, key
@@ -463,10 +463,10 @@ def test_nothing_dm_only_reaches_players(
         pages.append(response.text)
         assert response.status_code == (404 if visibility == "mj" else 200), path
     if visibility == "mj":
-        assert "Lieux contenus" not in guilde.text
+        assert "Places Within" not in guilde.text
         assert "Miri" not in guilde.text and "Althaea" not in guilde.text
     for page in pages:
-        for hidden in ("statblock", "Commoner", "Veteran", "cône de froid", "MJ seulement"):
+        for hidden in ("statblock", "Commoner", "Veteran", "cône de froid", "DM Only"):
             assert hidden not in page, hidden
     for path in ("/mj/pnj/miri", "/mj/lieux/guilde-grande-salle", "/mj/roles/guilde-gardes"):
         assert client.get(path).status_code == 404

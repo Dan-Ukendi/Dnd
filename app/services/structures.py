@@ -28,31 +28,31 @@ ORGANISATION = "organisation"
 MONDE = "monde"
 STRUCTURE_SECTIONS = frozenset({ORGANISATION, MONDE})
 KIND_LABELS = {
-    "territoire": "Territoire",
-    "region": "Région",
-    "ville": "Ville",
-    "quartier": "Quartier",
-    "batiment": "Bâtiment",
-    "terre": "Terre",
-    "niveau": "Niveau",
-    "piece": "Pièce",
-    "lieu": "Lieu",
+    "territoire": "Territory",
+    "region": "Region",
+    "ville": "City",
+    "quartier": "District",
+    "batiment": "Building",
+    "terre": "Land",
+    "niveau": "Floor",
+    "piece": "Room",
+    "lieu": "Place",
 }
-UNNAMED = "Titulaire non nommé"
+UNNAMED = "Unnamed holder"
 ORGANISATION_DEPTH = 2
 ARCHITECTURE = "architecture"
 CITY = "ville"
 CITY_CATEGORY = WORLD_CATEGORIES[1]
 BUILDING_CATEGORY = WORLD_CATEGORIES[2]
-OTHER_INHABITANTS = "Autres habitants"
+OTHER_INHABITANTS = "Other Inhabitants"
 BRANCH, DWELLING = BUILDING_TYPES
-BUILDING_TYPE_LABELS = {BRANCH: "Branche d'une organisation", DWELLING: "Habitation"}
+BUILDING_TYPE_LABELS = {BRANCH: "Organization Branch", DWELLING: "Dwelling"}
 PERSON_TEMPLATE = "person"
 HOUSEHOLD_GROUPS = (
-    ("owner", "Propriétaire", "Propriétaires"),
-    ("resident", "Habitants", "Habitants"),
-    ("employee", "Employés", "Employés"),
-    ("", "Personnes présentes", "Personnes présentes"),
+    ("owner", "Owner", "Owners"),
+    ("resident", "Residents", "Residents"),
+    ("employee", "Staff", "Staff"),
+    ("", "People Present", "People Present"),
 )
 
 

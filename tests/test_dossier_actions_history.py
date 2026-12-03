@@ -221,7 +221,7 @@ def test_players_never_get_dm_only_content(
     own = html.unescape(client.get("/joueur").text)
     assert "Fiole d'acide" in own and "Le lynchage et le pacte" in own
     assert "Le patron est un secret." not in own
-    assert "Notes du MJ" not in own
+    assert "DM Notes" not in own
     login(other_client, "zilvra")
     shared = html.unescape(other_client.get(f"/joueur/articles/{table.khaetar.wa_id}").text)
     assert "Fiole d'acide" not in shared
@@ -504,6 +504,6 @@ def test_source_dossiers_import_into_dropdowns_without_leaks(
     for viewer, login_name in ((client, "keator"), (other_client, "zilvra")):
         login(viewer, login_name)
         page = html.unescape(viewer.get("/joueur").text)
-        assert "Notes du MJ" not in page
+        assert "DM Notes" not in page
         for secret in secrets:
             assert secret.split(".")[0] not in page

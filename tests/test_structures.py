@@ -482,16 +482,16 @@ def test_dm_organisation_page_has_territory_and_hierarchy_tabs(
     assert "Branche présentée" in page
     assert 'role="tree"' in page and 'role="treeitem"' in page and 'role="group"' in page
     assert 'aria-expanded="true"' in page and 'aria-level="2"' in page
-    assert "Sommet</h3>" in page and "Sans supérieur défini</h3>" in page
-    assert ">Territoire</button>" in page and ">Hiérarchie</button>" in page
+    assert "Top</h3>" in page and "No Superior Set</h3>" in page
+    assert ">Territory</button>" in page and ">Hierarchy</button>" in page
     assert bare_numbers(page) == []
-    assert "Brunhild" in page and "Titulaire non nommé" in page
+    assert "Brunhild" in page and "Unnamed holder" in page
     assert "Expand all" in page and "Collapse all" in page
     assert "Note réservée au MJ, jamais publiée" in page
-    assert "À valider" not in page and "MJ seulement" in page
+    assert "À valider" not in page and "DM Only" in page
     empty = client.get(f"/mj/articles/{world.nuit.wa_id}").text
-    assert "Aucune hiérarchie consignée" in empty
-    assert "Le marché sombre" in empty and "Aucun territoire consigné" not in empty
+    assert "No Hierarchy Recorded" in empty
+    assert "Le marché sombre" in empty and "No Territory Recorded" not in empty
 
 
 def test_dm_monde_page_navigates_levels_with_a_breadcrumb(
@@ -500,14 +500,14 @@ def test_dm_monde_page_navigates_levels_with_a_breadcrumb(
     run_import(db)
     _dm(client)
     page = client.get(f"/mj/articles/{world.nation.wa_id}").text
-    assert 'aria-label="Niveau du territoire"' in page
-    assert "Khara" in page and "La Cité" in page and "Explorer ce lieu" in page
+    assert 'aria-label="Territory level"' in page
+    assert "Khara" in page and "La Cité" in page and "Explore This Place" in page
     assert "Khan Baatar" in page and "Le Khan" in page and "Le conseiller" in page
     level = client.get(f"/mj/articles/{world.nation.wa_id}?lieu=cite").text
-    crumbs = re.search(r'aria-label="Niveau du territoire">(.*?)</nav>', level, re.S).group(1)
+    crumbs = re.search(r'aria-label="Territory level">(.*?)</nav>', level, re.S).group(1)
     assert "Le Khaanat" in crumbs and 'aria-current="location">La Cité' in crumbs
     assert "La taverne" in level and "Le marché sombre" in level
-    assert "Lieux contenus</h3>" in level
+    assert "Places Within</h3>" in level
     assert bare_numbers(page) == [] and bare_numbers(level) == []
     assert "La Nuit" in level and "Note secrète du MJ sur la taverne" in level
     fragment = client.get(
@@ -536,7 +536,7 @@ def test_monde_without_places_shows_an_empty_state(
 ) -> None:
     _dm(client)
     page = client.get(f"/mj/articles/{world.city.wa_id}").text
-    assert "Aucun lieu consigné" in page and "Aucune hiérarchie consignée" in page
+    assert "No Places Recorded" in page and "No Hierarchy Recorded" in page
     person = client.get(f"/mj/articles/{world.gronk.wa_id}").text
     assert 'data-tab="territoire"' not in person
 
@@ -553,7 +553,7 @@ def test_player_never_receives_dm_only_rows_or_their_subtrees(
     assert "L'espion" not in guild and "La recrue de l'espion" not in guild
     assert "Bob" in guild and f"/joueur/articles/{world.bob.wa_id}" not in guild
     assert "Note réservée au MJ" not in guild and "À valider" not in guild
-    assert "MJ seulement" not in guild and "Les licences sont fausses" not in guild
+    assert "DM Only" not in guild and "Les licences sont fausses" not in guild
     level = client.get(f"/joueur/articles/{world.nation.wa_id}?lieu=cite").text
     assert "La taverne" in level and "La branche de la Guilde" in level
     assert "Le marché sombre" not in level and "L'étal caché" not in level

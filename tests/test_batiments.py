@@ -198,30 +198,30 @@ def test_tabs_follow_the_building_type_and_leave_other_fiches_alone(
 ) -> None:
     assert not any(line.failed for line in run(db))
     assert tabs(dm_page(client, f"/mj/articles/{world.lux.wa_id}")) == [
-        "Fiche",
+        "Article",
         "Architecture",
-        "Hiérarchie",
+        "Hierarchy",
     ]
     assert tabs(dm_page(client, f"/mj/articles/{world.demeure.wa_id}")) == [
-        "Fiche",
+        "Article",
         "Architecture",
-        "Habitants",
+        "Residents",
     ]
     assert tabs(dm_page(client, f"/mj/articles/{world.tower.wa_id}")) == [
-        "Fiche",
+        "Article",
         "Architecture",
-        "Hiérarchie",
+        "Hierarchy",
     ]
     assert tabs(dm_page(client, f"/mj/articles/{world.city.wa_id}")) == [
-        "Fiche",
-        "Territoire",
-        "Habitants",
+        "Article",
+        "Territory",
+        "Inhabitants",
     ]
     for article in (world.clerge, world.nation):
         assert tabs(dm_page(client, f"/mj/articles/{article.wa_id}")) == [
-            "Fiche",
-            "Territoire",
-            "Hiérarchie",
+            "Article",
+            "Territory",
+            "Hierarchy",
         ], article.title
 
 
@@ -237,17 +237,17 @@ def test_architecture_lists_the_nested_rooms_with_their_text(
         "demeure-bar",
     ]
     assert SALON in rooms and BAR in rooms
-    assert ROOM_SECRET in rooms and "MJ seulement" in rooms
+    assert ROOM_SECRET in rooms and "DM Only" in rooms
     bar = rooms[rooms.index('data-place="demeure-bar"') :]
     assert "Gérard" in bar and "barman personnel" in bar
     assert 'href="/mj/lieux/demeure-salon"' in rooms
     assert SECRET not in rooms
-    assert "Territoire" not in rooms and 'id="structure-territoire' not in page
+    assert "Territory" not in rooms and 'id="structure-territoire' not in page
     temple = panel(dm_page(client, f"/mj/articles/{world.lux.wa_id}"), "architecture")
     assert re.findall(r'data-place="([^"]+)"', temple) == ["lux-nef", "lux-infirmerie"]
     assert NEF in temple and "Anton" in temple
     tower = panel(dm_page(client, f"/mj/articles/{world.tower.wa_id}"), "architecture")
-    assert "Aucune pièce consignée" in tower
+    assert "No Rooms Recorded" in tower
 
 
 def test_habitants_groups_the_owner_and_the_household_staff(
@@ -257,7 +257,7 @@ def test_habitants_groups_the_owner_and_the_household_staff(
     page = dm_page(client, f"/mj/articles/{world.demeure.wa_id}")
     people = panel(page, "habitants")
     groups = re.findall(r'class="tree-section__title" id="habitants-([a-z]+)">([^<]+)<', people)
-    assert groups == [("proprietaire", "Propriétaire"), ("employes", "Employés")]
+    assert groups == [("proprietaire", "Owner"), ("employes", "Staff")]
     owner = people[: people.index('id="habitants-employes"')]
     staff = people[people.index('id="habitants-employes"') :]
     assert "Sophie" in owner and "propriétaire, marchande naine" in owner
@@ -265,28 +265,28 @@ def test_habitants_groups_the_owner_and_the_household_staff(
         "Gérard",
         "Les domestiques",
     ]
-    assert 'id="habitants-residents"' not in people and "Hiérarchie" not in tabs(page)
+    assert 'id="habitants-residents"' not in people and "Hierarchy" not in tabs(page)
     place = dm_page(client, "/mj/lieux/demeure")
     assert 'id="architecture"' in place and 'id="habitants"' in place
-    assert "Personnes présentes" not in place and 'id="hierarchie"' not in place
-    assert "Lieux contenus" not in place and "Habitation" in place
+    assert "People Present" not in place and 'id="hierarchie"' not in place
+    assert "Places Within" not in place and "Dwelling" in place
     lux = dm_page(client, "/mj/lieux/lux")
     assert 'id="architecture"' in lux and 'id="hierarchie"' in lux
-    assert 'id="habitants"' not in lux and "Branche d&#39;une organisation" in lux
+    assert 'id="habitants"' not in lux and "Organization Branch" in lux
     room = dm_page(client, "/mj/lieux/demeure-rdc")
-    assert "Lieux contenus" in room and 'id="architecture"' not in room
+    assert "Places Within" in room and 'id="architecture"' not in room
 
 
 def test_type_defaults_and_the_dm_override(client: TestClient, db: Session, world: World) -> None:
     run(db)
     page = dm_page(client, f"/mj/articles/{world.demeure.wa_id}")
-    assert "Type de bâtiment" in page
-    assert ">Automatique (Habitation)</option>" in page
+    assert "Building Type" in page
+    assert ">Automatic (Dwelling)</option>" in page
     lux = dm_page(client, f"/mj/articles/{world.lux.wa_id}")
-    assert "Automatique (Branche d&#39;une organisation)" in lux
+    assert "Automatic (Organization Branch)" in lux
     tower = dm_page(client, f"/mj/articles/{world.tower.wa_id}")
-    assert '<option value="" selected>Automatique</option>' in tower
-    assert "Type de bâtiment" not in dm_page(client, f"/mj/articles/{world.city.wa_id}")
+    assert '<option value="" selected>Automatic</option>' in tower
+    assert "Building Type" not in dm_page(client, f"/mj/articles/{world.city.wa_id}")
 
     path = f"/mj/articles/{world.demeure.wa_id}/type-batiment"
     response = post_form(client, path, {"building_type": "branch"}, "/mj")
@@ -294,14 +294,14 @@ def test_type_defaults_and_the_dm_override(client: TestClient, db: Session, worl
     db.expire_all()
     assert db.get(BuildingType, world.demeure.wa_id).building_type == "branch"
     assert tabs(client.get(f"/mj/articles/{world.demeure.wa_id}").text) == [
-        "Fiche",
+        "Article",
         "Architecture",
-        "Hiérarchie",
+        "Hierarchy",
     ]
     post_form(client, path, {"building_type": ""}, "/mj")
     db.expire_all()
     assert db.get(BuildingType, world.demeure.wa_id) is None
-    assert "Habitants" in tabs(client.get(f"/mj/articles/{world.demeure.wa_id}").text)
+    assert "Residents" in tabs(client.get(f"/mj/articles/{world.demeure.wa_id}").text)
 
     post_form(
         client,
@@ -309,7 +309,7 @@ def test_type_defaults_and_the_dm_override(client: TestClient, db: Session, worl
         {"building_type": "dwelling"},
         "/mj",
     )
-    assert tabs(client.get(f"/mj/articles/{world.tower.wa_id}").text)[-1] == "Habitants"
+    assert tabs(client.get(f"/mj/articles/{world.tower.wa_id}").text)[-1] == "Residents"
     post_form(client, path, {"building_type": "chateau"}, "/mj")
     post_form(
         client, f"/mj/articles/{world.city.wa_id}/type-batiment", {"building_type": "branch"}, "/mj"
@@ -385,18 +385,18 @@ def test_players_never_see_dm_only_rooms_people_or_sections(
     run(db, docs)
     login(client, "alice")
     page = client.get(f"/joueur/articles/{world.demeure.wa_id}").text
-    assert tabs(page) == ["Fiche", "Architecture", "Habitants"]
+    assert tabs(page) == ["Article", "Architecture", "Residents"]
     rooms = panel(page, "architecture")
     assert re.findall(r'data-place="([^"]+)"', rooms) == ["demeure-rdc", "demeure-bar"]
     people = panel(page, "habitants")
     assert "Sophie" in people and "Les domestiques" in people
-    for secret in (ROOM_SECRET, "MJ seulement", "Type de bâtiment"):
+    for secret in (ROOM_SECRET, "DM Only", "Building Type"):
         assert not shows(page, secret), secret
     for part in (rooms, people):
         for secret in ("Gérard", "barman", SALON, SECRET):
             assert not shows(part, secret), secret
     place = client.get("/joueur/lieux/demeure").text
-    for secret in ("Gérard", SALON, ROOM_SECRET, SECRET, "MJ seulement"):
+    for secret in ("Gérard", SALON, ROOM_SECRET, SECRET, "DM Only"):
         assert not shows(place, secret), secret
     assert "Sophie" in place
     path = f"/mj/articles/{world.demeure.wa_id}/type-batiment"
@@ -416,7 +416,7 @@ def test_players_see_no_building_tabs_when_everything_is_dm_only(
     page = client.get(f"/joueur/articles/{world.demeure.wa_id}").text
     assert tabs(page) == []
     assert 'class="member__name"' not in page and "data-place=" not in page
-    for secret in (ROOM_SECRET, "MJ seulement", 'id="structure-architecture"'):
+    for secret in (ROOM_SECRET, "DM Only", 'id="structure-architecture"'):
         assert not shows(page, secret), secret
 
 

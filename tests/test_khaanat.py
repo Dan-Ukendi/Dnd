@@ -297,10 +297,10 @@ def test_dm_sees_the_khans_and_lieutenants_under_their_tags(
         JARGAL_SECRET,
         "Apparence",
         'class="statblock"',
-        "FP 9",
+        "CR 9",
         "Défi du Khan",
-        "Actions bonus",
-        "Réactions",
+        "Bonus Actions",
+        "Reactions",
         "Wizards of the Coast",
     ):
         assert expected in jargal, expected
@@ -308,7 +308,7 @@ def test_dm_sees_the_khans_and_lieutenants_under_their_tags(
     assert order == sorted(order)
     assert jargal.index("Apparence") < jargal.index('class="statblock"')
     orianna = client.get("/mj/pnj/orianna").text
-    assert '<span class="pill pill--encounter">Rencontre campagne</span>' in orianna
+    assert '<span class="pill pill--encounter">Campaign Encounter</span>' in orianna
     checheg = client.get("/mj/pnj/checheg").text
     assert "Niv. 6" in checheg and "suggestion de groupe" in checheg
 
@@ -337,14 +337,14 @@ def test_each_khan_and_his_cour_link_both_ways(
 def test_lieutenants_point_to_checheg(client: TestClient, db: Session, world: World) -> None:
     run_import(db)
     orianna = dm_get(client, "/mj/pnj/orianna")
-    assert "Supérieure : " in orianna and 'href="/mj/pnj/checheg"' in orianna
-    assert "Relève de" in orianna
+    assert "Supérieure: " in orianna and 'href="/mj/pnj/checheg"' in orianna
+    assert "Reports to" in orianna
     sukhbat = client.get("/mj/pnj/sukhbat").text
-    assert "Supérieure : " in sukhbat and 'href="/mj/pnj/checheg"' in sukhbat
+    assert "Supérieure: " in sukhbat and 'href="/mj/pnj/checheg"' in sukhbat
     assert 'href="/mj/lieux/tomor-zar"' in sukhbat
     checheg = client.get("/mj/pnj/checheg").text
-    assert "Lieutenante, exécutrice des dalhich : " in checheg
-    assert "Lieutenant, agent des marchés : " in checheg
+    assert "Lieutenante, exécutrice des dalhich: " in checheg
+    assert "Lieutenant, agent des marchés: " in checheg
     assert 'href="/mj/pnj/orianna"' in checheg and 'href="/mj/pnj/sukhbat"' in checheg
     orianna_position = db.scalar(
         select(Position).where(Position.key == "khuchniin-khondii-orianna")
@@ -361,7 +361,7 @@ def test_dm_country_fiche_shows_the_dm_only_secret(
 ) -> None:
     run_import(db, documents("joueurs"))
     country = dm_get(client, f"/mj/articles/{world.khaanat.wa_id}")
-    assert COUNTRY_SECRET in country and "MJ seulement" in country
+    assert COUNTRY_SECRET in country and "DM Only" in country
     assert COUNTRY_SECRET in client.get("/mj/lieux/khaanat").text
     client.cookies.clear()
     login(client, "alice")
@@ -403,7 +403,7 @@ def test_secrets_and_stat_blocks_never_reach_players(
             "chadvar",
             "statblock",
             "Défi du Khan",
-            "MJ seulement",
+            "DM Only",
         ):
             assert hidden not in page.text, hidden
     for path in ("/mj/pnj/jargal", "/mj/lieux/khara-suld"):

@@ -20,12 +20,12 @@ from app.services.structures import (
 )
 from app.worldanvil.bbcode import RenderContext, render_plain_text, render_text_blocks
 
-ABILITY_LABELS = ("FOR", "DEX", "CON", "INT", "SAG", "CHA")
+ABILITY_LABELS = ("STR", "DEX", "CON", "INT", "WIS", "CHA")
 CATEGORY_LABELS = {
     "lore": "Lore",
     "character": "Character",
-    "encounter": "Rencontre campagne",
-    "lien": "Liens",
+    "encounter": "Campaign Encounter",
+    "lien": "Connections",
 }
 ATTACK_RE = re.compile(
     r"^((?:Melee or Ranged|Melee|Ranged) (?:Weapon|Spell) Attack)(\s*[:,])", re.IGNORECASE
@@ -182,15 +182,15 @@ def stat_block_view(block: StatBlock | None) -> StatBlockView | None:
     properties = [
         (label, value)
         for label, value in (
-            ("Jets de sauvegarde", block.saves),
-            ("Compétences", block.skills),
-            ("Vulnérabilités", block.vulnerabilities),
-            ("Résistances", block.resistances),
-            ("Immunités", block.immunities),
-            ("Immunités aux états", block.condition_immunities),
-            ("Sens", block.senses),
-            ("Langues", block.languages),
-            ("Puissance", f"FP {block.challenge}" if block.challenge else ""),
+            ("Saving Throws", block.saves),
+            ("Skills", block.skills),
+            ("Damage Vulnerabilities", block.vulnerabilities),
+            ("Damage Resistances", block.resistances),
+            ("Damage Immunities", block.immunities),
+            ("Condition Immunities", block.condition_immunities),
+            ("Senses", block.senses),
+            ("Languages", block.languages),
+            ("Challenge", f"CR {block.challenge}" if block.challenge else ""),
         )
         if value
     ]
@@ -198,8 +198,8 @@ def stat_block_view(block: StatBlock | None) -> StatBlockView | None:
         (label, _entries(items))
         for label, items in (
             ("Actions", block.actions),
-            ("Actions bonus", block.bonus_actions),
-            ("Réactions", block.reactions),
+            ("Bonus Actions", block.bonus_actions),
+            ("Reactions", block.reactions),
         )
         if items
     ]
@@ -340,22 +340,22 @@ class FicheBuilder:
         facts: list[tuple[str, Link]] = [
             (label, Link(value))
             for label, value in (
-                ("Genre", npc.gender),
-                ("Race", npc.race),
-                ("Âge", npc.age),
-                ("Statut", npc.standing),
+                ("Gender", npc.gender),
+                ("Species", npc.race),
+                ("Age", npc.age),
+                ("Standing", npc.standing),
             )
             if value
         ]
         organisation = world.link(npc.organisation_id)
         if organisation is not None:
-            facts.append(("Organisation", organisation))
+            facts.append(("Organization", organisation))
         place = self._place_link(world.places.get(npc.place_id) if npc.place_id else None)
         if place is not None:
-            facts.append(("Lieu", place))
+            facts.append(("Place", place))
         article = world.link(npc.wa_article_id)
         if article is not None:
-            facts.append(("Fiche", article))
+            facts.append(("Article", article))
         block = self.db.get(StatBlock, npc.stat_block_id) if npc.stat_block_id else None
         return NpcPage(
             key=npc.key,
@@ -414,12 +414,12 @@ class FicheBuilder:
         facts: list[tuple[str, Link]] = []
         organisation = world.link(role.organisation_id)
         if organisation is not None:
-            facts.append(("Organisation", organisation))
+            facts.append(("Organization", organisation))
         place = self._place_link(world.places.get(role.place_id) if role.place_id else None)
         if place is not None:
-            facts.append(("Lieu", place))
+            facts.append(("Place", place))
         if role.headcount:
-            facts.append(("Effectif", Link(role.headcount)))
+            facts.append(("Headcount", Link(role.headcount)))
         block = self.db.get(StatBlock, role.stat_block_id) if role.stat_block_id else None
         return RolePage(
             key=role.key,

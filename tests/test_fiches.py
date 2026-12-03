@@ -434,14 +434,14 @@ def test_dm_place_page_shows_every_section_children_and_positions(
         SECRET,
         "Texte réservé.",
         "Note du MJ sur le marché",
-        "Lieux contenus",
+        "Places Within",
         'href="/mj/lieux/chemin"',
         'href="/mj/lieux/rangee"',
         'id="hierarchie"',
         'href="/mj/pnj/erdene"',
         'href="/mj/roles/veilleur"',
         'href="/mj/lieux/cite"',
-        "MJ seulement",
+        "DM Only",
     ):
         assert expected in text, expected
     assert "style=" not in text[text.index("<main") :] and "onclick" not in text
@@ -454,7 +454,7 @@ def test_player_place_page_hides_dm_sections_rows_and_notes(
     player_client(client)
     text = client.get("/joueur/lieux/marche").text
     assert "Une caverne immense." in text and "La paix du marché." in text
-    for hidden in (SECRET, "Texte réservé.", "Note du MJ", "MJ seulement", "Le chemin des initiés"):
+    for hidden in (SECRET, "Texte réservé.", "Note du MJ", "DM Only", "Le chemin des initiés"):
         assert hidden not in text, hidden
     assert 'href="/joueur/pnj/erdene"' in text
     assert 'href="/joueur/roles/veilleur"' in text
@@ -483,7 +483,7 @@ def test_place_without_sections_has_no_empty_block(
         text = viewer(client).get(path).text
         assert "Des vitrines de verre." in text
         assert "fiche-section" not in text
-        assert "Lieux contenus" not in text and 'id="hierarchie"' not in text
+        assert "Places Within" not in text and 'id="hierarchie"' not in text
 
 
 def test_dm_npc_page_shows_stat_block_notes_and_secrets(
@@ -503,17 +503,17 @@ def test_dm_npc_page_shows_stat_block_notes_and_secrets(
         "<em>Hit:</em>",
         "18 (+4)",
         "9 (−1)",
-        "FP 6",
+        "CR 6",
         "Level Up Advanced 5e Monstrous Menagerie",
         "EN Publishing",
         'href="/credits#credit-a5e"',
-        "Intendante : ",
+        "Intendante: ",
         'href="/mj/pnj/maren"',
         "l&#39;Ezen du Grand Étal",
     ):
         assert expected in text, expected
     maren = client.get("/mj/pnj/maren").text
-    assert "Supérieur : " in maren and "Guard" in maren
+    assert "Supérieur: " in maren and "Guard" in maren
     role = client.get("/mj/roles/mage").text
     assert 'class="statblock"' in role and "Lecteur de traces." in role
     guard = client.get("/mj/roles/veilleur").text
@@ -527,7 +527,7 @@ def test_player_npc_and_role_pages_never_show_dm_content(
     player_client(client)
     text = client.get("/joueur/pnj/erdene").text
     assert "Un nain trapu" in text
-    for hidden in (NPC_NOTE, NPC_SECRET, "statblock", "Crime Boss", "Maren", "MJ seulement"):
+    for hidden in (NPC_NOTE, NPC_SECRET, "statblock", "Crime Boss", "Maren", "DM Only"):
         assert hidden not in text, hidden
     assert client.get("/joueur/pnj/maren").status_code == 404
     role = client.get("/joueur/roles/veilleur").text
@@ -568,10 +568,10 @@ def test_app_npcs_join_the_lore_tag_for_the_dm_only(
     run_import(db)
     dm_client(client)
     tiles = client.get("/mj/articles?section=personnage").text
-    assert "2 fiches" in tiles
+    assert "2 articles" in tiles
     lore = client.get("/mj/articles?section=personnage&tag=lore").text
     assert 'href="/mj/pnj/erdene"' in lore and 'href="/mj/pnj/maren"' in lore
-    assert "2 fiches" in lore
+    assert "2 articles" in lore
     found = client.get("/mj/articles?section=personnage&tag=lore&q=intendante").text
     assert 'href="/mj/pnj/maren"' in found and 'href="/mj/pnj/erdene"' not in found
     encounter = client.get("/mj/articles?section=personnage&tag=encounter").text

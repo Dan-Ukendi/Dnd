@@ -5,13 +5,13 @@
 {% block content %}
 <div data-section="personnage" class="fiche-page">
   {% if dm %}
-  {% set trail = [{"label": "Personnage", "href": "/mj/articles?section=personnage"}, {"label": page.category_label, "href": "/mj/articles?section=personnage&tag=" ~ ("liens" if page.category == "lien" else page.category)}] %}
+  {% set trail = [{"label": "Characters", "href": "/mj/articles?section=personnage"}, {"label": page.category_label, "href": "/mj/articles?section=personnage&tag=" ~ ("liens" if page.category == "lien" else page.category)}] %}
   {% else %}
   {% set trail = [] %}
   {% endif %}
-  {{ crumbs(home, "Accueil" if dm else "Mon personnage", trail, page.name) }}
-  {% set pills %}{% if dm %}<span class="pill pill--{{ page.category }}">{{ page.category_label }}</span>{% else %}<span class="pill">Personnage</span>{% endif %}{{ gm_pill(page.visibility) }}{% endset %}
-  {{ hero("Personnage", page.name, page.title, pills, "mask") }}
+  {{ crumbs(home, "Home" if dm else "My Character", trail, page.name) }}
+  {% set pills %}{% if dm %}<span class="pill pill--{{ page.category }}">{{ page.category_label }}</span>{% else %}<span class="pill">Character</span>{% endif %}{{ gm_pill(page.visibility) }}{% endset %}
+  {{ hero("Character", page.name, page.title, pills, "mask") }}
   <div class="fiche-layout">
     {{ facts_panel(page.facts) }}
     <div class="fiche-main reveal reveal-delay-2">
@@ -24,15 +24,15 @@
       {{ sections(page.sections) }}
       {% if page.positions %}
       <section class="fiche-section" aria-labelledby="postes">
-        <h2 class="fiche-section__title" id="postes">Postes</h2>
-        {{ position_list(page.positions, "Postes de " ~ page.name) }}
+        <h2 class="fiche-section__title" id="postes">Positions</h2>
+        {{ position_list(page.positions, "Positions of " ~ page.name) }}
       </section>
       {% endif %}
       {% if page.relations %}
       <section class="fiche-section" aria-labelledby="liens">
-        <h2 class="fiche-section__title" id="liens">Liens</h2>
+        <h2 class="fiche-section__title" id="liens">Connections</h2>
         <ul class="chip-list">
-          {% for relation in page.relations %}<li class="chip">{% if relation.label %}{{ relation.label }} : {% endif %}{{ link_to(relation.target) }} {{ gm_pill(relation.visibility) }}</li>{% endfor %}
+          {% for relation in page.relations %}<li class="chip">{% if relation.label %}{{ relation.label }}: {% endif %}{{ link_to(relation.target) }} {{ gm_pill(relation.visibility) }}</li>{% endfor %}
         </ul>
       </section>
       {% endif %}

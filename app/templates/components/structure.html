@@ -3,7 +3,7 @@
 {% from "components/structure_macros.html" import hierarchy_view, architecture_view, household_view, inhabitants_view %}
 {% set hierarchy = structure.hierarchy %}
 {% set building = structure.building %}
-{% set dm_hint = "" if player_mode else " Ajoutez-les dans source/structures puis lancez import-structures." %}
+{% set dm_hint = "" if player_mode else " Add them in source/structures, then run import-structures." %}
 
 {% if building %}
 {% call tab_panel("structure", "architecture", "Architecture") %}
@@ -11,55 +11,55 @@
 {% if building.rooms %}
 {{ architecture_view(building.rooms, structure.article.title) }}
 {% else %}
-{{ empty_state("Aucune pièce consignée", "Aucune pièce ni aucun endroit de ce bâtiment n'est encore consigné." ~ dm_hint, "map") }}
+{{ empty_state("No Rooms Recorded", "No room or area of this building is recorded yet." ~ dm_hint, "map") }}
 {% endif %}
 </div>
 {% endcall %}
 {% if building.is_dwelling %}
-{% call tab_panel("structure", "habitants", "Habitants") %}
+{% call tab_panel("structure", "habitants", "Residents") %}
 <div class="structure">
 {% if building.household %}
 {{ household_view(building.household, structure.article.title) }}
 {% else %}
-{{ empty_state("Aucun habitant consigné", "Personne n'est encore rattaché à cette habitation." ~ dm_hint, "users") }}
+{{ empty_state("No Residents Recorded", "No one is tied to this dwelling yet." ~ dm_hint, "users") }}
 {% endif %}
 </div>
 {% endcall %}
 {% else %}
-{% call tab_panel("structure", "hierarchie", "Hiérarchie") %}
+{% call tab_panel("structure", "hierarchie", "Hierarchy") %}
 <div class="structure">
 {% if not hierarchy.empty %}
 {{ hierarchy_view(hierarchy, structure.article.title, False, 3) }}
 {% else %}
-{{ empty_state("Aucune hiérarchie consignée", "Personne n'est encore rattaché à ce bâtiment." ~ dm_hint, "users") }}
+{{ empty_state("No Hierarchy Recorded", "No one is tied to this building yet." ~ dm_hint, "users") }}
 {% endif %}
 </div>
 {% endcall %}
 {% endif %}
 {% else %}
-{% call tab_panel("structure", "territoire", "Territoire") %}
+{% call tab_panel("structure", "territoire", "Territory") %}
 <div class="structure" id="structure-territoire-body" data-territory>
 {% include "components/territory.html" %}
 </div>
 {% endcall %}
 
 {% if structure.inhabitants is not none %}
-{% call tab_panel("structure", "habitants", "Habitants") %}
+{% call tab_panel("structure", "habitants", "Inhabitants") %}
 <div class="structure">
 {% if structure.inhabitants.count %}
 {{ inhabitants_view(structure.inhabitants, structure.article.title) }}
 {% else %}
-{{ empty_state("Aucun habitant consigné", "Personne n'est encore rattaché à cette ville." ~ dm_hint, "users") }}
+{{ empty_state("No Inhabitants Recorded", "No one is tied to this city yet." ~ dm_hint, "users") }}
 {% endif %}
 </div>
 {% endcall %}
 {% else %}
-{% call tab_panel("structure", "hierarchie", "Hiérarchie") %}
+{% call tab_panel("structure", "hierarchie", "Hierarchy") %}
 <div class="structure">
 {% if not hierarchy.empty %}
 {{ hierarchy_view(hierarchy, structure.article.title, structure.mode == "organisation", 3) }}
 {% else %}
-{{ empty_state("Aucune hiérarchie consignée", "Personne n'est encore rattaché à cette " ~ ("organisation." if structure.mode == "organisation" else "rubrique.") ~ dm_hint, "users") }}
+{{ empty_state("No Hierarchy Recorded", "No one is tied to this " ~ ("organization." if structure.mode == "organisation" else "entry.") ~ dm_hint, "users") }}
 {% endif %}
 </div>
 {% endcall %}

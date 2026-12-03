@@ -5,13 +5,13 @@
 {%- endmacro %}
 
 {% macro visibility_pill(item) -%}
-{% if item.visibility == "mj" %}<span class="pill pill--muted">MJ seulement</span>{% endif %}
+{% if item.visibility == "mj" %}<span class="pill pill--muted">DM Only</span>{% endif %}
 {%- endmacro %}
 
 {% macro gm_notes(item) -%}
 {% if item.gm_notes %}
 <div class="gm-note">
-  <p class="gm-note__label">Notes du MJ</p>
+  <p class="gm-note__label">DM Notes</p>
   <p class="structure-note">{{ item.gm_notes }}</p>
 </div>
 {% endif %}
@@ -46,27 +46,27 @@
 {% macro place_details(card, mode) -%}
 <dl class="place-facts">
   <div><dt>Type</dt><dd>{{ card.kind_label }}</dd></div>
-  {% if card.location %}<div><dt>Emplacement</dt><dd>{{ card.location }}</dd></div>{% endif %}
-  {% if card.parent %}<div><dt>Dans</dt><dd>{{ card.parent.label }}</dd></div>{% endif %}
-  {% if mode in ("monde", "ville") and card.owner %}<div><dt>Propriétaire</dt><dd>{{ link_to(card.owner) }}</dd></div>{% endif %}
+  {% if card.location %}<div><dt>Location</dt><dd>{{ card.location }}</dd></div>{% endif %}
+  {% if card.parent %}<div><dt>In</dt><dd>{{ card.parent.label }}</dd></div>{% endif %}
+  {% if mode in ("monde", "ville") and card.owner %}<div><dt>Owner</dt><dd>{{ link_to(card.owner) }}</dd></div>{% endif %}
 </dl>
 {% if card.excerpt %}<div class="prose place-excerpt">{{ card.excerpt }}</div>{% endif %}
 {% if card.description %}<div class="prose place-excerpt">{{ card.description }}</div>{% endif %}
-{% if card.source %}<p class="structure-source">{{ ui("scroll") }}<span>Source : {{ link_to(card.source) }}</span></p>{% endif %}
+{% if card.source %}<p class="structure-source">{{ ui("scroll") }}<span>Source: {{ link_to(card.source) }}</span></p>{% endif %}
 {% if mode == "monde" %}
 <section class="place-section">
-  <h3 class="place-section__title">Organisations présentes</h3>
+  <h3 class="place-section__title">Organizations Present</h3>
   {% if card.organisations %}
   <ul class="chip-list">
     {% for organisation in card.organisations %}<li class="chip">{{ link_to(organisation) }}</li>{% endfor %}
   </ul>
   {% else %}
-  <p class="structure-empty">Aucune organisation n'est consignée ici.</p>
+  <p class="structure-empty">No organization is recorded here.</p>
   {% endif %}
 </section>
 <section class="place-section">
-  <h3 class="place-section__title">Personnes notables</h3>
-  {{ member_list(card.members, "Personnes notables de " ~ card.name, "Aucune personne notable n'est consignée ici.") }}
+  <h3 class="place-section__title">Notable People</h3>
+  {{ member_list(card.members, "Notable people of " ~ card.name, "No notable person is recorded here.") }}
 </section>
 {% endif %}
 {{ gm_notes(card) }}
@@ -82,7 +82,7 @@
     </span>
     <span class="place-card__pills">
       {{ visibility_pill(card) }}
-      {% if card.sub_places %}<span class="place-card__count">{{ card.sub_places | length }} {{ "lieu" if card.sub_places | length == 1 else "lieux" }}</span>{% endif %}
+      {% if card.sub_places %}<span class="place-card__count">{{ card.sub_places | length }} {{ "place" if card.sub_places | length == 1 else "places" }}</span>{% endif %}
     </span>
     {{ ui("chevron", "icon place-card__chevron") }}
   </summary>
@@ -90,23 +90,23 @@
     {{ place_details(card, mode) }}
     {% if card.children %}
     <section class="place-section">
-      <h3 class="place-section__title">Lieux contenus</h3>
+      <h3 class="place-section__title">Places Within</h3>
       <ul class="place-list place-list--nested">
         {% for child in card.children %}<li>{{ place_card(child, mode, structure) }}</li>{% endfor %}
       </ul>
     </section>
     {% elif card.sub_places %}
     <section class="place-section">
-      <h3 class="place-section__title">Lieux contenus</h3>
+      <h3 class="place-section__title">Places Within</h3>
       <ul class="chip-list">
         {% for sub in card.sub_places %}<li class="chip">{{ explore_link(sub, structure) }}</li>{% endfor %}
       </ul>
     </section>
     {% endif %}
     <div class="place-card__actions">
-      {% if card.explore_href %}<a class="btn btn--compact" href="{{ card.explore_href }}#territoire" hx-get="{{ structure.fragment_url }}?lieu={{ card.key }}" hx-target="#structure-territoire-body" hx-swap="innerHTML" hx-push-url="{{ card.explore_href }}#territoire">Explorer ce lieu</a>{% endif %}
-      {% if card.page_href %}<a class="btn btn--compact" href="{{ card.page_href }}"{{ card.page_href | boost }}>Page du lieu</a>{% endif %}
-      {% if card.href %}<a class="btn btn--compact" href="{{ card.href }}"{{ card.href | boost }}>Voir la fiche</a>{% endif %}
+      {% if card.explore_href %}<a class="btn btn--compact" href="{{ card.explore_href }}#territoire" hx-get="{{ structure.fragment_url }}?lieu={{ card.key }}" hx-target="#structure-territoire-body" hx-swap="innerHTML" hx-push-url="{{ card.explore_href }}#territoire">Explore This Place</a>{% endif %}
+      {% if card.page_href %}<a class="btn btn--compact" href="{{ card.page_href }}"{{ card.page_href | boost }}>Place Page</a>{% endif %}
+      {% if card.href %}<a class="btn btn--compact" href="{{ card.href }}"{{ card.href | boost }}>View Article</a>{% endif %}
     </div>
   </div>
 </details>
@@ -134,19 +134,19 @@
     <span class="tree__identity" id="noeud-{{ node.key }}">
       {% if node.member.href %}<a class="tree__name" href="{{ node.member.href }}"{{ node.member.href | boost }}>{{ node.member.name }}</a>{% else %}<span class="tree__name">{{ node.member.name }}</span>{% endif %}
       {% if node.member.title %}<span class="tree__title">{{ node.member.title }}</span>{% endif %}
-      {% if count %}<span class="visually-hidden">, {{ count }} {{ "subordonné direct" if count == 1 else "subordonnés directs" }}</span>{% endif %}
+      {% if count %}<span class="visually-hidden">, {{ count }} {{ "direct subordinate" if count == 1 else "direct subordinates" }}</span>{% endif %}
     </span>
     <span class="tree__pills">
-      {% if node.hidden %}<span class="pill pill--muted tree__more">{{ node.hidden }} {{ "subordonné" if node.hidden == 1 else "subordonnés" }} sur la fiche du lieu</span>{% endif %}
-      {% if node.scope %}<span class="pill tree__scope" title="Étendue du pouvoir">{{ node.scope }}</span>{% endif %}
-      {% if node.site %}<span class="pill pill--muted" title="Lieu d'affectation">{{ node.site }}</span>{% endif %}
-      {% if node.reports_to %}<span class="pill pill--muted">Relève de {{ node.reports_to }}</span>{% endif %}
+      {% if node.hidden %}<span class="pill pill--muted tree__more">{{ node.hidden }} {{ "subordinate" if node.hidden == 1 else "subordinates" }} on the place page</span>{% endif %}
+      {% if node.scope %}<span class="pill tree__scope" title="Scope of authority">{{ node.scope }}</span>{% endif %}
+      {% if node.site %}<span class="pill pill--muted" title="Posted at">{{ node.site }}</span>{% endif %}
+      {% if node.reports_to %}<span class="pill pill--muted">Reports to {{ node.reports_to }}</span>{% endif %}
       {{ visibility_pill(node.member) }}
     </span>
   </div>
   {% if node.source or node.member.gm_notes %}
   <div class="tree__extra">
-    {% if node.source %}<p class="structure-source">{{ ui("scroll") }}<span>Source : {{ node.source.label }}</span></p>{% endif %}
+    {% if node.source %}<p class="structure-source">{{ ui("scroll") }}<span>Source: {{ node.source.label }}</span></p>{% endif %}
     {{ gm_notes(node.member) }}
   </div>
   {% endif %}
@@ -186,32 +186,32 @@
 {% macro hierarchy_view(hierarchy, owner, organisation=False, heading=2) -%}
 {% set tree_ids = hierarchy.tree_ids %}
 {% if tree_ids %}
-<div class="structure-toolbar" role="group" aria-label="Arbre de la hiérarchie">
-  <button type="button" class="btn btn--compact" data-tree-all="expand" aria-controls="{{ tree_ids | join(' ') }}">Tout déplier</button>
-  <button type="button" class="btn btn--compact" data-tree-all="collapse" aria-controls="{{ tree_ids | join(' ') }}">Tout replier</button>
+<div class="structure-toolbar" role="group" aria-label="Hierarchy tree">
+  <button type="button" class="btn btn--compact" data-tree-all="expand" aria-controls="{{ tree_ids | join(' ') }}">Expand All</button>
+  <button type="button" class="btn btn--compact" data-tree-all="collapse" aria-controls="{{ tree_ids | join(' ') }}">Collapse All</button>
 </div>
 {% endif %}
 {% if hierarchy.heads %}
 <section class="tree-section" aria-labelledby="hierarchie-sommet">
-  <h{{ heading }} class="tree-section__title" id="hierarchie-sommet">Sommet</h{{ heading }}>
-  {{ tree(hierarchy.heads, "structure-sommet", "Sommet de la hiérarchie") }}
+  <h{{ heading }} class="tree-section__title" id="hierarchie-sommet">Top</h{{ heading }}>
+  {{ tree(hierarchy.heads, "structure-sommet", "Top of the hierarchy") }}
 </section>
 {% endif %}
 {% if hierarchy.branches %}
 <section class="tree-section" aria-labelledby="hierarchie-rattaches">
-  <h{{ heading }} class="tree-section__title" id="hierarchie-rattaches">Sous un supérieur extérieur au lieu</h{{ heading }}>
-  {{ tree(hierarchy.branches, "structure-rattaches", "Branches dont le supérieur est ailleurs") }}
+  <h{{ heading }} class="tree-section__title" id="hierarchie-rattaches">Under a Superior Outside This Place</h{{ heading }}>
+  {{ tree(hierarchy.branches, "structure-rattaches", "Branches whose superior is elsewhere") }}
 </section>
 {% endif %}
 {% if hierarchy.orphans %}
 <section class="tree-section" aria-labelledby="hierarchie-sans-superieur">
-  <h{{ heading }} class="tree-section__title" id="hierarchie-sans-superieur">Sans supérieur défini</h{{ heading }}>
-  {{ tree(hierarchy.orphans, "structure-sans-superieur", "Personnes sans supérieur défini") }}
+  <h{{ heading }} class="tree-section__title" id="hierarchie-sans-superieur">No Superior Set</h{{ heading }}>
+  {{ tree(hierarchy.orphans, "structure-sans-superieur", "People with no superior set") }}
 </section>
 {% endif %}
 {% if organisation and hierarchy.sites %}
 <section class="tree-section" aria-labelledby="hierarchie-lieux">
-  <h{{ heading }} class="tree-section__title" id="hierarchie-lieux">Hiérarchie complète par lieu</h{{ heading }}>
+  <h{{ heading }} class="tree-section__title" id="hierarchie-lieux">Full Hierarchy by Place</h{{ heading }}>
   <ul class="chip-list">
     {% for site in hierarchy.sites %}<li class="chip"><a href="{{ site.href }}#hierarchie"{{ site.href | boost }}>{{ site.label }}</a></li>{% endfor %}
   </ul>
@@ -219,8 +219,8 @@
 {% endif %}
 {% if hierarchy.staff %}
 <section class="tree-section" aria-labelledby="hierarchie-personnel">
-  <h{{ heading }} class="tree-section__title" id="hierarchie-personnel">Personnel</h{{ heading }}>
-  {{ staff_list(hierarchy.staff, "Personnel de " ~ owner) }}
+  <h{{ heading }} class="tree-section__title" id="hierarchie-personnel">Staff</h{{ heading }}>
+  {{ staff_list(hierarchy.staff, "Staff of " ~ owner) }}
 </section>
 {% endif %}
 {%- endmacro %}
@@ -236,7 +236,7 @@
     </span>
     <span class="place-card__pills">
       {{ visibility_pill(card) }}
-      {% if count %}<span class="place-card__count">{{ count }} {{ "lieu" if count == 1 else "lieux" }}</span>{% endif %}
+      {% if count %}<span class="place-card__count">{{ count }} {{ "place" if count == 1 else "places" }}</span>{% endif %}
     </span>
     {{ ui("chevron", "icon place-card__chevron") }}
   </summary>
@@ -245,31 +245,31 @@
     {% if card.description %}<div class="prose place-excerpt">{{ card.description }}</div>{% endif %}
     {% for section in card.sections %}
     <section class="place-section">
-      <h3 class="place-section__title">{{ section.title }}{% if section.visibility == "mj" %} <span class="pill pill--muted">MJ seulement</span>{% endif %}</h3>
+      <h3 class="place-section__title">{{ section.title }}{% if section.visibility == "mj" %} <span class="pill pill--muted">DM Only</span>{% endif %}</h3>
       <div class="prose place-excerpt">{{ section.html }}</div>
     </section>
     {% endfor %}
     {% if card.members %}
     <section class="place-section">
-      <h3 class="place-section__title">Personnes</h3>
-      {{ member_list(card.members, "Personnes de " ~ card.name, "") }}
+      <h3 class="place-section__title">People</h3>
+      {{ member_list(card.members, "People of " ~ card.name, "") }}
     </section>
     {% endif %}
     {{ gm_notes(card) }}
-    {% if not (card.excerpt or card.description or card.sections or card.members or card.children) %}<p class="structure-empty">Aucune description consignée.</p>{% endif %}
+    {% if not (card.excerpt or card.description or card.sections or card.members or card.children) %}<p class="structure-empty">No description recorded.</p>{% endif %}
     {% if card.children %}
-    <ul class="place-list place-list--nested" aria-label="Lieux de {{ card.name }}">
+    <ul class="place-list place-list--nested" aria-label="Places of {{ card.name }}">
       {% for child in card.children %}<li>{{ room_card(child) }}</li>{% endfor %}
     </ul>
     {% endif %}
-    {% if card.page_href %}<div class="place-card__actions"><a class="btn btn--compact" href="{{ card.page_href }}"{{ card.page_href | boost }}>Page du lieu</a></div>{% endif %}
+    {% if card.page_href %}<div class="place-card__actions"><a class="btn btn--compact" href="{{ card.page_href }}"{{ card.page_href | boost }}>Place Page</a></div>{% endif %}
   </div>
 </details>
 {%- endmacro %}
 
 {% macro architecture_view(rooms, owner) -%}
-{{ disclosure_toolbar("architecture-lieux", "Pièces et endroits de " ~ owner) }}
-<ul class="place-list" id="architecture-lieux" aria-label="Pièces et endroits de {{ owner }}">
+{{ disclosure_toolbar("architecture-lieux", "Rooms and areas of " ~ owner) }}
+<ul class="place-list" id="architecture-lieux" aria-label="Rooms and areas of {{ owner }}">
   {% for card in rooms %}<li>{{ room_card(card) }}</li>{% endfor %}
 </ul>
 {%- endmacro %}
@@ -277,14 +277,14 @@
 {% macro inhabitants_view(inhabitants, owner) -%}
 {% if inhabitants.leaders %}
 <section class="tree-section household-group" aria-labelledby="habitants-chefs">
-  <h3 class="tree-section__title" id="habitants-chefs">{{ "Chef de la ville" if inhabitants.leaders | length == 1 else "Chefs de la ville" }}</h3>
-  {{ member_list(inhabitants.leaders, "Chefs de " ~ owner, "") }}
+  <h3 class="tree-section__title" id="habitants-chefs">{{ "City Leader" if inhabitants.leaders | length == 1 else "City Leaders" }}</h3>
+  {{ member_list(inhabitants.leaders, "Leaders of " ~ owner, "") }}
 </section>
 {% endif %}
 {% for group in inhabitants.groups %}
 <section class="tree-section household-group" aria-labelledby="habitants-groupe-{{ loop.index }}">
   <h3 class="tree-section__title" id="habitants-groupe-{{ loop.index }}">{% if group.link %}{{ link_to(group.link) }}{% else %}{{ group.label }}{% endif %}</h3>
-  {{ member_list(group.members, group.label ~ " à " ~ owner, "") }}
+  {{ member_list(group.members, group.label ~ " in " ~ owner, "") }}
 </section>
 {% endfor %}
 {%- endmacro %}
@@ -294,7 +294,7 @@
 {% for group in groups %}
 <section class="tree-section household-group" aria-labelledby="habitants-{{ ids[group.key] }}">
   <h3 class="tree-section__title" id="habitants-{{ ids[group.key] }}">{{ group.label }}</h3>
-  {{ member_list(group.members, group.label ~ " de " ~ owner, "") }}
+  {{ member_list(group.members, group.label ~ " of " ~ owner, "") }}
 </section>
 {% endfor %}
 {%- endmacro %}

@@ -574,7 +574,7 @@ def test_gm_only_content_and_dm_notes_never_reach_players(
     assert "523" not in story.text
     for text in (
         "À vérifier",
-        "MJ seulement",
+        "DM Only",
         "Modifier",
         "Ajouter une partie",
     ):

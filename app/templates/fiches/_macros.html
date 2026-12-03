@@ -5,11 +5,11 @@
 {%- endmacro %}
 
 {% macro gm_pill(visibility) -%}
-{% if visibility == "mj" %}<span class="pill pill--muted">MJ seulement</span>{% endif %}
+{% if visibility == "mj" %}<span class="pill pill--muted">DM Only</span>{% endif %}
 {%- endmacro %}
 
 {% macro crumbs(home, home_label, items, current) -%}
-<nav class="breadcrumb" aria-label="Fil d'Ariane">
+<nav class="breadcrumb" aria-label="Breadcrumb">
   <ol>
     <li><a href="{{ home }}">{{ home_label }}</a></li>
     {% for item in items %}
@@ -36,7 +36,7 @@
 {% macro facts_panel(facts) -%}
 {% if facts %}
 <details class="fiche-panel reveal reveal-delay-1" open data-responsive-panel>
-  <summary>Informations clés {{ ui("chevron") }}</summary>
+  <summary>Key Facts {{ ui("chevron") }}</summary>
   <div class="fiche-panel__body">
     <dl class="facts">
       {% for label, value in facts %}<div><dt>{{ label }}</dt><dd>{{ link_to(value) }}</dd></div>{% endfor %}
@@ -58,7 +58,7 @@
 {% endfor %}
 {%- endmacro %}
 
-{% macro gm_notes(html, label="Notes du MJ") -%}
+{% macro gm_notes(html, label="DM Notes") -%}
 {% if html %}
 <section class="panel panel--gm prose-panel">
   <h2 class="panel__title">{{ label }}</h2>
@@ -80,7 +80,7 @@
       <span class="member__org">
         {%- if item.organisation %}{{ link_to(item.organisation) }}{% endif %}
         {%- if show_site and item.site %}{% if item.organisation %} · {% endif %}{{ link_to(item.site) }}{% endif %}
-        {%- if item.reports_to %}{% if item.organisation or (show_site and item.site) %} · {% endif %}Relève de {{ link_to(item.reports_to) }}{% endif -%}
+        {%- if item.reports_to %}{% if item.organisation or (show_site and item.site) %} · {% endif %}Reports to {{ link_to(item.reports_to) }}{% endif -%}
       </span>
       {% endif %}
     </span>
@@ -95,7 +95,7 @@
   <p><strong class="statblock__entry-name">{{ entry.name }}.</strong> {{ entry.html }}</p>
   {% if entry.spells %}
   <ul class="statblock__spells">
-    {% for label, names in entry.spells %}<li>{{ label }} : <em>{{ names }}</em></li>{% endfor %}
+    {% for label, names in entry.spells %}<li>{{ label }}: <em>{{ names }}</em></li>{% endfor %}
   </ul>
   {% endif %}
 </div>
@@ -104,20 +104,20 @@
 {% macro statblock(block) -%}
 <section class="statblock" aria-labelledby="statblock-{{ block.key }}">
   <header class="statblock__head">
-    <p class="statblock__eyebrow">Caractéristiques · MJ seulement</p>
+    <p class="statblock__eyebrow">Stat Block · DM Only</p>
     <h2 class="statblock__name" id="statblock-{{ block.key }}">{{ block.name }}</h2>
     {% if block.subtitle %}<p class="statblock__subtitle">{{ block.subtitle }}</p>{% endif %}
   </header>
   <div class="statblock__rule" aria-hidden="true"></div>
   <dl class="statblock__lines">
-    {% if block.armor %}<div><dt>Classe d'armure</dt><dd>{{ block.armor }}</dd></div>{% endif %}
-    {% if block.hit_points %}<div><dt>Points de vie</dt><dd>{{ block.hit_points }}</dd></div>{% endif %}
-    {% if block.speed %}<div><dt>Vitesse</dt><dd>{{ block.speed }}</dd></div>{% endif %}
+    {% if block.armor %}<div><dt>Armor Class</dt><dd>{{ block.armor }}</dd></div>{% endif %}
+    {% if block.hit_points %}<div><dt>Hit Points</dt><dd>{{ block.hit_points }}</dd></div>{% endif %}
+    {% if block.speed %}<div><dt>Speed</dt><dd>{{ block.speed }}</dd></div>{% endif %}
   </dl>
   {% if block.abilities %}
   <div class="statblock__rule" aria-hidden="true"></div>
   <table class="statblock__abilities">
-    <caption class="visually-hidden">Caractéristiques de {{ block.name }}</caption>
+    <caption class="visually-hidden">Ability scores of {{ block.name }}</caption>
     <thead><tr>{% for label, score, mod in block.abilities %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
     <tbody><tr>{% for label, score, mod in block.abilities %}<td>{{ score }} ({{ mod }})</td>{% endfor %}</tr></tbody>
   </table>
@@ -138,9 +138,9 @@
   {% endfor %}
   <footer class="statblock__credit">
     {% if block.credit %}
-    <p>Source : {{ block.source or block.credit.name }} · {{ block.credit.publisher }}{% if block.credit.licence %} · {{ block.credit.licence }}{% endif %} · <a href="/credits#{{ block.credit.anchor }}">Crédits</a></p>
+    <p>Source: {{ block.source or block.credit.name }} · {{ block.credit.publisher }}{% if block.credit.licence %} · {{ block.credit.licence }}{% endif %} · <a href="/credits#{{ block.credit.anchor }}">Credits</a></p>
     {% elif block.source %}
-    <p>Source : {{ block.source }} · <a href="/credits">Crédits</a></p>
+    <p>Source: {{ block.source }} · <a href="/credits">Credits</a></p>
     {% endif %}
   </footer>
 </section>

@@ -373,14 +373,14 @@ def test_clerge_lists_exactly_the_five_temples_with_links(
     run_import(db)
     page = dm_get(client, f"/mj/articles/{world.clerge.wa_id}")
     panel = territory_panel(page)
-    assert "Lieux contenus" in panel
+    assert "Places Within" in panel
     assert re.findall(r'data-place="([^"]+)"', panel) == list(TEMPLES)
     for key, article in world.temples.items():
         assert f'href="/mj/articles/{article.wa_id}"' in panel, key
     for name in ROOMS.values():
         assert name not in panel, name
     assert "Personnel" not in panel and "lieux</span>" not in panel
-    assert "Bâtiment" in panel and bare_numbers(panel) == []
+    assert "Building" in panel and bare_numbers(panel) == []
     for article in world.temples.values():
         assert f'href="/mj/articles/{article.wa_id}"' in page
 
@@ -428,20 +428,20 @@ def test_npcs_and_groups_render_with_stat_blocks_for_the_dm(
     berenike = dm_get(client, "/mj/pnj/berenike")
     for expected in (
         "Prélat président du conseil des prélats",
-        '<span class="pill pill--encounter">Rencontre campagne</span>',
+        '<span class="pill pill--encounter">Campaign Encounter</span>',
         'class="statblock"',
         "Warrior Priest",
         "Creature Codex (Kobold Press) · Kobold Press",
         BERENIKE_SHOWN,
         'href="/mj/lieux/temple-ares"',
-        "Relève de",
+        "Reports to",
     ):
         assert expected in berenike, expected
     kara = client.get("/mj/pnj/kara").text
     assert "War Priest" in kara and "Wizards of the Coast" in kara
     assert 'href="/mj/lieux/tertre-rouge"' in kara
     gardes = client.get("/mj/roles/temple-blanc-gardes").text
-    for expected in ("Gardes blancs", "Effectif", "environ 60", "Guard", "FP 1/8"):
+    for expected in ("Gardes blancs", "Headcount", "environ 60", "Guard", "CR 1/8"):
         assert expected in gardes, expected
     krateros = client.get(f"/mj/articles/{world.krateros.wa_id}").text
     assert "War Priest" in krateros and KRATEROS_SECRET in krateros
@@ -486,7 +486,7 @@ def test_nothing_dm_only_reaches_players(
         pages.append(response.text)
         assert response.status_code == (404 if visibility == "mj" else 200), path
     if visibility == "mj":
-        assert "Lieux contenus" not in clerge.text and "Berenike" not in clerge.text
+        assert "Places Within" not in clerge.text and "Berenike" not in clerge.text
     for page in pages:
         for hidden in (
             KRATEROS_SECRET,
@@ -494,8 +494,8 @@ def test_nothing_dm_only_reaches_players(
             "statblock",
             "War Priest",
             "Warrior Priest",
-            "MJ seulement",
-            "Notes du MJ",
+            "DM Only",
+            "DM Notes",
         ):
             assert hidden not in page, hidden
     for path in ("/mj/pnj/berenike", "/mj/lieux/temple-ares"):

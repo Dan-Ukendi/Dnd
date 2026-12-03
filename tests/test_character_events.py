@@ -192,7 +192,7 @@ def test_owner_reads_his_events_with_links_to_accessible_fiches_only(
         assert f'href="/joueur/articles/{table.city.wa_id}"' not in page
         assert "La Guilde des Aventuriers" in page
         assert "Évêque en secret." not in page
-        assert "Notes du MJ" not in page
+        assert "DM Notes" not in page
         assert "/evenements" not in page
         assert "person_article" not in page
         assert "Ajouter un événement" not in page

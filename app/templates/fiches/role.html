@@ -4,9 +4,9 @@
 {% block main_attrs %}data-section="personnage"{% endblock %}
 {% block content %}
 <div data-section="personnage" class="fiche-page">
-  {{ crumbs(home, "Accueil" if dm else "Mon personnage", [], page.name) }}
-  {% set pills %}<span class="pill">Fiche de groupe</span>{{ gm_pill(page.visibility) }}{% endset %}
-  {{ hero("Rôle", page.name, "", pills, "users") }}
+  {{ crumbs(home, "Home" if dm else "My Character", [], page.name) }}
+  {% set pills %}<span class="pill">Group Entry</span>{{ gm_pill(page.visibility) }}{% endset %}
+  {{ hero("Role", page.name, "", pills, "users") }}
   <div class="fiche-layout">
     {{ facts_panel(page.facts) }}
     <div class="fiche-main reveal reveal-delay-2">
@@ -19,8 +19,8 @@
       {{ sections(page.sections) }}
       {% if page.positions %}
       <section class="fiche-section" aria-labelledby="postes">
-        <h2 class="fiche-section__title" id="postes">Postes</h2>
-        {{ position_list(page.positions, "Postes tenus par ce rôle") }}
+        <h2 class="fiche-section__title" id="postes">Positions</h2>
+        {{ position_list(page.positions, "Positions held by this role") }}
       </section>
       {% endif %}
       {{ gm_notes(page.gm_notes) }}
