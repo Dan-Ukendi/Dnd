@@ -7,12 +7,30 @@ from typing import Any
 from app.models import Character, CharacterAction, CharacterPlayState, utcnow
 from app.services import dice
 
-SLOT_RE = re.compile(r"^emplacements?-de-(sorts?|magie-de-pacte|pacte)\b.*?\bniv(?:eau)?-(\d)\b")
-SPELL_LEVEL_RE = re.compile(r"^sorts?-niv-(\d)\b")
-CANTRIP_RE = re.compile(r"^sorts?-mineurs?\b")
-PARTIAL_SHORT_RE = re.compile(r"(\d+)-recuperees?-au-repos-court")
+# Official English terms written in dossiers and by the PDF import. The legacy French forms
+# are still read so that older data keeps working until it is converted.
+CANTRIP = "Cantrip"
+SPELL_LEVEL = "Level {level} Spell"
+RITUAL = "Ritual"
+RITUAL_ONLY = "Ritual Only"
+AT_WILL = "At Will"
+SHORT_REST = "Short Rest"
+LONG_REST = "Long Rest"
+PARTIAL_SHORT_REST = "Long Rest, {count} regained on a Short Rest"
+SPELL_SLOTS = "Spell Slots (Level {level})"
+PACT_SLOTS = "Pact Magic Slots (Level {level})"
+FREE_CAST = "{name} without a Spell Slot"
+FREE_CAST_USES = "Once per Long Rest without a Spell Slot"
+
+SLOT_RE = re.compile(
+    r"^(?:emplacements?-de-(sorts?|magie-de-pacte|pacte)\b.*?\bniv(?:eau)?"
+    r"|(spell|pact-magic)-slots?\b.*?\blevel)-(\d)\b"
+)
+SPELL_LEVEL_RE = re.compile(r"^(?:sorts?-niv|level)-(\d)\b")
+CANTRIP_RE = re.compile(r"^(?:sorts?-mineurs?|cantrips?)\b")
+PARTIAL_SHORT_RE = re.compile(r"(\d+)-(?:recuperees?-au-repos-court|regained-on-a-short-rest)")
 HIT_DICE_RE = re.compile(r"^\s*(\d{1,2})\s*d\s*(\d{1,2})\s*$", re.I)
-FREE_SUFFIX = "-sans-emplacement"
+FREE_SUFFIXES = ("-without-a-spell-slot", "-sans-emplacement")
 POOL_THRESHOLD = 6
 MAX_AMOUNT = 999
 MAX_HIT_DICE_SPENT = 20
@@ -47,8 +65,8 @@ def _recharge(recharge: str | None, total: int) -> tuple[int, bool]:
     partial = PARTIAL_SHORT_RE.search(text)
     if partial:
         return min(int(partial.group(1)), total), True
-    short = "repos-court" in text
-    return (total if short else 0), short or "repos-long" in text
+    short = "repos-court" in text or "short-rest" in text
+    return (total if short else 0), short or "repos-long" in text or "long-rest" in text
 
 
 @dataclass(frozen=True)
@@ -114,8 +132,8 @@ def sheet_of(character: Character) -> Sheet:
         slot = SLOT_RE.match(name_slug)
         pact = False
         if slot:
-            pact = "pacte" in slot.group(1)
-            key = f"{'pacte' if pact else 'sort'}-{slot.group(2)}"
+            pact = "pact" in (slot.group(1) or slot.group(2))
+            key = f"{'pacte' if pact else 'sort'}-{slot.group(3)}"
             if pact:
                 short_rest, long_rest = total, True
         else:
@@ -130,7 +148,7 @@ def sheet_of(character: Character) -> Sheet:
             entry.get("recharge"),
             short_rest,
             long_rest,
-            int(slot.group(2)) if slot else None,
+            int(slot.group(3)) if slot else None,
             pact,
         )
         (slots if slot else resources).append(pool)
@@ -350,8 +368,9 @@ def _free_resource(sheet: Sheet, action: CharacterAction) -> Pool | None:
     name = base_slug(action.name)
     for pool in sheet.resources:
         text = slug(pool.name)
-        if text.endswith(FREE_SUFFIX) and text[: -len(FREE_SUFFIX)] == name:
-            return pool
+        for suffix in FREE_SUFFIXES:
+            if text.endswith(suffix) and text[: -len(suffix)] == name:
+                return pool
     return None
 
 
@@ -360,7 +379,7 @@ def spell_info(sheet: Sheet, action: CharacterAction) -> SpellInfo | None:
     if not level:
         return None
     uses = slug(action.uses or "")
-    if "a-volonte" in uses:
+    if "a-volonte" in uses or "at-will" in uses:
         return SpellInfo(level, True, [])
     options = [
         CastOption(f"slot:{pool.key}", pool.label)
@@ -370,9 +389,10 @@ def spell_info(sheet: Sheet, action: CharacterAction) -> SpellInfo | None:
     free = _free_resource(sheet, action)
     if free is not None:
         options.append(CastOption(f"free:{free.key}", "Without a spell slot"))
-    if "rituel-uniquement" in slug(action.category or ""):
+    category = slug(action.category or "")
+    if "rituel-uniquement" in category or "ritual-only" in category:
         options = []
-    if "rituel" in slug(action.category or ""):
+    if "rituel" in category or "ritual" in category:
         options.append(CastOption("ritual", "As a Ritual"))
     return SpellInfo(level, False, options)
 

@@ -87,21 +87,21 @@ def test_parse_synthetic_sheet() -> None:
     assert sheet.name == "Brakka Pied-de-Fer"
     assert sheet.stats["armor_class"] == "18"
     assert sheet.stats["hit_points"] == "22"
-    assert sheet.stats["speed"] == "7,5 m"
+    assert sheet.stats["speed"] == "25 ft."
     assert sheet.stats["hit_dice"] == "2d10"
     assert sheet.info["abilities"][0]["save_proficient"] is True
     assert sheet.info["skills"] == [
-        {"label": "Athlétisme", "ability": "", "bonus": "+5", "proficient": True}
+        {"label": "Athletics", "ability": "", "bonus": "+5", "proficient": True}
     ]
     actions = {action["name"]: action for action in sheet.actions}
     assert actions["Battleaxe"]["hit"] == "+5"
-    assert actions["Battleaxe"]["damage"] == "1d8+3 tranchants"
+    assert actions["Battleaxe"]["damage"] == "1d8+3 Slashing"
     assert actions["Second Wind"]["kind"] == "bonus"
-    assert actions["Shield"]["category"] == "Sort niv. 1, rituel"
+    assert actions["Shield"]["category"] == "Level 1 Spell, Ritual"
     assert actions["Shield"]["kind"] == "reaction"
     resources = {pool["name"]: pool for pool in sheet.resources}
-    assert resources["Emplacements de sort (niveau 1)"]["uses"] == 2
-    assert resources["Second Wind"] == {"name": "Second Wind", "uses": 2, "recharge": "Repos long"}
+    assert resources["Spell Slots (Level 1)"]["uses"] == 2
+    assert resources["Second Wind"] == {"name": "Second Wind", "uses": 2, "recharge": "Long Rest"}
 
 
 def test_parse_rejects_non_pdf() -> None:
@@ -121,16 +121,16 @@ def test_parse_real_sheets(filename: str) -> None:
         assert sheet.stats["armor_class"] == "16"
         assert sheet.stats["hit_points"] == "28"
         assert sheet.stats["initiative"] == "+3"
-        assert resources["Emplacements de sort (niveau 1)"] == 3
+        assert resources["Spell Slots (Level 1)"] == 3
         assert resources["Channel Divinity"] == 2
         assert actions["Unarmed Strike"]["hit"] == "+2"
-        assert actions["Command"]["save"] == "SAG 13"
+        assert actions["Command"]["save"] == "WIS 13"
     else:
         assert sheet.stats["armor_class"] == "11"
         assert sheet.stats["hit_points"] == "24"
-        assert resources["Emplacements de magie de pacte (niveau 2)"] == 2
-        assert actions["Fire Bolt"]["damage"] == "1d10 feu"
-        assert actions["Fire Bolt"]["category"] == "Sort mineur"
+        assert resources["Pact Magic Slots (Level 2)"] == 2
+        assert actions["Fire Bolt"]["damage"] == "1d10 Fire"
+        assert actions["Fire Bolt"]["category"] == "Cantrip"
     assert len(sheet.info["abilities"]) == 6
 
 

@@ -30,6 +30,7 @@ from app.services import dice, rules_reference
 from app.services import play as play_rules
 from app.services import rolls as roll_rules
 from app.services.media import find_article
+from app.services.units import metric
 from app.worldanvil.bbcode import RenderContext, render_bbcode, to_plain_text
 
 RELATION_CATEGORIES: tuple[tuple[str, str], ...] = (
@@ -75,8 +76,8 @@ ACTION_FAMILIES: dict[str, tuple[tuple[str, str], ...]] = {
     "action": (("attack", "Attacks"), ("spell", "Spells"), ("other", "Other")),
     "bonus": (("spell", "Spells"), ("other", "Other")),
 }
-SPELL_CATEGORY_RE = re.compile(r"^sorts?(?:-|$)")
-ATTACK_CATEGORY_RE = re.compile(r"(?:^|-)attaques?(?:-|$)")
+SPELL_CATEGORY_RE = re.compile(r"^(?:sorts?|cantrips?|level-\d+-spell)(?:-|$)")
+ATTACK_CATEGORY_RE = re.compile(r"(?:^|-)(?:attaques?|attacks?)(?:-|$)")
 ACTION_ALIASES = {
     "action": "action",
     "bonus": "bonus",
@@ -1046,7 +1047,7 @@ def build_dossier(
             item.quantity,
             item.category,
             item.equipped,
-            render_bbcode(item.text, context),
+            render_bbcode(metric(item.text), context),
             article_href(item.article) if item.article is not None else None,
             _gm_html(item.gm_notes, context, dm),
         )
@@ -1055,7 +1056,9 @@ def build_dossier(
     combat = (profile.combat if profile else None) or {}
     stats = combat.get("stats", {})
     combat_stats = [
-        _combat_stat(key, label, str(stats[key])) for key, label in COMBAT_FIELDS if stats.get(key)
+        _combat_stat(key, label, metric(str(stats[key])))
+        for key, label in COMBAT_FIELDS
+        if stats.get(key)
     ]
     sheet = play_rules.sheet_of(character)
     resources = [
@@ -1072,10 +1075,10 @@ def build_dossier(
                 action.hit,
                 action.damage,
                 action.save,
-                action.range,
+                metric(action.range) or None,
                 action.uses,
                 action.concentration,
-                render_bbcode(action.text, context),
+                render_bbcode(metric(action.text), context),
                 action_family(action.category, action.hit),
                 action.id,
                 _hit_roll(action.hit),
@@ -1091,6 +1094,15 @@ def build_dossier(
         if key in by_kind
     ]
     details = combat.get("sheet") if isinstance(combat.get("sheet"), dict) else {}
+    shown = {
+        **details,
+        **{key: metric(str(details[key])) for key in ("senses", "defenses") if details.get(key)},
+        "identity": [
+            {**row, "value": metric(str(row.get("value", "")))}
+            for row in details.get("identity", [])
+            if isinstance(row, dict)
+        ],
+    }
     return Dossier(
         character=character,
         combat_stats=combat_stats,
@@ -1108,10 +1120,13 @@ def build_dossier(
         relations_edited_at=profile.relations_edited_at if profile else None,
         events_edited_at=profile.events_edited_at if profile else None,
         guest=character.is_guest,
-        sheet=details,
+        sheet=shown,
         rolls=roll_rules.build_rolls(details, stats),
         sheet_sections=[
-            (str(section.get("title", "")), render_bbcode(str(section.get("text", "")), context))
+            (
+                str(section.get("title", "")),
+                render_bbcode(metric(str(section.get("text", ""))), context),
+            )
             for section in details.get("sections", [])
         ],
     )

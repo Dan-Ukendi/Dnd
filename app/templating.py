@@ -35,6 +35,7 @@ from app.presentation import (
 )
 from app.sections import ADVENTURE_KEY, SECTIONS, SECTIONS_BY_KEY, section_of
 from app.security import get_csrf_token
+from app.services.units import metric
 from app.services.world import category_label
 
 APP_DIR = Path(__file__).resolve().parent
@@ -141,6 +142,7 @@ templates.env.filters.update(
         "natural_order": natural_order,
         "section_of": section_of,
         "boost": boost,
+        "metric": metric,
     }
 )
 templates.env.globals.update(

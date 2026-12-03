@@ -7,72 +7,54 @@ from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
 from app.services import dice
-from app.services.play import POOL_THRESHOLD, base_slug, slug
+from app.services.play import (
+    AT_WILL,
+    CANTRIP,
+    FREE_CAST,
+    FREE_CAST_USES,
+    LONG_REST,
+    PACT_SLOTS,
+    POOL_THRESHOLD,
+    RITUAL,
+    SHORT_REST,
+    SPELL_LEVEL,
+    SPELL_SLOTS,
+    base_slug,
+    slug,
+)
 
 MAX_PAGES = 20
 MAX_WEAPONS = 12
 MAX_SPELLS = 120
 ABILITIES = (
-    ("str", "FOR", "Force", "Strength"),
-    ("dex", "DEX", "Dextérité", "Dexterity"),
-    ("con", "CON", "Constitution", "Constitution"),
-    ("int", "INT", "Intelligence", "Intelligence"),
-    ("wis", "SAG", "Sagesse", "Wisdom"),
-    ("cha", "CHA", "Charisme", "Charisma"),
+    ("str", "STR", "Strength"),
+    ("dex", "DEX", "Dexterity"),
+    ("con", "CON", "Constitution"),
+    ("int", "INT", "Intelligence"),
+    ("wis", "WIS", "Wisdom"),
+    ("cha", "CHA", "Charisma"),
 )
-ABILITY_FR = {key.upper(): short for key, short, _, _ in ABILITIES}
+ABILITY_ABBREVIATIONS = frozenset(short for _, short, _ in ABILITIES)
 SKILLS = (
-    ("acrobatics", "Acrobaties"),
-    ("animal", "Dressage"),
-    ("arcana", "Arcanes"),
-    ("athletics", "Athlétisme"),
-    ("deception", "Tromperie"),
-    ("history", "Histoire"),
-    ("insight", "Intuition"),
+    ("acrobatics", "Acrobatics"),
+    ("animal", "Animal Handling"),
+    ("arcana", "Arcana"),
+    ("athletics", "Athletics"),
+    ("deception", "Deception"),
+    ("history", "History"),
+    ("insight", "Insight"),
     ("intimidation", "Intimidation"),
     ("investigation", "Investigation"),
-    ("medicine", "Médecine"),
+    ("medicine", "Medicine"),
     ("nature", "Nature"),
     ("perception", "Perception"),
-    ("performance", "Représentation"),
+    ("performance", "Performance"),
     ("persuasion", "Persuasion"),
     ("religion", "Religion"),
-    ("sleightofhand", "Escamotage"),
-    ("stealth", "Discrétion"),
-    ("survival", "Survie"),
+    ("sleightofhand", "Sleight of Hand"),
+    ("stealth", "Stealth"),
+    ("survival", "Survival"),
 )
-WORDS = {
-    "acid": "acide",
-    "bludgeoning": "contondants",
-    "cold": "froid",
-    "fire": "feu",
-    "force": "force",
-    "lightning": "foudre",
-    "necrotic": "nécrotiques",
-    "piercing": "perforants",
-    "poison": "poison",
-    "psychic": "psychiques",
-    "radiant": "radiants",
-    "slashing": "tranchants",
-    "thunder": "tonnerre",
-    "touch": "Contact",
-    "self": "Soi-même",
-    "sight": "Vue",
-    "unlimited": "Illimitée",
-    "cone": "cône",
-    "cube": "cube",
-    "sphere": "sphère",
-    "line": "ligne",
-    "radius": "rayon",
-    "cylinder": "cylindre",
-    "emanation": "émanation",
-    "darkvision": "Vision dans le noir",
-    "blindsight": "Vision aveugle",
-    "truesight": "Vision véritable",
-    "tremorsense": "Perception des vibrations",
-}
-WORD_RE = re.compile(r"\b(" + "|".join(WORDS) + r")\b", re.I)
-FEET_RE = re.compile(r"(\d+)\s*ft\.?", re.I)
 SAVE_RE = re.compile(r"^(STR|DEX|CON|INT|WIS|CHA)\s+(\d{1,2})$", re.I)
 SECTION_RE = re.compile(r"^===\s*(.+?)\s*===")
 LIMIT_RE = re.compile(r"^(.*?)\s*•\s*(\d{1,3})\s*/\s*(Long|Short) Rest", re.I)
@@ -123,24 +105,11 @@ def _clean(value: str) -> str:
     return value.replace("\r\n", "\n").replace("\r", "\n").replace("﻿", "").strip()
 
 
-def metric(text: str) -> str:
-    def convert(match: re.Match[str]) -> str:
-        metres = int(match.group(1)) * 3 / 10
-        number = f"{metres:g}".replace(".", ",")
-        return f"{number} m"
-
-    return FEET_RE.sub(convert, text)
-
-
-def french(text: str) -> str:
-    return metric(WORD_RE.sub(lambda match: WORDS[match.group(1).casefold()], text))
-
-
 def _save(value: str) -> str | None:
     match = SAVE_RE.match(value.strip())
     if match is None:
         return None
-    return f"{ABILITY_FR[match.group(1).upper()]} {match.group(2)}"
+    return f"{match.group(1).upper()} {match.group(2)}"
 
 
 def _clip(entry: dict[str, Any]) -> dict[str, Any]:
@@ -213,7 +182,7 @@ class _Builder:
         values = {
             "armor_class": self.get("ac"),
             "hit_points": self.get("maxhp"),
-            "speed": metric(speed),
+            "speed": speed,
             "initiative": _modifier(self.get("init")) or "",
             "spell_save_dc": self.get("spellsavedc0"),
             "spell_attack": _modifier(self.get("spellatkbonus0")) or "",
@@ -224,7 +193,7 @@ class _Builder:
 
     def _info(self) -> None:
         abilities = []
-        for key, short, label, english in ABILITIES:
+        for key, short, label in ABILITIES:
             score = self.get(key)
             if not score:
                 continue
@@ -234,14 +203,16 @@ class _Builder:
                     "label": label,
                     "score": score[:10],
                     "modifier": _modifier(self.get(f"{key}mod")),
-                    "save": _modifier(self.get(f"st {english.casefold()}")),
+                    "save": _modifier(self.get(f"st {label.casefold()}")),
                     "save_proficient": bool(self.get(f"{key}prof")),
                 }
             )
         skills = [
             {
                 "label": label,
-                "ability": ABILITY_FR.get(self.get(f"{key}mod").upper(), ""),
+                "ability": abbreviation
+                if (abbreviation := self.get(f"{key}mod").upper()) in ABILITY_ABBREVIATIONS
+                else "",
                 "bonus": bonus,
                 "proficient": bool(self.get(f"{key}prof")),
             }
@@ -252,7 +223,7 @@ class _Builder:
             "class_level": self.get("class level"),
             "species": self.get("race"),
             "proficiency_bonus": _modifier(self.get("profbonus")),
-            "senses": french(self.get("additionalsenses")),
+            "senses": self.get("additionalsenses"),
             "defenses": self.get("defenses"),
             "abilities": abilities,
             "skills": skills,
@@ -263,9 +234,9 @@ class _Builder:
         key = base_slug(name)
         if key in self.pools:
             return self.pools[key]
-        recharge = "Repos court" if rest.casefold() == "short" else "Repos long"
-        if recharge == "Repos long" and PARTIAL_SHORT_REST.search(text):
-            recharge = "Repos long, 1 récupérée au repos court"
+        recharge = SHORT_REST if rest.casefold() == "short" else LONG_REST
+        if recharge == LONG_REST and PARTIAL_SHORT_REST.search(text):
+            recharge = f"{LONG_REST}, 1 regained on a {SHORT_REST}"
         pool = {"name": name[:200], "uses": uses, "recharge": recharge, "text": text}
         self.pools[key] = pool
         return pool
@@ -377,10 +348,10 @@ class _Builder:
                 {
                     "kind": "action",
                     "name": names[index],
-                    "category": "Attaque",
+                    "category": "Attack",
                     "hit": _modifier(bonus) if save is None else None,
                     "save": save,
-                    "damage": french(damage) if damage else None,
+                    "damage": damage or None,
                     "text": notes,
                 }
             )
@@ -405,12 +376,8 @@ class _Builder:
         if match is None:
             return
         pact = match.group(2).casefold() == "pact"
-        name = (
-            f"Emplacements de magie de pacte (niveau {level})"
-            if pact
-            else f"Emplacements de sort (niveau {level})"
-        )
-        recharge = "Repos court" if pact else "Repos long"
+        name = (PACT_SLOTS if pact else SPELL_SLOTS).format(level=level)
+        recharge = SHORT_REST if pact else LONG_REST
         self.pools.setdefault(
             slug(name), {"name": name, "uses": int(match.group(1)), "recharge": recharge}
         )
@@ -427,39 +394,37 @@ class _Builder:
         name = re.sub(r"\s*\[[^\]]*\]", "", raw).strip()
         if not name:
             return
-        category = "Sort mineur" if level == 0 else f"Sort niv. {level}"
+        category = CANTRIP if level == 0 else SPELL_LEVEL.format(level=level)
         if ritual:
-            category += ", rituel"
+            category += f", {RITUAL}"
         notes = self.get(f"spellnotes{index}")
         free = level > 0 and "1/lr" in notes.casefold().replace(" ", "")
         key = slug(name)
         if free:
-            self._pool(f"{name} sans emplacement", 1, "long")["linked"] = True
+            self._pool(FREE_CAST.format(name=name), 1, "long")["linked"] = True
         if key in attacks:
-            attacks[key].update(category=category, range=french(self.get(f"spellrange{index}")))
+            attacks[key].update(category=category, range=self.get(f"spellrange{index}"))
             return
         if key in seen:
             if free:
-                seen[key]["uses"] = "1 fois par repos long sans emplacement"
+                seen[key]["uses"] = FREE_CAST_USES
             return
         save_hit = self.get(f"spellsavehit{index}")
         duration = self.get(f"spellduration{index}")
         cast_time = self.get(f"spellcastingtime{index}")
         text = []
         if cast_time and cast_time.casefold() not in CAST_KINDS:
-            text.append(f"Temps d'incantation : {cast_time}")
+            text.append(f"Casting Time: {cast_time}")
         if duration and duration.casefold() != "instantaneous":
-            text.append(f"Durée : {duration}")
+            text.append(f"Duration: {duration}")
         entry = {
             "kind": CAST_KINDS.get(cast_time.casefold(), "action"),
             "name": name,
             "category": category,
             "hit": _modifier(save_hit),
             "save": _save(save_hit),
-            "range": french(self.get(f"spellrange{index}")) or None,
-            "uses": "À volonté"
-            if level == 0
-            else ("1 fois par repos long sans emplacement" if free else None),
+            "range": self.get(f"spellrange{index}") or None,
+            "uses": AT_WILL if level == 0 else (FREE_CAST_USES if free else None),
             "concentration": duration.casefold().startswith("concentration"),
             "text": "\n\n".join(text),
         }
@@ -500,7 +465,7 @@ def _from_text(reader: PdfReader) -> ParsedSheet:
         match = pattern.search(text)
         if match:
             value = match.group(1).replace("−", "-")
-            stats[key] = metric(value) if key == "speed" else value
+            stats[key] = value
     return ParsedSheet(stats=stats)
 
 

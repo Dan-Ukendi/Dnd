@@ -15,7 +15,8 @@ from app.config import get_settings
 from app.models import Character, CharacterArticle, CharacterPlayState, Role, WaArticle
 from app.routes.play import get_rng
 from app.services import dice, play
-from app.services.dossiers import import_dossier
+from app.services.access import dm_render_context
+from app.services.dossiers import build_dossier, import_dossier
 from tests.factories import bare_numbers, csrf_token, login, make_article, make_character, make_user
 
 
@@ -645,3 +646,52 @@ def test_other_players_see_no_play_controls(client: TestClient, db: Session, tab
     assert "Occultiste." in page
     assert f"/jeu/{table.keator.id}" not in page and "data-roll" not in page
     assert "data-dice-scope" not in page
+
+
+ENGLISH = {
+    "character": "Khaetar Voss",
+    "combat": {
+        "hit_points": 24,
+        "hit_dice": "3d8",
+        "resources": [
+            {"name": "Spell Slots (Level 1)", "uses": 2, "recharge": "Long Rest"},
+            {"name": "Pact Magic Slots (Level 2)", "uses": 2, "recharge": "Short Rest"},
+            {
+                "name": "Channel Divinity",
+                "uses": 2,
+                "recharge": "Long Rest, 1 regained on a Short Rest",
+            },
+            {"name": "Misty Step without a Spell Slot", "uses": 1, "recharge": "Long Rest"},
+        ],
+    },
+    "actions": [
+        {"type": "action", "name": "Fire Bolt", "category": "Cantrip", "uses": "At Will"},
+        {"type": "action", "name": "Detect Magic", "category": "Level 1 Spell, Ritual"},
+        {"type": "action", "name": "Identify", "category": "Level 1 Spell, Ritual Only"},
+        {"type": "bonus", "name": "Misty Step", "category": "Level 2 Spell"},
+        {"type": "action", "name": "Battleaxe", "category": "Attack", "hit": "+5"},
+    ],
+}
+
+
+def test_official_english_terms_drive_slots_rituals_and_rests(db: Session, table: Table) -> None:
+    character = _imported(db, ENGLISH)
+    sheet = play.sheet_of(character)
+    assert [(pool.key, pool.label) for pool in sheet.slots] == [
+        ("sort-1", "Level 1"),
+        ("pacte-2", "Pact Magic, Level 2"),
+    ]
+    channel = sheet.pool("channel-divinity")
+    assert (channel.short_rest, channel.long_rest) == (1, True)
+    options = {
+        action.name: [option.value for option in play.spell_info(sheet, action).options]
+        for action in character.actions
+        if play.spell_info(sheet, action) and not play.spell_info(sheet, action).at_will
+    }
+    assert options["Detect Magic"] == ["slot:sort-1", "slot:pacte-2", "ritual"]
+    assert options["Identify"] == ["ritual"]
+    assert options["Misty Step"] == ["slot:pacte-2", "free:misty-step-without-a-spell-slot"]
+    assert play.spell_level(_action(character, "Fire Bolt").category) == 0
+    dossier = build_dossier(character, dm_render_context(db), lambda article: None)
+    families = {sub.key for group in dossier.action_groups for sub in group.subgroups}
+    assert {"spell", "attack"} <= families

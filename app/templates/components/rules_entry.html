@@ -2,10 +2,10 @@
 <div class="rules-entry">
   {% if entry.facts %}
   <dl class="rules-entry__facts">
-    {% for label, value in entry.facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+    {% for label, value in entry.facts %}<div><dt>{{ label }}</dt><dd>{{ value | metric }}</dd></div>{% endfor %}
   </dl>
   {% endif %}
-  {% if entry.description %}<p class="rules-entry__text">{{ entry.description }}</p>{% endif %}
-  {% if entry.higher_levels %}<p class="rules-entry__text"><strong>Aux niveaux supérieurs.</strong> {{ entry.higher_levels }}</p>{% endif %}
+  {% if entry.description %}<p class="rules-entry__text">{{ entry.description | metric }}</p>{% endif %}
+  {% if entry.higher_levels %}<p class="rules-entry__text"><strong>Using a Higher-Level Spell Slot.</strong> {{ entry.higher_levels | metric }}</p>{% endif %}
   {% if entry.source %}<p class="rules-entry__source">{{ entry.source }}</p>{% endif %}
 </div>

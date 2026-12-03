@@ -11,6 +11,7 @@ os.environ.update(
         "DATABASE_URL_UNPOOLED": "",
         "SECRET_KEY": "test-secret-key-0123456789abcdefghijklmnopqrstuvwxyz",
         "APP_ENV": "test",
+        "PASSWORDLESS_LOGIN": "false",
         "WA_APPLICATION_KEY": "test-application-key",
         "WA_AUTH_TOKEN": "test-auth-token",
         "WA_WORLD_ID": "11111111-1111-1111-1111-111111111111",
