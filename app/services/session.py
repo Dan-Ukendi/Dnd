@@ -5,7 +5,7 @@ records what they spend. Built from a `Dossier` (app/services/dossiers.py) and t
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from markupsafe import Markup
 
@@ -78,6 +78,9 @@ class PoolChip:
     pips: list[bool]
     large: bool
     is_slot: bool
+    consumable: bool = False
+    count_text: str = ""
+    full: bool = False
 
 
 @dataclass(frozen=True)
@@ -269,6 +272,9 @@ def _chip(pool: play_rules.PoolView) -> PoolChip:
         pool.pips,
         pool.large,
         pool.is_slot,
+        pool.consumable,
+        pool.count_text,
+        pool.full,
     )
 
 
@@ -433,7 +439,7 @@ def build_tiles(dossier: Dossier, context: RenderContext) -> list[ActionTile]:
                 else:
                     cost = f"Level {level} Slot" if level else "Spell Slot"
             elif resource is not None:
-                cost = f"{resource.left} / {resource.total}"
+                cost = resource.count_text
             else:
                 cost = action.uses or ""
 
@@ -669,8 +675,20 @@ def build_session(dossier: Dossier, context: RenderContext) -> SessionView:
         (key, label, sum(1 for tile in tiles if tile.economy == key)) for key, label in ECONOMY
     ]
     strip = build_strip(dossier, tiles, context)
+    # The inventory shows what is left of a consumable (potions drunk, vials thrown).
+    stock = {
+        play_rules.base_slug(pool.name): pool.left
+        for pool in (play.resources if play else [])
+        if pool.consumable
+    }
     items = sorted(
-        dossier.items, key=lambda item: 0 if (item.category or "").lower() == "money" else 1
+        (
+            replace(item, quantity=stock[play_rules.base_slug(item.name)])
+            if play_rules.base_slug(item.name) in stock
+            else item
+            for item in dossier.items
+        ),
+        key=lambda item: 0 if (item.category or "").lower() == "money" else 1,
     )
     return SessionView(
         character=dossier.character,

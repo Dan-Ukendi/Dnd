@@ -23,7 +23,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 {%- endmacro %}
 
 {% macro pips(pool) -%}
-{% if pool.large %}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% else %}<span class="pips" aria-label="{{ pool.left }} of {{ pool.total }} left">{% for full in pool.pips %}<span class="pip{% if not full %} pip--used{% endif %}"></span>{% endfor %}</span>{% endif %}
+{% if pool.consumable %}{% elif pool.large %}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% else %}<span class="pips" aria-label="{{ pool.left }} of {{ pool.total }} left">{% for full in pool.pips %}<span class="pip{% if not full %} pip--used{% endif %}"></span>{% endfor %}</span>{% endif %}
 {%- endmacro %}
 
 {% macro vitals(v, oob=False) -%}
@@ -101,9 +101,9 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 <li class="pool">
   <div class="pool__head">
     <span class="pool__name">{{ pool.label }}</span>
-    <span class="pool__count">{{ pool.left }} / {{ pool.total }}</span>
+    <span class="pool__count">{{ pool.count_text }}</span>
   </div>
-  {% if not pool.large %}{{ pips(pool) }}{% endif %}
+  {% if not pool.large and not pool.consumable %}{{ pips(pool) }}{% endif %}
   {% if pool.recharge %}<span class="pool__recharge">{{ pool.recharge }}</span>{% endif %}
   <form class="pool__form" {{ play_form("/jeu/" ~ cid ~ "/ressources/" ~ pool.key ~ "/utiliser") }}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -112,7 +112,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
     <input class="pool__amount" id="amount-{{ cid }}-{{ pool.key }}-{{ place }}" type="number" name="amount" min="1" max="{{ pool.total }}" value="1" inputmode="numeric">
     {% endif %}
     <button type="submit" class="btn btn--small" formaction="/jeu/{{ cid }}/ressources/{{ pool.key }}/utiliser" hx-post="/jeu/{{ cid }}/ressources/{{ pool.key }}/utiliser"{% if not pool.left %} disabled{% endif %}>Use</button>
-    <button type="submit" class="btn btn--small btn--quiet" formaction="/jeu/{{ cid }}/ressources/{{ pool.key }}/rendre" hx-post="/jeu/{{ cid }}/ressources/{{ pool.key }}/rendre"{% if pool.left == pool.total %} disabled{% endif %}>Restore</button>
+    <button type="submit" class="btn btn--small btn--quiet" formaction="/jeu/{{ cid }}/ressources/{{ pool.key }}/rendre" hx-post="/jeu/{{ cid }}/ressources/{{ pool.key }}/rendre"{% if pool.full %} disabled{% endif %}>{{ "Add 1" if pool.consumable else "Restore" }}</button>
   </form>
 </li>
 {%- endmacro %}
@@ -143,7 +143,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 <li class="recap{% if not pool.left %} recap--empty{% endif %}">
   <span class="recap__name">{{ pool.label }}</span>
   {% if not pool.large %}{{ pips(pool) }}{% endif %}
-  <span class="recap__count">{{ pool.left }} / {{ pool.total }}</span>
+  <span class="recap__count">{{ pool.count_text }}</span>
 </li>
 {%- endmacro %}
 
@@ -189,7 +189,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
   <form class="chip-form" {{ play_form("/jeu/" ~ cid ~ "/ressources/" ~ e.pool.key ~ "/utiliser") }}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="amount" value="{{ e.cost }}">
-    <button type="submit" class="res-chip" data-hold-sheet="{{ sheet_id }}" aria-label="Use {{ e.name }}, {{ e.pool.left }} of {{ e.pool.total }} left">
+    <button type="submit" class="res-chip" data-hold-sheet="{{ sheet_id }}" aria-label="Use {{ e.name }}, {{ e.pool.left }}{% if not e.pool.consumable %} of {{ e.pool.total }}{% endif %} left">
       <span class="res-chip__label">{{ e.name }}</span>{{ strip_count(e.pool) }}
     </button>
   </form>
@@ -203,7 +203,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 {%- endmacro %}
 
 {% macro strip_count(pool) -%}
-{% if pool.large %}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% else %}{{ pips(pool) }}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% endif %}
+{% if not pool.large %}{{ pips(pool) }}{% endif %}<span class="chip-count">{{ pool.count_text }}</span>
 {%- endmacro %}
 
 {% macro strip(view, oob=False) -%}
@@ -223,7 +223,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 {# Content of an entry's sheet: what is left, how to spend it, what it does, Restore. #}
 {% macro pool_detail(e, cid, oob=False) -%}
 <div class="pool-detail" id="pool-detail-{{ cid }}-{{ e.pool.key }}"{% if oob %} hx-swap-oob="true"{% endif %}>
-  <p class="pool-detail__left">{% if not e.pool.large %}{{ pips(e.pool) }}{% endif %}<strong>{{ e.pool.left }} / {{ e.pool.total }}</strong> left{% if e.recharge %}<span class="pool-detail__recharge">Recharge: {{ e.recharge }}</span>{% endif %}</p>
+  <p class="pool-detail__left">{% if not e.pool.large %}{{ pips(e.pool) }}{% endif %}{% if e.pool.consumable %}You have <strong>{{ e.pool.left }}</strong>{% else %}<strong>{{ e.pool.left }} / {{ e.pool.total }}</strong> left{% endif %}{% if e.recharge and not e.pool.consumable %}<span class="pool-detail__recharge">Recharge: {{ e.recharge }}</span>{% endif %}</p>
   {% if e.powers %}
   <ul class="pool-powers">
     {% for power in e.powers %}
@@ -260,7 +260,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
   <form class="pool-detail__restore" {{ play_form("/jeu/" ~ cid ~ "/ressources/" ~ e.pool.key ~ "/rendre") }}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="amount" value="1">
-    <button type="submit" class="btn btn--small btn--quiet"{% if e.pool.left == e.pool.total %} disabled{% endif %}>Restore 1</button>
+    <button type="submit" class="btn btn--small btn--quiet"{% if e.pool.full %} disabled{% endif %}>{{ "Add 1" if e.pool.consumable else "Restore 1" }}</button>
   </form>
 </div>
 {%- endmacro %}

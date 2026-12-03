@@ -7,9 +7,9 @@ method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ pid }}
 <li class="pool pool--{{ kind }}">
   <div class="pool__head">
     <span class="pool__name">{{ pool.name }}</span>
-    <span class="pool__count">{{ pool.left }} / {{ pool.total }}</span>
+    <span class="pool__count">{{ pool.count_text }}</span>
   </div>
-  {% if not pool.large %}
+  {% if not pool.large and not pool.consumable %}
   <span class="pool__pips" aria-hidden="true">{% for full in pool.pips %}<span class="pip{% if not full %} pip--used{% endif %}"></span>{% endfor %}</span>
   {% endif %}
   {% if pool.recharge %}<span class="pool__recharge">{{ pool.recharge }}</span>{% endif %}
@@ -20,7 +20,7 @@ method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ pid }}
     <input class="pool__amount" id="{{ pid }}-{{ pool.key }}-amount" type="number" name="amount" min="1" max="{{ pool.total }}" value="1" inputmode="numeric">
     {% endif %}
     <button type="submit" class="btn btn--small" formaction="{{ base }}/ressources/{{ pool.key }}/utiliser" hx-post="{{ base }}/ressources/{{ pool.key }}/utiliser"{% if not pool.left %} disabled{% endif %}>Use</button>
-    <button type="submit" class="btn btn--small btn--quiet" formaction="{{ base }}/ressources/{{ pool.key }}/rendre" hx-post="{{ base }}/ressources/{{ pool.key }}/rendre"{% if pool.left == pool.total %} disabled{% endif %}>Restore</button>
+    <button type="submit" class="btn btn--small btn--quiet" formaction="{{ base }}/ressources/{{ pool.key }}/rendre" hx-post="{{ base }}/ressources/{{ pool.key }}/rendre"{% if pool.full %} disabled{% endif %}>{{ "Add 1" if pool.consumable else "Restore" }}</button>
   </form>
 </li>
 {% endmacro %}

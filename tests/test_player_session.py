@@ -663,3 +663,57 @@ def test_spellcasters_get_spells_first_in_collapsible_levels(
     assert keys == ["level-0", "level-1", "rituals"]
     rituals = page.split('data-subgroup="rituals"')[1].split("</details>")[0]
     assert "Alarm" in rituals and "Sleep" not in rituals
+
+
+def test_consumables_show_how_many_are_left_and_can_grow(client: TestClient, db: Session) -> None:
+    make_user(db, "maitre", Role.DM)
+    character = make_character(db, "Lilith Akkadien", make_user(db, "lilith"))
+    data = copy.deepcopy(LILITH)
+    data["combat"]["resources"].append({"name": "Potion of Healing", "uses": 3})
+    data["inventory"].append({"name": "Potion of Healing", "quantity": 3})
+    data["actions"].append({"type": "bonus", "name": "Potion of Healing", "category": "Item"})
+    import_dossier(db, data)
+    db.refresh(character)
+    cid = character.id
+    login(client, "lilith")
+    use = f"/jeu/{cid}/ressources/potion-of-healing/utiliser"
+    add = f"/jeu/{cid}/ressources/potion-of-healing/rendre"
+
+    drunk = _message(_post(client, use, {"amount": 1}))
+    assert drunk["text"] == "Potion of Healing: 2 left." and drunk["undo"]["url"] == add
+    page = html.unescape(client.get("/joueur/actions").text)
+    chip = page.split("Items</h2>")[1].split("</section>")[0]
+    assert "× 2" in chip and "/ 3" not in chip and 'class="pips"' not in chip
+    sheet = re.search(rf'id="sheet-pool-{cid}-potion-of-healing".*?</dialog>', page, re.S)
+    assert "You have <strong>2</strong>" in sheet.group(0) and ">Add 1</button>" in sheet.group(0)
+    assert "Recharge" not in sheet.group(0)
+    tile = re.search(
+        rf'id="tile-{_action_id(character, "Potion of Healing")}".*?</li>', page, re.S
+    ).group(0)
+    assert "× 2" in tile and "2 / 3" not in tile
+    fiche = html.unescape(client.get("/joueur/fiche").text)
+    recap = re.search(rf'id="pl-res-{cid}-sheet".*?</section>', fiche, re.S).group(0)
+    assert "× 2" in recap and "2 / 3" not in recap
+    inventory = fiche.split('<span class="inventory__name">Potion of Healing')[1][:200]
+    assert "× 2" in inventory
+    resources = re.search(rf'id="sheet-resources-{cid}".*?</dialog>', fiche, re.S).group(0)
+    potion = resources.split("Potion of Healing")[1][:900]
+    assert "× 2" in potion and "Add 1" in potion
+
+    # No rest refills a consumable; a found potion can take the count past the starting stock.
+    _post(client, f"/jeu/{cid}/repos-long", {})
+    _post(client, f"/jeu/{cid}/repos-court", {"hit_dice": 0})
+    assert _state(db, character).resources_used["potion-of-healing"] == 1
+    for expected in (3, 4, 5):
+        assert _message(_post(client, add, {"amount": 1}))["text"] == (
+            f"Potion of Healing: {expected} left."
+        )
+    assert _state(db, character).resources_used["potion-of-healing"] == -2
+    assert "× 5" in html.unescape(client.get("/joueur/actions").text)
+    _post(client, use, {"amount": 5})
+    refused = _message(_post(client, use, {"amount": 1}))
+    assert refused["kind"] == "error" and refused["text"] == "No Potion of Healing left."
+    empty = html.unescape(client.get("/joueur/actions").text)
+    assert 'data-empty-toast="No Potion of Healing left."' in empty and "× 0" in empty
+    # A pool that recharges keeps « left / total ».
+    assert "1 / 1" in empty.split("Limited-Use Features</h2>")[1].split("</section>")[0]

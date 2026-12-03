@@ -100,6 +100,16 @@ class Pool:
     dawn_roll: str | None = None
 
     @property
+    def consumable(self) -> bool:
+        """A stock of items (potions, vials): no recharge, or the recharge « Consumable ».
+
+        It shows how many the character HAS (a plain count), no rest refills it, and it can grow
+        past the dossier's starting quantity when the character finds or buys more.
+        """
+        text = slug(self.recharge or "")
+        return not self.is_slot and (not text or text.startswith("consumable"))
+
+    @property
     def is_slot(self) -> bool:
         return self.level is not None
 
@@ -111,7 +121,7 @@ class Pool:
 
     @property
     def is_large(self) -> bool:
-        return self.total > POOL_THRESHOLD
+        return self.total > POOL_THRESHOLD and not self.consumable
 
 
 @dataclass(frozen=True)
@@ -202,11 +212,20 @@ def _used(state: CharacterPlayState | None, pool: Pool) -> int:
         return 0
     store = state.slots_used if pool.is_slot else state.resources_used
     value = (store or {}).get(pool.key, 0)
-    return min(max(value, 0), pool.total) if isinstance(value, int) else 0
+    return min(max(value, _least_used(pool)), pool.total) if isinstance(value, int) else 0
+
+
+def _least_used(pool: Pool) -> int:
+    """Lowest « used » count: below zero for a consumable, which can exceed its starting stock."""
+    return min(pool.total - MAX_AMOUNT, 0) if pool.consumable else 0
+
+
+def _left_text(pool: Pool, left: int) -> str:
+    return f"{left} left" if pool.consumable else f"{left} / {pool.total}"
 
 
 def _set_used(state: CharacterPlayState, pool: Pool, used: int) -> None:
-    used = min(max(used, 0), pool.total)
+    used = min(max(used, _least_used(pool)), pool.total)
     if pool.is_slot:
         state.slots_used = {**(state.slots_used or {}), pool.key: used}
     else:
@@ -364,10 +383,12 @@ def spend(character: Character, key: str, amount: int = 1) -> str:
     state = state_of(character)
     left = pool.total - _used(state, pool)
     if amount > left:
-        raise PlayError(f"Not enough {pool.name} left ({left} / {pool.total}).")
+        if pool.consumable and not left:
+            raise PlayError(f"No {display_name(pool.name)} left.")
+        raise PlayError(f"Not enough {pool.name} left ({_left_text(pool, left)}).")
     _set_used(state, pool, _used(state, pool) + amount)
     _touch(state)
-    return f"{pool.name}: {left - amount} / {pool.total}."
+    return f"{pool.name}: {_left_text(pool, left - amount)}."
 
 
 def restore(character: Character, key: str, amount: int = 1) -> str:
@@ -375,11 +396,11 @@ def restore(character: Character, key: str, amount: int = 1) -> str:
     amount = _amount(amount)
     state = state_of(character)
     used = _used(state, pool)
-    if not used:
+    if used <= _least_used(pool):
         raise PlayError(f"{pool.name} is already full.")
     _set_used(state, pool, used - amount)
     _touch(state)
-    return f"{pool.name}: {pool.total - _used(state, pool)} / {pool.total}."
+    return f"{pool.name}: {_left_text(pool, pool.total - _used(state, pool))}."
 
 
 @dataclass(frozen=True)
@@ -483,6 +504,17 @@ class PoolView:
     recharge: str | None
     large: bool
     is_slot: bool = False
+    consumable: bool = False
+
+    @property
+    def count_text(self) -> str:
+        """A plain count for a stock of consumables, « 2 / 3 » for a pool that recharges."""
+        return f"× {self.left}" if self.consumable else f"{self.left} / {self.total}"
+
+    @property
+    def full(self) -> bool:
+        """Nothing to give back (a consumable can always grow)."""
+        return not self.consumable and self.left >= self.total
 
     @property
     def pips(self) -> list[bool]:
@@ -528,6 +560,7 @@ def _pool_view(pool: Pool, state: CharacterPlayState | None) -> PoolView:
         pool.recharge,
         pool.is_large,
         pool.is_slot,
+        pool.consumable,
     )
 
 
