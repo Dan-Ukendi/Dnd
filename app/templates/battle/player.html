@@ -2,6 +2,6 @@
 {% from "components/ui.html" import page_head %}
 {% block title %}Combat{% endblock %}
 {% block content %}
-{{ page_head(battle.name if battle else "Combat", eyebrow="Champ de bataille") }}
+{{ page_head(battle.name if battle else "Combat", eyebrow="Battlefield") }}
 {% include "battle/_player_view.html" %}
 {% endblock %}

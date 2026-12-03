@@ -205,7 +205,7 @@ def dm_add_guest(
     except BattleError as exc:
         raise HTTPException(status_code=404) from exc
     db.commit()
-    flash(request, f"{character.name} rejoint le combat.")
+    flash(request, f"{character.name} joins the battle.")
     return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
 
 

@@ -212,7 +212,7 @@ def test_guests_join_new_battles_and_can_be_removed(client: TestClient, db: Sess
 
     db.delete(tokens["Brakka"])
     db.commit()
-    assert "Ajouter Brakka au combat" in client.get(f"/mj/combat/{battle.id}").text
+    assert "Add Brakka to the Battle" in client.get(f"/mj/combat/{battle.id}").text
     token = csrf_token(client, f"/mj/combat/{battle.id}")
     response = client.post(
         f"/mj/combat/{battle.id}/invites/{guest.id}",

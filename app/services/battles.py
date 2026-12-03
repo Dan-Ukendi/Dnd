@@ -31,11 +31,11 @@ class TokenColor:
 
 
 ENEMY_COLORS = (
-    TokenColor("noir", "Noir", "#111111"),
-    TokenColor("vert", "Vert", "#2f9e44"),
-    TokenColor("violet", "Violet", "#7b2cbf"),
+    TokenColor("noir", "Black", "#111111"),
+    TokenColor("vert", "Green", "#2f9e44"),
+    TokenColor("violet", "Purple", "#7b2cbf"),
     TokenColor("orange", "Orange", "#e8590c"),
-    TokenColor("bleu", "Bleu", "#1c7ed6"),
+    TokenColor("bleu", "Blue", "#1c7ed6"),
 )
 ENEMY_COLOR_BY_KEY = {color.key: color for color in ENEMY_COLORS}
 

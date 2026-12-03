@@ -1,15 +1,15 @@
 {% from "components/ui.html" import empty_state %}
 <div id="battle-view" class="battle-view" hx-get="/joueur/combat/vue" hx-trigger="every 3s" hx-swap="outerHTML">
   {% if token is none %}
-  {{ empty_state("Aucun combat", "Aucun combat n'est en cours pour votre personnage.", "map") }}
+  {{ empty_state("No Battle", "No battle is running for your character.", "map") }}
   {% elif window is none %}
-  {{ empty_state("En attente", "Votre personnage n'est pas encore placé sur la carte.", "map") }}
+  {{ empty_state("Waiting", "Your character is not on the map yet.", "map") }}
   {% else %}
   <div class="battle-map battle-map--player">
-    <img src="/joueur/combat/carte?fenetre={{ window.key }}&amp;v={{ battle.map.image_sha256[:12] }}" alt="Les environs de votre personnage">
+    <img src="/joueur/combat/carte?fenetre={{ window.key }}&amp;v={{ battle.map.image_sha256[:12] }}" alt="Your character's surroundings">
     <div class="battle-grid" data-battle-grid data-cols="{{ window.cols }}" data-rows="{{ window.rows }}">
       {% for other in tokens %}
-      {% set label = other.label if other.character_id else "Adversaire" %}
+      {% set label = other.label if other.character_id else "Enemy" %}
       <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}" data-color="{{ other.color }}" data-col="{{ other.col - window.col }}" data-row="{{ other.row - window.row }}"{% if other.facing is not none %} data-facing="{{ other.facing }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"></span>
       {% endfor %}
     </div>

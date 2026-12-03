@@ -165,7 +165,7 @@ def test_dm_creates_a_battle_in_three_steps(
         "/mj/combat/nouveau",
         params={"carte": battle_map.id, "etape": "noms", "noir": "2", "bleu": "1", "vert": "x"},
     ).text
-    assert re.findall(r'name="nom" value="([^"]+)"', step3) == ["Noir 1", "Noir 2", "Bleu 1"]
+    assert re.findall(r'name="nom" value="([^"]+)"', step3) == ["Black 1", "Black 2", "Blue 1"]
     response = client.post(
         "/mj/combat",
         data={
@@ -186,7 +186,7 @@ def test_dm_creates_a_battle_in_three_steps(
         ("Zilvra", "#9a9a9a", "medium"),
         ("Khaetar", "#c0392b", "medium"),
         ("Troll", "#111111", "medium"),
-        ("Noir", "#111111", "medium"),
+        ("Black", "#111111", "medium"),
         ("Dragon", "#1c7ed6", "medium"),
     ]
     party = tokens(db, battle)
@@ -240,19 +240,19 @@ def test_players_see_the_newest_active_battle(
     place(db, newer, {"Zilvra": (20, 20), "Dragon": (21, 21)})
     login(client, "alice")
     page = client.get("/joueur/combat").text
-    assert "Combat 2" in page and "fenetre=12-12-16-12" in page and "Adversaire" in page
+    assert "Combat 2" in page and "fenetre=12-12-16-12" in page and "Enemy" in page
     dm = other_client
     login(dm, "maitre")
     assert post_form(dm, f"/mj/combat/{newer.id}/terminer", {}).status_code == 303
-    assert "Visible des joueurs" in dm.get(f"/mj/combat/{battle.id}").text
+    assert "Visible to Players" in dm.get(f"/mj/combat/{battle.id}").text
     page = client.get("/joueur/combat").text
     assert "Combat 1" in page and "fenetre=0-0-16-12" in page
     assert post_form(dm, f"/mj/combat/{newer.id}/reprendre", {}).status_code == 303
     assert "Combat 2" in client.get("/joueur/combat").text
     post_form(dm, f"/mj/combat/{newer.id}/terminer", {})
     post_form(dm, f"/mj/combat/{battle.id}/terminer", {})
-    assert "Aucun combat" in client.get("/joueur/combat").text
-    assert "Aucun combat en cours" in dm.get("/mj/combat").text
+    assert "No Battle" in client.get("/joueur/combat").text
+    assert "No Battle Running" in dm.get("/mj/combat").text
 
 
 def test_dm_places_and_moves_a_token(client: TestClient, db: Session, battle: Battle) -> None:
@@ -379,11 +379,11 @@ def test_unplaced_player_and_player_without_battle(
 ) -> None:
     login(client, "alice")
     page = client.get("/joueur/combat").text
-    assert "pas encore placé" in page and "data-battle-token" not in page
+    assert "not on the map yet" in page and "data-battle-token" not in page
     assert client.get("/joueur/combat/carte", params={"fenetre": "0-0-16-12"}).status_code == 404
     make_user(db, "carl")
     login(other_client, "carl")
-    assert "Aucun combat" in other_client.get("/joueur/combat").text
+    assert "No Battle" in other_client.get("/joueur/combat").text
 
 
 def test_player_view_works_in_passwordless_mode(
@@ -465,7 +465,7 @@ def test_dm_adds_a_missing_played_character(
     db.commit()
     login(client, "maitre")
     page = client.get(f"/mj/combat/{battle.id}").text
-    assert "Ajouter Lilith Akkadien au combat" in page
+    assert "Add Lilith Akkadien to the Battle" in page
     response = client.post(
         f"/mj/combat/{battle.id}/invites/{lilith.id}",
         data={"csrf_token": csrf_token(client)},
