@@ -16,7 +16,7 @@
   </a>
   {% endif %}
   <div class="fiche-hero__content">
-    <div class="eyebrow">{{ "Guest character" if dossier.guest else "My character" }}</div>
+    <div class="eyebrow">My character</div>
     <h1 class="fiche-hero__title">{{ character.name }}</h1>
     {% if lead %}<p class="fiche-hero__tagline">{{ lead }}</p>{% endif %}
     {% if sheet_pdf %}
@@ -45,14 +45,13 @@
 </details>
 {% endif %}
 
-{% if not dossier.guest %}
 <section class="hub-group" aria-labelledby="hub-who">
   <h2 class="hub-group__title" id="hub-who">Who you are</h2>
   <ul class="hub-list">
     {{ hub_row("/joueur/profil/histoire", "Story", "Backstory, key events, journal", "quill") }}
     {{ hub_row("/joueur/profil/relations", "Relationships", "Family, allies, acquaintances, enemies", "users") }}
     {{ hub_row("/joueur/profil/identite", "Identity", "Appearance, personality, themes", "portrait") }}
-    {% if view.sheet_sections %}{{ hub_row("/joueur/profil/aptitudes", "Features & Proficiencies", "Languages, proficiencies, class and species features", "scroll") }}{% endif %}
+    {{ hub_row("/joueur/profil/aptitudes", "Features & Proficiencies", "Languages, proficiencies, class and species features", "scroll") }}
   </ul>
 </section>
 <section class="hub-group" aria-labelledby="hub-world">
@@ -64,15 +63,6 @@
     {{ hub_row("/joueur/chronologie", "Chronology", "The history of the world and the campaign", "hourglass") }}
   </ul>
 </section>
-{% elif view.identity_rows or view.identity_sections or view.sheet_sections %}
-<section class="hub-group" aria-labelledby="hub-who">
-  <h2 class="hub-group__title" id="hub-who">Who you are</h2>
-  <ul class="hub-list">
-    {% if view.identity_rows or view.identity_sections %}{{ hub_row("/joueur/profil/identite", "Identity", "Appearance, personality, themes", "portrait") }}{% endif %}
-    {% if view.sheet_sections %}{{ hub_row("/joueur/profil/aptitudes", "Features & Proficiencies", "Languages, proficiencies, class and species features", "scroll") }}{% endif %}
-  </ul>
-</section>
-{% endif %}
 {% else %}
 {{ page_head("Profile", eyebrow="Welcome, " ~ current_user.display_name) }}
 {{ empty_state("No Character Yet", "Your DM has not given you a character yet. Come back after the next session.", "mask") }}

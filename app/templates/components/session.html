@@ -254,7 +254,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
   {% endif %}
   {% if t.facts %}
   <dl class="sheet-facts">
-    {% for label, value in t.facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+    {% for label, value in t.facts %}<div{% if value | length > 24 %} class="sheet-facts__wide"{% endif %}><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
   </dl>
   {% endif %}
   {{ record(t, cid) }}

@@ -155,13 +155,13 @@ def test_upload_creates_a_guest_with_actions(client: TestClient, db: Session) ->
     db.commit()
     client.cookies.clear()
     login(client, "brakka")
-    assert "Guest character" in client.get("/joueur/profil").text
+    assert "My character" in client.get("/joueur/profil").text
     page = client.get("/joueur/actions").text
     assert "Battleaxe" in page and "d20 + 5" in page and "data-roll" not in page
     assert f'action="/jeu/{character.id}/' in page
     assert "2 / 2" in page
-    assert client.get("/joueur/profil/relations").status_code == 404
-    assert client.get("/joueur/profil/histoire").status_code == 404
+    assert client.get("/joueur/profil/relations").status_code == 200
+    assert client.get("/joueur/profil/histoire").status_code == 200
 
 
 def test_second_guest_gets_a_distinct_login(client: TestClient, db: Session) -> None:

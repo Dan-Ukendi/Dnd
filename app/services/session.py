@@ -31,8 +31,13 @@ GROUPS: tuple[tuple[str, str], ...] = (
     ("feature", "Features"),
 )
 IDENTITY_SECTIONS = ("Appearance", "Personality", "Themes", "Allies & Organizations")
+# A fact is one sentence: it stops at the first full stop followed by a new sentence, another
+# bold label or the end. Rules text written on the same line stays rules text (full width).
 FACT_RE = re.compile(
-    r"\[b\](Casting Time|Components|Duration):\[/b\]\s*(.+?)\.(?=\s*\[b\]|\s*\n|\s*$)"
+    r"\[b\](Casting Time|Components|Duration):\[/b\]\s*(.+?)\.(?=\s+[A-Z\[]|\s*\n|\s*$)"
+)
+INLINE_HIGHER_RE = re.compile(
+    r"(?<=\S)[ \t]+(?=\[b\](?:Using a Higher-Level Spell Slot|Cantrip Upgrade):?\[/b\])", re.I
 )
 HIGHER_RE = re.compile(
     r"^\[b\](Using a Higher-Level Spell Slot|Cantrip Upgrade):?\[/b\]:?\s*", re.I
@@ -223,14 +228,14 @@ def _split_text(
     higher_label: str | None = None
     higher: list[str] = []
     notes: list[str] = []
-    for paragraph in re.split(r"\n\s*\n", text or ""):
+    for paragraph in re.split(r"\n\s*\n", INLINE_HIGHER_RE.sub("\n\n", text or "")):
         paragraph = paragraph.strip()
         if not paragraph:
             continue
         found = FACT_RE.findall(paragraph)
         if found and paragraph.startswith("[b]"):
             facts.extend((label, metric(value)) for label, value in found)
-            rest = FACT_RE.sub("", paragraph).strip(" .")
+            rest = FACT_RE.sub("", paragraph).strip()
             if rest:
                 rules.append(rest)
             continue

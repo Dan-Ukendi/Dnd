@@ -324,7 +324,7 @@
   {{ action_groups_block() }}
 {% endcall %}
 
-{% if not dossier.guest %}
+{% if true %}
 {% call tab_panel(prefix, "relations", "Relationships") %}
   {% if editable %}
   {% if dossier.relations_edited_at %}

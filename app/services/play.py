@@ -31,6 +31,8 @@ CANTRIP_RE = re.compile(r"^(?:sorts?-mineurs?|cantrips?)\b")
 PARTIAL_SHORT_RE = re.compile(r"(\d+)-(?:recuperees?-au-repos-court|regained-on-a-short-rest)")
 HIT_DICE_RE = re.compile(r"^\s*(\d{1,2})\s*d\s*(\d{1,2})\s*$", re.I)
 FREE_SUFFIXES = ("-without-a-spell-slot", "-sans-emplacement")
+# « Dawn, 1d3 regained »: the amount the player rolls with physical dice after a Long Rest.
+DAWN_ROLL_RE = re.compile(r"\b(\d{1,2}d\d{1,2}(?:\s*[+-]\s*\d{1,2})?)\b", re.I)
 POOL_THRESHOLD = 6
 MAX_AMOUNT = 999
 MAX_HIT_DICE_SPENT = 20
@@ -66,7 +68,18 @@ def _recharge(recharge: str | None, total: int) -> tuple[int, bool]:
     if partial:
         return min(int(partial.group(1)), total), True
     short = "repos-court" in text or "short-rest" in text
-    return (total if short else 0), short or "repos-long" in text or "long-rest" in text
+    # DM's rule: a Long Rest ends at dawn, so pools that recharge « at dawn » come back with it.
+    long = "repos-long" in text or "long-rest" in text or "dawn" in text or "aube" in text
+    return (total if short else 0), short or long
+
+
+def _dawn_roll(recharge: str | None) -> str | None:
+    """Dice the pool regains at dawn (« Dawn, 1d3 regained »), None when it comes back whole."""
+    text = (recharge or "").casefold()
+    if "dawn" not in text and "aube" not in text:
+        return None
+    match = DAWN_ROLL_RE.search(text)
+    return re.sub(r"\s+", " ", match.group(1)) if match else None
 
 
 @dataclass(frozen=True)
@@ -79,6 +92,7 @@ class Pool:
     long_rest: bool
     level: int | None = None
     pact: bool = False
+    dawn_roll: str | None = None
 
     @property
     def is_slot(self) -> bool:
@@ -150,6 +164,7 @@ def sheet_of(character: Character) -> Sheet:
             long_rest,
             int(slot.group(3)) if slot else None,
             pact,
+            None if slot else _dawn_roll(entry.get("recharge")),
         )
         (slots if slot else resources).append(pool)
     slots.sort(key=lambda pool: (pool.level or 0, pool.pact))
@@ -316,12 +331,19 @@ def long_rest(character: Character) -> RestReport:
     state.current_hp = None
     state.temp_hp = 0
     state.hit_dice_used = 0
+    to_roll = []
     for pool in sheet.slots + sheet.resources:
-        if pool.long_rest:
-            _set_used(state, pool, 0)
+        if not pool.long_rest:
+            continue
+        if pool.dawn_roll and _used(state, pool):
+            # Players roll physical dice: the app never rolls the charges regained at dawn.
+            to_roll.append(f"roll {pool.dawn_roll} for {pool.name} and restore that many")
+            continue
+        _set_used(state, pool, 0)
     _touch(state)
     hp = f": {sheet.max_hp} HP" if sheet.max_hp is not None else ""
-    return RestReport(f"Long Rest finished{hp}, spell slots and resources recovered.")
+    rolled = f" At dawn, {'; '.join(to_roll)}." if to_roll else ""
+    return RestReport(f"Long Rest finished{hp}, spell slots and resources recovered.{rolled}")
 
 
 def _pool(sheet: Sheet, key: str) -> Pool:

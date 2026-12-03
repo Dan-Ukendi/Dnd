@@ -1574,3 +1574,45 @@ button.is-pending::after {
 .sheet-text .prose > :last-child {
   margin-bottom: 0;
 }
+
+/* Sheets: text always uses the whole width and wraps (no squeezed column, no overflow) */
+
+.sheet__body,
+.action-sheet,
+.action-sheet > *,
+.sheet-text,
+.sheet-text .prose {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.action-sheet {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sheet-facts__wide {
+  grid-column: 1 / -1;
+}
+
+.sheet-facts dd,
+.roll-info dd,
+.sheet__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.roll-info dd {
+  flex: 1 1 10rem;
+}
+
+.sheet__body .prose table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.inventory__item .prose,
+.identity-section .prose {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

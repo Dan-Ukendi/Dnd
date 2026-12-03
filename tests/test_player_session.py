@@ -377,18 +377,29 @@ def test_profile_hub_and_reading_pages(client: TestClient, lilith: Character) ->
     assert client.get("/joueur/profil/inconnu").status_code == 404
 
 
-def test_guests_get_a_reduced_profile(client: TestClient, db: Session) -> None:
+def test_guests_get_the_full_profile_with_clean_empty_states(
+    client: TestClient, db: Session
+) -> None:
     guest = make_user(db, "ska")
     character = make_character(db, "Ska", guest)
     character.is_guest = True
     db.commit()
-    import_dossier(db, {**copy.deepcopy(LILITH), "character": "Ska"})
+    data = {
+        "character": "Ska",
+        "combat": copy.deepcopy(LILITH["combat"]),
+        "actions": copy.deepcopy(LILITH["actions"]),
+    }
+    import_dossier(db, data)
     login(client, "ska")
     hub = client.get("/joueur/profil").text
-    assert "/joueur/profil/histoire" not in hub and "/joueur/profil/identite" in hub
-    assert "/joueur/profil/aptitudes" in hub
-    assert client.get("/joueur/profil/aptitudes").status_code == 200
-    assert client.get("/joueur/profil/histoire").status_code == 404
+    assert "My character" in hub and "Guest character" not in hub
+    for page in ("histoire", "relations", "identite", "aptitudes"):
+        assert f'href="/joueur/profil/{page}"' in hub
+        assert client.get(f"/joueur/profil/{page}").status_code == 200
+    assert "Story Not Yet Written" in client.get("/joueur/profil/histoire").text
+    assert "No Relationships Recorded" in client.get("/joueur/profil/relations").text
+    assert "Identity Not Recorded" in client.get("/joueur/profil/identite").text
+    assert "Nothing Recorded Yet" in client.get("/joueur/profil/aptitudes").text
     assert client.get("/joueur/actions").status_code == 200
 
 
@@ -410,7 +421,14 @@ def test_magic_item_actions_are_tiles_with_their_own_charges(
     character = make_character(db, "Lilith Akkadien", make_user(db, "lilith"))
     data = copy.deepcopy(LILITH)
     data["combat"]["resources"].append(
-        {"name": "Anneau d'argent des Akkadien (charges)", "uses": 3, "recharge": "Dawn"}
+        {
+            "name": "Anneau d'argent des Akkadien (charges)",
+            "uses": 3,
+            "recharge": "Dawn, 1d3 regained",
+        }
+    )
+    data["combat"]["resources"].append(
+        {"name": "Le Joug de Malvaar (Murmure)", "uses": 1, "recharge": "Dawn"}
     )
     data["actions"] += [
         {
@@ -450,9 +468,25 @@ def test_magic_item_actions_are_tiles_with_their_own_charges(
     )
     assert used.status_code == 200
     assert _state(db, character).resources_used == {"anneau-d-argent-des-akkadien-charges": 1}
-    _post(client, f"/jeu/{character.id}/repos-long", {})
+    _post(client, f"/jeu/{character.id}/ressources/le-joug-de-malvaar-murmure/utiliser", {})
+    assert _state(db, character).resources_used["le-joug-de-malvaar-murmure"] == 1
+    # A Long Rest ends at dawn: whole pools come back; rolled charges are the player's dice.
+    rest = _message(_post(client, f"/jeu/{character.id}/repos-long", {}))
     after_rest = _state(db, character).resources_used
+    assert after_rest["le-joug-de-malvaar-murmure"] == 0
     assert after_rest["anneau-d-argent-des-akkadien-charges"] == 1
+    assert (
+        "At dawn, roll 1d3 for Anneau d'argent des Akkadien (charges) and restore that many."
+        in rest["text"]
+    )
+    full = _message(_post(client, f"/jeu/{character.id}/repos-long", {}))
+    assert "roll 1d3" in full["text"]
+    _post(
+        client,
+        f"/jeu/{character.id}/ressources/anneau-d-argent-des-akkadien-charges/rendre",
+        {"amount": 1},
+    )
+    assert "roll" not in _message(_post(client, f"/jeu/{character.id}/repos-long", {}))["text"]
 
 
 def test_every_player_page_keeps_the_bottom_bar(
@@ -498,3 +532,35 @@ def test_sheets_are_plain_dialogs_that_leave_the_bar_usable(
     assert "showModal" not in sheets and ".bottom-nav__item" in sheets
     styles = client.get("/static/css/session.css").text
     assert "inset: auto 0 calc(var(--bottom-nav-height) + env(safe-area-inset-bottom)) 0;" in styles
+
+
+def test_rules_text_written_after_the_facts_stays_full_width_text(
+    client: TestClient, db: Session
+) -> None:
+    make_user(db, "maitre", Role.DM)
+    character = make_character(db, "Lilith Akkadien", make_user(db, "lilith"))
+    data = copy.deepcopy(LILITH)
+    data["actions"].append(
+        {
+            "type": "bonus",
+            "name": "Hunter's Mark",
+            "category": "Level 1 Spell",
+            "damage": "+1d6 Force",
+            "range": "90 ft.",
+            "text": "[b]Components:[/b] V. [b]Duration:[/b] Concentration, up to 1 hour. She marks "
+            "one creature within 90 ft. of her. It takes extra damage. [b]Using a Higher-Level "
+            "Spell Slot:[/b] up to 8 hours with a level 3-4 slot.",
+        }
+    )
+    import_dossier(db, data)
+    db.refresh(character)
+    login(client, "lilith")
+    page = client.get("/joueur/actions").text
+    mark = _action_id(character, "Hunter's Mark")
+    sheet = re.search(rf'id="sheet-action-{mark}".*?</dialog>', page, re.S).group(0)
+    facts = re.search(r'<dl class="sheet-facts">(.*?)</dl>', sheet, re.S).group(1)
+    assert "<dd>Concentration, up to 1 hour</dd>" in facts and "She marks" not in facts
+    assert 'class="sheet-facts__wide"><dt>Duration' in facts
+    effect = sheet.split('class="sheet-text"')[1]
+    assert "She marks one creature within 27 m of her. It takes extra damage." in effect
+    assert "Using a Higher-Level Spell Slot</h3>" in sheet and "up to 8 hours" in sheet

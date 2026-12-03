@@ -23,7 +23,7 @@
 <div class="fiche-main reveal reveal-delay-1">
 {# DM area only: players see their character through the Session and Profile pages. #}
 {% set sheet_tabs = [("fiche", "Sheet"), ("actions", "Actions")] %}
-{% if not dossier.guest %}{% set sheet_tabs = sheet_tabs + [("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")] %}{% endif %}
+{% set sheet_tabs = sheet_tabs + [("relations", "Relationships"), ("histoire", "Story"), ("inventaire", "Inventory")] %}
 {% call tabs(guest_prefix, dossier.character.name ~ "'s dossier", sheet_tabs) %}
 {% call tab_panel(guest_prefix, "fiche", "Sheet", "fiche") %}
 <div class="dice-scope prose" data-dice-scope>
