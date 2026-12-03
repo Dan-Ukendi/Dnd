@@ -1,3 +1,4 @@
+import colorsys
 import hashlib
 import io
 import re
@@ -28,21 +29,30 @@ class TokenColor:
     key: str
     label: str
     color: str
+    mark: str = ""
 
 
+# One colour system for every token (2026-12-04). The four groups never share a colour, and a
+# token never takes a colour already on the map of its battle (`_free_color`). Enemy types avoid
+# red, orange, brown and gray (the players' side) and carry a letter, shown on the token, so
+# they can be told apart without seeing colours.
 ENEMY_COLORS = (
-    TokenColor("noir", "Black", "#111111"),
-    TokenColor("vert", "Green", "#2f9e44"),
-    TokenColor("violet", "Purple", "#7b2cbf"),
-    TokenColor("orange", "Orange", "#e8590c"),
-    TokenColor("bleu", "Blue", "#1c7ed6"),
+    TokenColor("noir", "Black", "#111111", "A"),
+    TokenColor("bleu", "Blue", "#1864ab", "B"),
+    TokenColor("jaune", "Yellow", "#ffe600", "C"),
+    TokenColor("vert", "Green", "#2b8a3e", "D"),
+    TokenColor("violet", "Purple", "#9c36b5", "E"),
+    TokenColor("cyan", "Cyan", "#00e5ff", "F"),
 )
 ENEMY_COLOR_BY_KEY = {color.key: color for color in ENEMY_COLORS}
+ENEMY_MARKS = {color.color: color.mark for color in ENEMY_COLORS}
+# Enemy colours of battles created before 2026-12-04 keep a letter too.
+ENEMY_MARKS |= {"#2f9e44": "D", "#7b2cbf": "E", "#e8590c": "G", "#1c7ed6": "B"}
 
-
-PARTY_COLORS = {"zilvra": "#9a9a9a", "khaetar": "#c0392b"}
-PLAYER_COLORS = ("#d0bfff", "#ffd8a8", "#96f2d7", "#ffa8a8", "#748ffc", "#c0eb75")
-GUEST_COLORS = ("#f2c94c", "#e64980", "#15aabf", "#8d5524", "#f8f9fa", "#a9e34b")
+# Fixed colour of a played character, by lower-cased first name: nobody else ever gets it.
+PARTY_COLORS = {"zilvra": "#9a9a9a", "khaetar": "#c0392b", "lilith": "#d0bfff"}
+PLAYER_COLORS = ("#ffd8a8", "#96f2d7", "#748ffc", "#c0eb75")
+GUEST_COLORS = ("#e64980", "#20c997", "#f8f9fa", "#ff922b")
 
 
 @dataclass(frozen=True)
@@ -418,10 +428,57 @@ def party_color(db: Session, character: Character) -> str:
     return PLAYER_COLORS[index % len(PLAYER_COLORS)]
 
 
+def _generated_color(number: int) -> str:
+    """A spare colour when every listed one is on the map: light tints, golden-angle hues."""
+    red, green, blue = colorsys.hls_to_rgb((number * 0.381966) % 1.0, 0.8, 0.9)
+    return f"#{round(red * 255):02x}{round(green * 255):02x}{round(blue * 255):02x}"
+
+
+def _free_color(battle: Battle, character: Character, preferred: str) -> str:
+    """The character's colour, or the next one nobody holds: never one already in the battle,
+    never an enemy colour, never the fixed colour of another played character."""
+    own = PARTY_COLORS.get(_first_name(character).casefold()) if not character.is_guest else None
+    blocked = {token.color.lower() for token in battle.tokens}
+    blocked |= {color.color for color in ENEMY_COLORS}
+    blocked |= {color for color in PARTY_COLORS.values() if color != own}
+    for candidate in (preferred, *PLAYER_COLORS, *GUEST_COLORS):
+        if candidate not in blocked:
+            return candidate
+    number = 0
+    while _generated_color(number) in blocked:
+        number += 1
+    return _generated_color(number)
+
+
+def token_mark(token: BattleToken) -> str:
+    """The letter printed on a token: the enemy type's letter, or the character's initial."""
+    if token.character_id is None:
+        return ENEMY_MARKS.get(token.color.lower(), "")
+    return next((char.upper() for char in token.label if char.isalnum()), "")
+
+
+def token_ink(color: str) -> str:
+    """`dark` when the letter must be dark to stay readable on the token colour."""
+    try:
+        red, green, blue = (int(color[index : index + 2], 16) for index in (1, 3, 5))
+    except ValueError:
+        return "light"
+    return "dark" if 0.299 * red + 0.587 * green + 0.114 * blue > 140 else "light"
+
+
+def shown_enemy_types(counts: dict[str, int], wanted: int = 1) -> int:
+    """How many enemy types the wizard shows: one, plus those added or already filled."""
+    filled = max(
+        (index + 1 for index, color in enumerate(ENEMY_COLORS) if counts.get(color.key)),
+        default=1,
+    )
+    return min(max(wanted, filled, 1), len(ENEMY_COLORS))
+
+
 def _party_token(db: Session, battle: Battle, character: Character, taken: set[str]) -> BattleToken:
     token = BattleToken(
         label=_unique(_first_name(character), taken),
-        color=party_color(db, character),
+        color=_free_color(battle, character, party_color(db, character)),
         size="medium",
         character_id=character.id,
         position=len(battle.tokens),
@@ -464,7 +521,7 @@ def guest_color(db: Session, character: Character) -> str:
 def _guest_token(db: Session, battle: Battle, character: Character, taken: set[str]) -> BattleToken:
     token = BattleToken(
         label=_unique(" ".join(character.name.split())[:LABEL_LENGTH], taken),
-        color=guest_color(db, character),
+        color=_free_color(battle, character, guest_color(db, character)),
         size="medium",
         character_id=character.id,
         position=len(battle.tokens),

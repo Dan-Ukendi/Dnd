@@ -44,7 +44,7 @@
       <span>{{ token.label }} (dead)</span>
       {% else %}
       {% if not token.placed %}
-      <button type="button" class="battle-token battle-token--{{ token.size }}" data-battle-token="{{ token.id }}" data-color="{{ token.color }}" title="{{ token.label }}" aria-label="{{ token.label }}"></button>
+      <button type="button" class="battle-token battle-token--{{ token.size }}" data-battle-token="{{ token.id }}" data-color="{{ token.color }}" data-mark="{{ token_mark(token) }}" data-ink="{{ token_ink(token.color) }}" title="{{ token.label }}" aria-label="{{ token.label }}"></button>
       {% endif %}
       <span>{{ token.label }}</span>
       {% if token.placed and token.character_id is none %}
@@ -62,7 +62,7 @@
     <img src="/mj/combat/{{ battle.id }}/carte?v={{ battle.map.image_sha256[:12] }}" alt="Battle map" draggable="false">
     <div class="battle-grid" data-battle-grid data-cols="{{ battle.cols }}" data-rows="{{ battle.rows }}">
       {% for token in battle.tokens if token.placed %}
-      <button type="button" class="battle-token battle-token--{{ token.size }}" data-battle-token="{{ token.id }}" data-color="{{ token.color }}" data-col="{{ token.col }}" data-row="{{ token.row }}"{% if token.facing is not none %} data-facing="{{ token.facing }}"{% endif %} title="{{ token.label }}" aria-label="{{ token.label }}"></button>
+      <button type="button" class="battle-token battle-token--{{ token.size }}" data-battle-token="{{ token.id }}" data-color="{{ token.color }}" data-mark="{{ token_mark(token) }}" data-ink="{{ token_ink(token.color) }}" data-col="{{ token.col }}" data-row="{{ token.row }}"{% if token.facing is not none %} data-facing="{{ token.facing }}"{% endif %} title="{{ token.label }}" aria-label="{{ token.label }}"></button>
       {% endfor %}
     </div>
   </div>

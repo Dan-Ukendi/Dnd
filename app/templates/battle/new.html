@@ -4,7 +4,7 @@
 {% block content %}
 {% set leads = {
   1: "Step 1 of 3: choose the battle map.",
-  2: "Step 2 of 3: choose how many tokens of each color stand for the enemies. Zilvra (gray) and Khaetar (red) are always added.",
+  2: "Step 2 of 3: say how many enemies of one type fight, then add another type when the enemies differ. Each type gets its own color and letter; the player characters are always added, each with its own color.",
   3: "Step 3 of 3: name each enemy token (for example “Troll” or “Dragon”).",
 } %}
 {{ page_head("New Battle", eyebrow="Battle Plan", lead=leads[step]) }}
@@ -39,14 +39,18 @@
 {% if step == 2 %}
 <form method="get" action="/mj/combat/nouveau" class="form panel">
   <input type="hidden" name="carte" value="{{ map.id }}">
-  <input type="hidden" name="etape" value="noms">
-  {% for color in colors %}
+  {% for color in colors[:shown] %}
   <div class="field battle-count">
-    <label for="nombre-{{ color.key }}"><span class="battle-token" data-token-swatch data-color="{{ color.color }}"></span>{{ color.label }}</label>
+    <label for="nombre-{{ color.key }}"><span class="battle-token" data-token-swatch data-color="{{ color.color }}" data-mark="{{ color.mark }}" data-ink="{{ token_ink(color.color) }}"></span>Enemy type {{ color.mark }} ({{ color.label }}): number of tokens</label>
     <input id="nombre-{{ color.key }}" type="number" name="{{ color.key }}" min="0" max="{{ max_per_color }}" step="1" inputmode="numeric" value="{{ counts[color.key] }}">
   </div>
   {% endfor %}
-  <button type="submit" class="btn btn--primary">Continue</button>
+  <div class="battle-actions">
+    {% if shown < colors|length %}
+    <button type="submit" class="btn" name="types" value="{{ shown + 1 }}">Add Another Enemy Type</button>
+    {% endif %}
+    <button type="submit" class="btn btn--primary" name="etape" value="noms">Continue</button>
+  </div>
 </form>
 
 {% else %}
@@ -59,12 +63,12 @@
   </div>
   {% for color, label in enemies %}
   <div class="field battle-count">
-    <label for="ennemi-{{ loop.index }}"><span class="battle-token" data-token-swatch data-color="{{ color.color }}"></span>{{ color.label }}</label>
+    <label for="ennemi-{{ loop.index }}"><span class="battle-token" data-token-swatch data-color="{{ color.color }}" data-mark="{{ color.mark }}" data-ink="{{ token_ink(color.color) }}"></span>Type {{ color.mark }} ({{ color.label }})</label>
     <input type="hidden" name="couleur" value="{{ color.key }}">
     <input id="ennemi-{{ loop.index }}" type="text" name="nom" value="{{ label }}" maxlength="60" autocomplete="off">
   </div>
   {% else %}
-  <p class="muted">No enemies: only Zilvra and Khaetar will be on the map.</p>
+  <p class="muted">No enemies: only the player characters will be on the map.</p>
   {% endfor %}
   <div class="battle-actions">
     <a class="btn" href="/mj/combat/nouveau?carte={{ map.id }}{% for color in colors %}&amp;{{ color.key }}={{ counts[color.key] }}{% endfor %}">Change the Numbers</a>

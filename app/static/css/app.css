@@ -5517,6 +5517,32 @@ a.autolink:focus-visible {
   pointer-events: none;
 }
 
+.battle-token[data-mark]::before {
+  content: attr(data-mark);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.battle-token[data-ink="dark"]::before {
+  color: #111111;
+}
+
+.battle-token--small[data-mark]::before {
+  font-size: 0.55rem;
+}
+
+.battle-grid .battle-token[data-mark]::before {
+  font-size: calc(var(--cell-width) * 0.3);
+}
+
 .battle-token--self {
   outline: 3px solid var(--gold-bright);
   outline-offset: 2px;

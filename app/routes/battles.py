@@ -24,6 +24,7 @@ from app.services.battles import (
     player_token,
     player_window,
     resume_battle,
+    shown_enemy_types,
     visible_tokens,
 )
 from app.templating import flash, render
@@ -79,7 +80,11 @@ def dm_new_battle(request: Request, db: DbSession, dm: CurrentDm) -> Response:
     if battle_map is None:
         context.update(step=1, maps=list_maps(db))
     elif params.get("etape") != "noms":
-        context.update(step=2, map=battle_map, counts=enemy_counts(dict(params)))
+        counts = enemy_counts(dict(params))
+        wanted = int(params["types"]) if params.get("types", "").isdigit() else 1
+        context.update(
+            step=2, map=battle_map, counts=counts, shown=shown_enemy_types(counts, wanted)
+        )
     else:
         counts = enemy_counts(dict(params))
         context.update(

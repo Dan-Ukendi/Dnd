@@ -159,8 +159,18 @@ def test_dm_creates_a_battle_in_three_steps(
     thumbnail = client.get(f"/mj/combat/cartes/{battle_map.id}/apercu")
     assert thumbnail.status_code == 200 and thumbnail.headers["content-type"] == "image/webp"
     step2 = client.get("/mj/combat/nouveau", params={"carte": battle_map.id}).text
-    for key in ("noir", "vert", "violet", "orange", "bleu"):
-        assert f'name="{key}"' in step2
+    assert re.findall(r'type="number" name="(\w+)"', step2) == ["noir"]
+    assert 'name="types" value="2"' in step2 and "Add Another Enemy Type" in step2
+    more = client.get(
+        "/mj/combat/nouveau", params={"carte": battle_map.id, "noir": "2", "types": "3"}
+    ).text
+    assert re.findall(r'type="number" name="(\w+)"', more) == ["noir", "bleu", "jaune"]
+    assert 'name="noir" min="0" max="12" step="1" inputmode="numeric" value="2"' in more
+    every = client.get("/mj/combat/nouveau", params={"carte": battle_map.id, "types": "99"}).text
+    assert len(re.findall(r'type="number" name="(\w+)"', every)) == 6
+    assert "Add Another Enemy Type" not in every
+    kept = client.get("/mj/combat/nouveau", params={"carte": battle_map.id, "vert": "1"}).text
+    assert re.findall(r'type="number" name="(\w+)"', kept) == ["noir", "bleu", "jaune", "vert"]
     step3 = client.get(
         "/mj/combat/nouveau",
         params={"carte": battle_map.id, "etape": "noms", "noir": "2", "bleu": "1", "vert": "x"},
@@ -187,17 +197,19 @@ def test_dm_creates_a_battle_in_three_steps(
         ("Khaetar", "#c0392b", "medium"),
         ("Troll", "#111111", "medium"),
         ("Black", "#111111", "medium"),
-        ("Dragon", "#1c7ed6", "medium"),
+        ("Dragon", "#1864ab", "medium"),
     ]
     party = tokens(db, battle)
     assert party["Zilvra"].character.name == "Zilvra"
     assert party["Khaetar"].character.name == "Khaetar Voss"
     page = client.get(f"/mj/combat/{battle.id}").text
     assert "data-battle-dm" in page and "Embuscade" in page
+    for mark, ink in (("Z", "dark"), ("K", "light"), ("A", "light"), ("B", "light")):
+        assert f'data-mark="{mark}" data-ink="{ink}"' in page
 
 
 def test_enemy_counts_are_capped_and_names_unique(db: Session, battle_map: BattleMap) -> None:
-    counts = enemy_counts({"noir": "99", "vert": "-3", "orange": "2"})
+    counts = enemy_counts({"noir": "99", "vert": "-3", "cyan": "2"})
     assert counts["noir"] == MAX_ENEMIES_PER_COLOR and counts["vert"] == 0
     assert len(default_enemies(counts)) == MAX_ENEMIES_PER_COLOR + 2
     battle = create_battle(db, battle_map, "", [("vert", "Gobelin"), ("vert", "Gobelin")])
@@ -235,7 +247,7 @@ def test_players_see_the_newest_active_battle(
     battle: Battle,
     battle_map: BattleMap,
 ) -> None:
-    newer = create_battle(db, battle_map, "Combat 2", [("orange", "Dragon")])
+    newer = create_battle(db, battle_map, "Combat 2", [("cyan", "Dragon")])
     place(db, battle, {"Zilvra": (3, 3)})
     place(db, newer, {"Zilvra": (20, 20), "Dragon": (21, 21)})
     login(client, "alice")
@@ -439,7 +451,7 @@ def test_migration_moves_the_first_battle_map_into_the_library(db: Session) -> N
 
 
 def test_every_played_character_joins_new_battles(db: Session, battle_map: BattleMap) -> None:
-    from app.services.battles import PLAYER_COLORS, create_battle
+    from app.services.battles import PARTY_COLORS, create_battle
 
     make_character(db, "Zilvra", make_user(db, "alice"))
     make_character(db, "Khaetar Voss", make_user(db, "bob"))
@@ -449,7 +461,7 @@ def test_every_played_character_joins_new_battles(db: Session, battle_map: Battl
     found = [(token.label, token.color, token.character_id) for token in battle.tokens]
     assert found[0][:2] == ("Zilvra", "#9a9a9a")
     assert found[1][:2] == ("Khaetar", "#c0392b")
-    assert found[2] == ("Lilith", PLAYER_COLORS[0], lilith.id)
+    assert found[2] == ("Lilith", PARTY_COLORS["lilith"], lilith.id)
     assert len(found) == 3
 
 
@@ -474,3 +486,77 @@ def test_dm_adds_a_missing_played_character(
     assert response.status_code == 303
     db.expire_all()
     assert [token.label for token in battle.tokens] == ["Zilvra", "Lilith"]
+
+
+def _distance(first: str, second: str) -> float:
+    one, two = (
+        [int(color[index : index + 2], 16) for index in (1, 3, 5)] for color in (first, second)
+    )
+    return sum((a - b) ** 2 for a, b in zip(one, two, strict=True)) ** 0.5
+
+
+def test_the_palettes_never_share_a_colour_and_stay_apart() -> None:
+    from itertools import combinations
+
+    from app.services.battles import ENEMY_COLORS, GUEST_COLORS, PARTY_COLORS, PLAYER_COLORS
+
+    enemies = [color.color for color in ENEMY_COLORS]
+    every = [*PARTY_COLORS.values(), *PLAYER_COLORS, *GUEST_COLORS, *enemies]
+    assert len(set(every)) == len(every)
+    assert all(_distance(a, b) >= 60 for a, b in combinations(every, 2))
+    assert [color.mark for color in ENEMY_COLORS] == ["A", "B", "C", "D", "E", "F"]
+    players = [*PARTY_COLORS.values(), *PLAYER_COLORS, *GUEST_COLORS]
+    assert all(_distance(enemy, player) >= 90 for enemy in enemies for player in players)
+
+
+def test_no_two_characters_ever_share_a_colour(db: Session, battle_map: BattleMap) -> None:
+    from app.services.battles import ENEMY_COLORS, PARTY_COLORS, add_guest
+
+    make_character(db, "Zilvra", make_user(db, "alice"))
+    make_character(db, "Khaetar Voss", make_user(db, "bob"))
+    for number in range(12):
+        make_character(db, f"Hero{number} Test", make_user(db, f"hero{number}"))
+    for number in range(9):
+        guest = make_character(db, f"Guest{number} Test", make_user(db, f"guest{number}"))
+        guest.is_guest = True
+    db.commit()
+    enemies = [(color.key, f"{color.label} {n}") for color in ENEMY_COLORS for n in (1, 2)]
+    battle = create_battle(db, battle_map, "Foule", enemies)
+    late = make_character(db, "Lilith Akkadien", make_user(db, "carol"))
+    late_guest = make_character(db, "Late Guest", make_user(db, "lateguest"))
+    late_guest.is_guest = True
+    db.commit()
+    add_guest(db, battle, late)
+    add_guest(db, battle, late_guest)
+    db.commit()
+    characters = [token for token in battle.tokens if token.character_id is not None]
+    colours = [token.color for token in characters]
+    assert len(characters) == 25 and len(set(colours)) == 25
+    assert not set(colours) & {color.color for color in ENEMY_COLORS}
+    by_label = {token.label: token.color for token in characters}
+    assert by_label["Zilvra"] == PARTY_COLORS["zilvra"]
+    assert by_label["Khaetar"] == PARTY_COLORS["khaetar"]
+    assert by_label["Lilith"] == PARTY_COLORS["lilith"]
+    assert all(re.fullmatch(r"#[0-9a-f]{6}", colour) for colour in colours)
+
+
+def test_a_fixed_colour_is_never_given_to_someone_else(db: Session, battle_map: BattleMap) -> None:
+    from app.services.battles import PARTY_COLORS
+
+    for number in range(8):
+        make_character(db, f"Other{number} Test", make_user(db, f"other{number}"))
+    db.commit()
+    battle = create_battle(db, battle_map, "Sans eux", [])
+    assert not {token.color for token in battle.tokens} & set(PARTY_COLORS.values())
+
+
+def test_players_see_the_enemy_letter_but_not_its_name(
+    client: TestClient, db: Session, battle_map: BattleMap
+) -> None:
+    make_character(db, "Zilvra", make_user(db, "alice"))
+    battle = create_battle(db, battle_map, "Combat", [("jaune", "Troll secret")])
+    place(db, battle, {"Zilvra": (3, 3), "Troll secret": (4, 4)})
+    login(client, "alice")
+    page = client.get("/joueur/combat/vue").text
+    assert 'data-mark="C" data-ink="dark"' in page and 'data-mark="Z"' in page
+    assert "Troll secret" not in page
