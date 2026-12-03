@@ -13,7 +13,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 4,
+  "order": 1,
   "wa_history_id": "df623b07-dd08-4458-a421-65a4b544cc8d"
  },
  {
@@ -32,7 +32,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 5,
+  "order": 2,
   "wa_history_id": "473f2be7-61b5-4342-a63d-d1dc6a97877c"
  },
  {
@@ -51,7 +51,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 8,
+  "order": 3,
   "wa_history_id": "cf673327-f00d-4e19-8b2c-3c2c76738307"
  },
  {
@@ -70,7 +70,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 9,
+  "order": 4,
   "wa_history_id": "d0ab6c47-dd53-4ad5-9fc1-07e1f18278b5"
  },
  {
@@ -87,7 +87,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 11,
+  "order": 5,
   "wa_history_id": "a4992502-654c-4768-b502-5cd631afacb5"
  },
  {
@@ -104,7 +104,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 24,
+  "order": 6,
   "wa_history_id": "db3bbb76-b376-47a5-9334-b6b22c9f6625"
  },
  {
@@ -121,7 +121,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 29,
+  "order": 7,
   "wa_history_id": "5677cae3-b6af-42e4-9a7b-b3dabb206cf9"
  },
  {
@@ -138,7 +138,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 36,
+  "order": 8,
   "wa_history_id": "c5a02c16-406d-4b64-ac9f-c746632936f5"
  },
  {
@@ -157,7 +157,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 38,
+  "order": 9,
   "wa_history_id": "62c14544-55af-4a80-8141-07255da0ee97"
  },
  {
@@ -177,7 +177,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 42,
+  "order": 10,
   "wa_history_id": "c09af806-251a-4265-9d8b-fc1122846c5a"
  },
  {
@@ -194,8 +194,65 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 55,
+  "order": 11,
   "wa_history_id": "154c0b12-7fbc-498c-8ca6-b300103290cc"
+ },
+ {
+  "code": "C25",
+  "title": "La Nuit sans Maître",
+  "start_year": 749,
+  "end_year": null,
+  "importance": "majeur",
+  "origin": "canon",
+  "place": "Terres centrales de l'ancien empire",
+  "summary": "L'empereur Caelus meurt sans héritier et le lien tissé par le rituel d'Alaria se rompt en une nuit. Sur les terres centrales, les légions, presque entièrement composées d'Échos, se réveillent libres et armées, face à des originaux qui n'ont plus tenu une épée depuis des générations.",
+  "linked": [
+   "B7"
+  ],
+  "visibility": "mj",
+  "chronicle": false,
+  "session": null,
+  "day": null,
+  "order": 12,
+  "wa_history_id": "ee045964-3bdd-46f3-ae6c-b9af7b383a40"
+ },
+ {
+  "code": "C26",
+  "title": "Le Jugement des Doubles",
+  "start_year": 749,
+  "end_year": 751,
+  "importance": "majeur",
+  "origin": "canon",
+  "place": "Terres centrales de l'ancien empire",
+  "summary": "Les commandants Échos posent une règle : un Écho et son original ne peuvent pas porter le même nom et tenir la même place. Chaque paire règle la question par un combat singulier, devant témoins, et le vainqueur est reconnu comme le vrai. La plupart des Échos gagnent ; les humains qui ont vaincu leur double prennent sa place et deviennent irgen. Ceux qui refusent le duel fuient vers l'est ou vers l'ouest, ou se cachent.",
+  "linked": [
+   "C25"
+  ],
+  "visibility": "mj",
+  "chronicle": false,
+  "session": null,
+  "day": null,
+  "order": 13,
+  "wa_history_id": "345095f1-70ad-407e-8b51-37b1f2c1e79c"
+ },
+ {
+  "code": "C27",
+  "title": "La Guerre des Lances",
+  "start_year": 751,
+  "end_year": 756,
+  "importance": "majeur",
+  "origin": "canon",
+  "place": "Terres centrales de l'ancien empire",
+  "summary": "Sans empereur pour les commander, les chefs de guerre Échos se battent entre eux. Cinq armées survivent, chacune réunie autour d'une façon d'être fort : les armes, la magie, la nature et ses bêtes, la foi, et la maîtrise de l'esprit. Aucune ne peut soumettre les quatre autres.",
+  "linked": [
+   "C26"
+  ],
+  "visibility": "mj",
+  "chronicle": false,
+  "session": null,
+  "day": null,
+  "order": 14,
+  "wa_history_id": "d0e2589b-dba7-4650-91de-bb0ccca64240"
  },
  {
   "code": "B8",
@@ -213,27 +270,8 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 58,
+  "order": 15,
   "wa_history_id": "46190a82-55f7-4147-865b-dc4d1042924d"
- },
- {
-  "code": "C1",
-  "title": "Fondation du Khaanat des Cinq Lances",
-  "start_year": 757,
-  "end_year": 760,
-  "importance": "majeur",
-  "origin": "canon",
-  "place": "Centre : Italie, Afrique du Nord, Balkans",
-  "summary": "Le Khaanat naît avec sa règle fondatrice : l'humain qui tue son Écho est reconnu comme la vraie entité des deux et accepté citoyen. Maxime : \"J'existe parce que j'ai vaincu\".",
-  "linked": [
-   "B8"
-  ],
-  "visibility": "mj",
-  "chronicle": false,
-  "session": null,
-  "day": null,
-  "order": 59,
-  "wa_history_id": "4595ab66-b7d7-4152-8009-2c944f70a9f4"
  },
  {
   "code": "C4",
@@ -243,7 +281,7 @@
   "importance": "majeur",
   "origin": "canon",
   "place": "Ouest",
-  "summary": "Fondation de la cité de la logique.",
+  "summary": "En l'an 754, cinq ans après le début de la Rébellion, l'érudit Aetios et son Écho Eidōlos refusent de se battre et se retirent pour débattre pendant 40 jours et 40 nuits. Ils fondent une société sur un pacte : toute décision publique doit être démontrée par le raisonnement, et un argument moral n'est pas recevable dans un débat, une loi ou un tribunal.",
   "linked": [
    "B8"
   ],
@@ -251,8 +289,46 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 60,
+  "order": 16,
   "wa_history_id": "6694669b-0adb-490e-bb51-8a293b2af4ab"
+ },
+ {
+  "code": "C28",
+  "title": "Le Serment des Cinq Lances",
+  "start_year": 756,
+  "end_year": null,
+  "importance": "majeur",
+  "origin": "canon",
+  "place": "Khögnö Üs (La Vieille Cendre)",
+  "summary": "Les cinq chefs se retrouvent dans les ruines de l'ancienne capitale impériale, Khögnö Üs, la Vieille Cendre. Ils plantent leurs lances en cercle dans la cendre et jurent deux choses : plus jamais d'empereur (cinq Khans, un par Voie, et aucun au-dessus des autres) et plus jamais de lien (la servitude devient le seul crime que la force n'excuse pas). Le pays prend le nom de ce serment : le Khaanat des Cinq Lances.",
+  "linked": [
+   "C27"
+  ],
+  "visibility": "mj",
+  "chronicle": false,
+  "session": null,
+  "day": null,
+  "order": 17,
+  "wa_history_id": "6a30a9bb-0675-4196-99f9-d658b6ef34cd"
+ },
+ {
+  "code": "C29",
+  "title": "Le premier Naadam",
+  "start_year": 757,
+  "end_year": null,
+  "importance": "majeur",
+  "origin": "canon",
+  "place": null,
+  "summary": "Pour que les Cinq Voies cessent de se faire la guerre, les Khans instituent le Grand Naadam des Cinq Voies. Chaque année, toutes les places s'y remettent en jeu, y compris celles des Khans.",
+  "linked": [
+   "C28"
+  ],
+  "visibility": "mj",
+  "chronicle": false,
+  "session": null,
+  "day": null,
+  "order": 18,
+  "wa_history_id": "772d8bec-a526-49cc-a01c-5dcbb6f01862"
  },
  {
   "code": "C5",
@@ -270,27 +346,8 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 61,
+  "order": 19,
   "wa_history_id": "a86407a9-05ba-41e2-ad2d-6fbe7f6a201e"
- },
- {
-  "code": "C2",
-  "title": "Le Khaanat conquiert les terres centrales et les rebaptise",
-  "start_year": 765,
-  "end_year": 769,
-  "importance": "notable",
-  "origin": "canon",
-  "place": "Terres centrales",
-  "summary": "Le Khaanat s'empare des anciennes terres centrales et rebaptise les lieux conquis. Khüchniin Khöndii devient la Vallée de la Volonté.",
-  "linked": [
-   "C1"
-  ],
-  "visibility": "mj",
-  "chronicle": false,
-  "session": null,
-  "day": null,
-  "order": 62,
-  "wa_history_id": "3e49e43e-36b5-4e58-b600-6908c784d062"
  },
  {
   "code": "C3",
@@ -308,7 +365,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 63,
+  "order": 20,
   "wa_history_id": "6354936c-8e8e-4049-8111-219c69fff572"
  },
  {
@@ -327,7 +384,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 64,
+  "order": 21,
   "wa_history_id": "f344720e-24b5-4bb0-92f6-c28aa6841a41"
  },
  {
@@ -344,7 +401,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 65,
+  "order": 22,
   "wa_history_id": "4416a2e2-30e3-4cd4-840b-0d9f9abc0bc4"
  },
  {
@@ -361,7 +418,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 70,
+  "order": 23,
   "wa_history_id": "e070674d-f6c1-48bf-8e13-9822036bbd68"
  },
  {
@@ -380,7 +437,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 74,
+  "order": 24,
   "wa_history_id": "afaa5e6d-edbd-44c8-b7db-44d1b6a44656"
  },
  {
@@ -397,7 +454,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 75,
+  "order": 25,
   "wa_history_id": "9fa17ae8-3c9d-4933-a817-07cfab918f05"
  },
  {
@@ -416,27 +473,8 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 76,
+  "order": 26,
   "wa_history_id": "fc107ea9-813b-4d80-96f5-f34aa35f4e42"
- },
- {
-  "code": "C8",
-  "title": "Le Khan Tömörzorig devient maître de la Voie de la Volonté",
-  "start_year": 800,
-  "end_year": null,
-  "importance": "notable",
-  "origin": "canon",
-  "place": "Khüchniin Khöndii",
-  "summary": "Tömörzorig prend la tête de la Voie de la Volonté, la Cour de la ville.",
-  "linked": [
-   "C3"
-  ],
-  "visibility": "mj",
-  "chronicle": false,
-  "session": null,
-  "day": null,
-  "order": 77,
-  "wa_history_id": "e9613204-9d25-4235-b7e4-2e811c59f50b"
  },
  {
   "code": "C11",
@@ -452,7 +490,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 78,
+  "order": 27,
   "wa_history_id": "f6dce33e-8a9e-41fe-9b33-672f81c4a4ba"
  },
  {
@@ -471,7 +509,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 79,
+  "order": 28,
   "wa_history_id": "ec19acc0-7df9-4af1-a634-2bb8f4d84339"
  },
  {
@@ -490,7 +528,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 80,
+  "order": 29,
   "wa_history_id": "f6e35626-f43a-44be-a0cc-f64e57543da0"
  },
  {
@@ -509,7 +547,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 81,
+  "order": 30,
   "wa_history_id": "9b483000-abdb-43df-9a83-3aa81ad6b286"
  },
  {
@@ -528,7 +566,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 82,
+  "order": 31,
   "wa_history_id": "cc539201-a716-44bc-970c-e66685035cca"
  },
  {
@@ -547,7 +585,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 83,
+  "order": 32,
   "wa_history_id": "5b7319dd-501b-49c8-966f-bd79a384becd"
  },
  {
@@ -566,7 +604,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 84,
+  "order": 33,
   "wa_history_id": "d5db6478-6bef-41d1-9ebf-c4ce15f4b96e"
  },
  {
@@ -585,7 +623,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 85,
+  "order": 34,
   "wa_history_id": "694a3f96-e185-453e-b487-0f1666079e75"
  },
  {
@@ -604,7 +642,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 86,
+  "order": 35,
   "wa_history_id": "3f3f6435-057f-4d64-806b-bcbbc3e24af6"
  },
  {
@@ -621,7 +659,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 87,
+  "order": 36,
   "wa_history_id": "001c7f63-c4eb-4774-bee3-d4cab43d81ae"
  },
  {
@@ -640,7 +678,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 88,
+  "order": 37,
   "wa_history_id": "232f7ea3-fdb3-4b94-b158-2f69bfb71dcf"
  },
  {
@@ -659,7 +697,7 @@
   "chronicle": false,
   "session": null,
   "day": null,
-  "order": 89,
+  "order": 38,
   "wa_history_id": "5abb2d50-c077-4a4d-97b3-7b6805a12b14"
  },
  {
@@ -680,7 +718,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J1",
-  "order": 90,
+  "order": 39,
   "wa_history_id": "8fbc3979-1db1-47c3-bd04-7d578d892492"
  },
  {
@@ -699,7 +737,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J1",
-  "order": 91,
+  "order": 40,
   "wa_history_id": "c02f5479-9fc8-484f-b867-4327c2e5a149"
  },
  {
@@ -718,7 +756,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J1",
-  "order": 92,
+  "order": 41,
   "wa_history_id": "34d0d3b6-7299-4903-9062-58b365289bf8"
  },
  {
@@ -738,7 +776,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J1",
-  "order": 93,
+  "order": 42,
   "wa_history_id": "1e2dd0f8-d5b9-420f-999c-be66a65433aa"
  },
  {
@@ -757,7 +795,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J1",
-  "order": 94,
+  "order": 43,
   "wa_history_id": "2657bf0b-4ea4-410d-8a8b-ba87a3c0673c"
  },
  {
@@ -777,7 +815,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J1",
-  "order": 95,
+  "order": 44,
   "wa_history_id": "99851873-1352-4959-860b-68a10d84b8ab"
  },
  {
@@ -796,7 +834,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J1",
-  "order": 96,
+  "order": 45,
   "wa_history_id": "cc608773-e9e5-49c2-97df-3400890eea39"
  },
  {
@@ -816,7 +854,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J1",
-  "order": 97,
+  "order": 46,
   "wa_history_id": "9fe8f78f-b186-4ad4-9a75-a9b4442dc045"
  },
  {
@@ -836,7 +874,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 98,
+  "order": 47,
   "wa_history_id": "8cc4d2b0-dddb-44b9-aa35-7924c19635c8"
  },
  {
@@ -856,7 +894,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 99,
+  "order": 48,
   "wa_history_id": "b9c9908b-9081-4513-abef-03b6c6e798fa"
  },
  {
@@ -876,7 +914,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 100,
+  "order": 49,
   "wa_history_id": "db8462e7-1504-4d88-8d74-7f4b276324f7"
  },
  {
@@ -895,7 +933,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 101,
+  "order": 50,
   "wa_history_id": "9309e3e1-7438-48e9-b63a-a8142b3cb421"
  },
  {
@@ -916,7 +954,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 102,
+  "order": 51,
   "wa_history_id": "d43c6c63-cf46-498e-b822-1d5a1a0c4ad4"
  },
  {
@@ -935,7 +973,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 103,
+  "order": 52,
   "wa_history_id": "010d188e-68e3-4ca3-91de-2cdea2a6a0bb"
  },
  {
@@ -956,7 +994,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 104,
+  "order": 53,
   "wa_history_id": "54854f50-9489-4e35-8a58-c713779937fe"
  },
  {
@@ -977,7 +1015,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 105,
+  "order": 54,
   "wa_history_id": "8d13a21a-543c-48d2-8f65-fa823502b850"
  },
  {
@@ -997,7 +1035,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 106,
+  "order": 55,
   "wa_history_id": "9b2d0f6a-e8c9-449d-ae36-76c92c6ddd7b"
  },
  {
@@ -1017,7 +1055,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 107,
+  "order": 56,
   "wa_history_id": "26e19912-5979-43b0-be6b-132409cb15ee"
  },
  {
@@ -1037,7 +1075,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 108,
+  "order": 57,
   "wa_history_id": "25d2fda9-b868-4089-af01-58c816da50b6"
  },
  {
@@ -1056,7 +1094,7 @@
   "chronicle": true,
   "session": 1,
   "day": "J2",
-  "order": 109,
+  "order": 58,
   "wa_history_id": "a7fbd572-7796-4690-9342-66da2733e184"
  }
 ]
