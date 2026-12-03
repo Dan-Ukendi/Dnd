@@ -895,6 +895,7 @@ class Place(Base):
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     gm_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
     visibility: Mapped[str] = mapped_column(String(10), default="mj", server_default="mj")
+    is_enclave: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()

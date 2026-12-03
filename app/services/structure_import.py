@@ -33,7 +33,7 @@ SECTION_KEYS = frozenset({"title", "text", "visibility"})
 RELATION_KEYS = frozenset({"npc", "article", "article_id", "label", "reverse_label", "visibility"})
 SECRET_TITLES = frozenset({"secret", "secrets", "secret (mj)", "accroches"})
 KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-BOOLEAN_FIELDS = frozenset({"head", "group", "hierarchy", "staff"})
+BOOLEAN_FIELDS = frozenset({"head", "group", "hierarchy", "staff", "enclave"})
 STRUCTURED_FIELDS = frozenset({"sections", "relations", "previous_keys"})
 
 PLACE_KEYS = frozenset(
@@ -54,6 +54,7 @@ PLACE_KEYS = frozenset(
         "description",
         "gm_notes",
         "visibility",
+        "enclave",
         "status",
         "sections",
     }
@@ -198,6 +199,7 @@ PLACE_COLUMNS = (
     "description",
     "gm_notes",
     "visibility",
+    "is_enclave",
     "position",
 )
 POSITION_COLUMNS = (
@@ -466,6 +468,7 @@ def _prepare_place(entry: _Entry, articles: _Articles) -> None:
             "owner_id": articles.resolve(entry, "owner"),
             "location": _text(entry.data, "location") or "",
             "description": _text(entry.data, "description") or "",
+            "is_enclave": entry.data.get("enclave") is True,
         }
     )
     parent = _text(entry.data, "parent")

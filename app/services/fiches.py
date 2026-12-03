@@ -100,6 +100,8 @@ class PlacePage:
     gm_notes: Markup
     visibility: str
     building: Building | None = None
+    is_enclave: bool = False
+    host_country: Link | None = None
 
 
 @dataclass(frozen=True)
@@ -330,7 +332,20 @@ class FicheBuilder:
             gm_notes=self._gm(place.gm_notes),
             visibility=self._visibility(place.visibility),
             building=world.building(place) if place.kind == BUILDING_KIND else None,
+            is_enclave=place.is_enclave,
+            host_country=self._host_country(place) if place.is_enclave else None,
         )
+
+    def _host_country(self, place: Place) -> Link | None:
+        world = self.world
+        seen = {place.id}
+        current = world.places.get(place.parent_id) if place.parent_id else None
+        while current is not None and current.id not in seen:
+            seen.add(current.id)
+            if current.wa_article_id:
+                return world.link(current.wa_article_id) or Link(current.name)
+            current = world.places.get(current.parent_id) if current.parent_id else None
+        return None
 
     def npc(self, key: str) -> NpcPage | None:
         world = self.world

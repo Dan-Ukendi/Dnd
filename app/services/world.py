@@ -143,6 +143,13 @@ class Relation:
     href: str | None
 
 
+@dataclass(frozen=True)
+class EnclaveLink:
+    name: str
+    href: str | None
+    location: str
+
+
 @dataclass
 class WorldFiche:
     category: str
@@ -151,6 +158,7 @@ class WorldFiche:
     city: Relation | None = None
     cities: list[Relation] = field(default_factory=list)
     buildings: list[Relation] = field(default_factory=list)
+    enclaves: list[EnclaveLink] = field(default_factory=list)
 
     @property
     def tile_label(self) -> str:
@@ -240,6 +248,25 @@ class _Graph:
         article = self.articles[wa_id]
         return Relation(article, self.viewer.href(article))
 
+    def enclaves(self, wa_id: str) -> list[EnclaveLink]:
+        host = self.place_of.get(wa_id)
+        if host is None:
+            return []
+        found = []
+        for place in self.places.values():
+            if not place.is_enclave or not (self.viewer.dm or self._place_visible(place)):
+                continue
+            seen: set[int] = set()
+            current = self.places.get(place.parent_id) if place.parent_id else None
+            while current is not None and current.id not in seen:
+                if current.id == host.id:
+                    href = f"{self.viewer.root}/lieux/{place.key}"
+                    found.append(EnclaveLink(place.name, href, place.location))
+                    break
+                seen.add(current.id)
+                current = self.places.get(current.parent_id) if current.parent_id else None
+        return sorted(found, key=lambda enclave: fold(enclave.name))
+
     def children(self, wa_id: str, category: str, link: str) -> list[Relation]:
         found = [
             article
@@ -263,6 +290,7 @@ def world_fiche(db: Session, article: WaArticle, viewer: Viewer) -> WorldFiche |
         fiche.city = graph.relation(graph.ancestor(article.wa_id, CITY))
     if category == COUNTRY:
         fiche.cities = graph.children(article.wa_id, CITY, COUNTRY)
+        fiche.enclaves = graph.enclaves(article.wa_id)
     if category == CITY:
         fiche.buildings = graph.children(article.wa_id, BUILDING, CITY)
     return fiche

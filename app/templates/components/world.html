@@ -1,4 +1,5 @@
 {% from "components/ui.html" import card %}
+{% set enclaves_label, enclaves_description, enclaves_empty = "Enclaves", "Independent territories inside its borders", "No enclaves" %}
 {% if world_fiche.has_children %}
 <section class="world-children" aria-labelledby="monde-rattaches">
   <h2 class="world-children__title" id="monde-rattaches">{{ world_fiche.children_label }}</h2>
@@ -10,6 +11,26 @@
   </ul>
   {% else %}
   <p class="world-children__empty">{{ world_fiche.children_empty }}</p>
+  {% endif %}
+</section>
+{% endif %}
+{% if world_fiche.category == "pays" %}
+<section class="world-children" aria-labelledby="monde-enclaves">
+  <h2 class="world-children__title" id="monde-enclaves">{{ enclaves_label }}</h2>
+  <p class="world-children__empty">{{ enclaves_description }}</p>
+  {% if world_fiche.enclaves %}
+  <ul class="fiche-places">
+    {% for enclave in world_fiche.enclaves %}
+    <li class="fiche-place">
+      <span class="fiche-place__body">
+        <span class="fiche-place__head">{% if enclave.href %}<a href="{{ enclave.href }}">{{ enclave.name }}</a>{% else %}{{ enclave.name }}{% endif %}</span>
+        {% if enclave.location %}<span class="fiche-place__text">{{ enclave.location }}</span>{% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="world-children__empty">{{ enclaves_empty }}</p>
   {% endif %}
 </section>
 {% endif %}
