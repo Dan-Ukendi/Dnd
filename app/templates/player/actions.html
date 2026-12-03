@@ -1,12 +1,12 @@
 {% extends "player/session_layout.html" %}
 {% import "components/session.html" as s with context %}
 {% from "components/ui.html" import empty_state %}
+{% from "components/icons.html" import ui %}
 {% block title %}Actions{% endblock %}
 {% block session %}
 <h1 class="session-title">Actions</h1>
 {% if view and view.tiles %}
-{% set play = view.dossier.play %}
-{% if play and (play.slots or play.resources) %}{{ s.strip(view) }}{% endif %}
+{{ s.strip(view) }}
 <div class="filter-chips" role="group" aria-label="Filter by action type" data-action-filter>
   <button type="button" class="filter-chip" data-filter="all" aria-pressed="true">All <span class="filter-chip__count">{{ view.tiles | length }}<span class="visually-hidden"> actions</span></span></button>
   {% for key, label, count in view.economy_counts if count %}
@@ -17,13 +17,29 @@
   {% for group in view.groups %}
   <section class="tile-group" data-tile-group aria-labelledby="group-{{ group.key }}">
     <h2 class="tile-group__title" id="group-{{ group.key }}">{{ group.label }}</h2>
+    {% if group.subgroups %}
+    {% for sub in group.subgroups %}
+    <details class="tile-subgroup" data-subgroup="{{ sub.key }}"{% if loop.first %} open{% endif %}>
+      <summary class="tile-subgroup__summary">
+        <span class="tile-subgroup__title">{{ sub.label }}</span>
+        <span class="tile-subgroup__count">{{ sub.count_label }}</span>
+        {{ ui("chevron", "icon tile-subgroup__chevron") }}
+      </summary>
+      <ul class="tile-grid">
+        {% for t in sub.tiles %}{{ s.tile(t) }}{% endfor %}
+      </ul>
+    </details>
+    {% endfor %}
+    {% else %}
     <ul class="tile-grid">
       {% for t in group.tiles %}{{ s.tile(t) }}{% endfor %}
     </ul>
+    {% endif %}
   </section>
   {% endfor %}
 </div>
 {% for t in view.tiles %}{{ s.action_sheet(t, view.character.id) }}{% endfor %}
+{{ s.pool_sheets(view) }}
 {% else %}
 {{ empty_state("No actions yet", "Weapons, spells and features usable in combat will appear here.", "candle") }}
 {% endif %}

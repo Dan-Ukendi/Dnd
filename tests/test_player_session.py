@@ -2,6 +2,7 @@
 the app shows what to add and records what they spend."""
 
 import copy
+import html
 import json
 import re
 from typing import Any
@@ -564,3 +565,101 @@ def test_rules_text_written_after_the_facts_stays_full_width_text(
     effect = sheet.split('class="sheet-text"')[1]
     assert "She marks one creature within 27 m of her. It takes extra damage." in effect
     assert "Using a Higher-Level Spell Slot</h3>" in sheet and "up to 8 hours" in sheet
+
+
+def test_actions_strip_has_features_and_items_without_spell_slots(
+    client: TestClient, db: Session
+) -> None:
+    make_user(db, "maitre", Role.DM)
+    character = make_character(db, "Lilith Akkadien", make_user(db, "lilith"))
+    data = copy.deepcopy(LILITH)
+    data["combat"]["resources"] += [
+        {"name": "Anneau d'Akkadien", "uses": 3, "recharge": "Dawn, 1d3 regained"},
+        {"name": "Potion of Healing", "uses": 2},
+        {"name": "Sleep without a Spell Slot", "uses": 1, "recharge": "Long Rest"},
+    ]
+    data["inventory"].append(
+        {"name": "Anneau d'Akkadien", "category": "Magic Item, Ring", "text": "Silver anklet."}
+    )
+    data["actions"] += [
+        {
+            "type": "action",
+            "name": "Command",
+            "category": "Magic Item, Anneau d'Akkadien",
+            "uses": "1 charge, Anneau d'Akkadien",
+        },
+        {
+            "type": "action",
+            "name": "Calm Emotions",
+            "category": "Magic Item, Anneau d'Akkadien",
+            "uses": "2 charges, Anneau d'Akkadien",
+        },
+        {"type": "bonus", "name": "Potion of Healing", "category": "Item"},
+    ]
+    import_dossier(db, data)
+    db.refresh(character)
+    cid = character.id
+    login(client, "lilith")
+    page = html.unescape(client.get("/joueur/actions").text)
+    strip = re.search(rf'id="pl-strip-{cid}".*?</div>\s*</section>\s*<p', page, re.S).group(0)
+    assert strip.index("Limited-Use Features") < strip.index("Items")
+    features, items = strip.split("Items</h2>")
+    assert "Lay On Hands" in features and "Arcane Recovery" in features
+    assert "Anneau d'Akkadien" in items and "Potion of Healing" in items
+    assert "Level 1" not in strip and "without a Spell Slot" not in strip and "(" not in strip
+    assert "Use or restore" not in page
+    # One tap records a single-use entry; an amount pool or an item with several powers opens
+    # its sheet; holding (or the Details button) opens the description.
+    assert f'hx-post="/jeu/{cid}/ressources/arcane-recovery/utiliser"' in features
+    assert f'data-sheet-open="sheet-pool-{cid}-lay-on-hands" data-hold-sheet' in features
+    assert f'hx-post="/jeu/{cid}/ressources/potion-of-healing/utiliser"' in items
+    assert f'data-sheet-open="sheet-pool-{cid}-anneau-d-akkadien" data-hold-sheet' in items
+    assert strip.count("data-hold-sheet=") == 4 and strip.count('class="chip-details"') == 4
+    ring = re.search(rf'id="sheet-pool-{cid}-anneau-d-akkadien".*?</dialog>', page, re.S).group(0)
+    assert "Recharge: Dawn, 1d3 regained" in ring and "Silver anklet." in ring
+    assert ring.count('name="amount" value="1"') == 2  # Command, Restore
+    assert 'name="amount" value="2"' in ring and "Action · 2 charges" in ring
+    assert f"/jeu/{cid}/ressources/anneau-d-akkadien/rendre" in ring
+    # The Calm Emotions tile spends its two charges too, and is refused with one charge left.
+    used = _post(client, f"/jeu/{cid}/ressources/anneau-d-akkadien/utiliser", {"amount": 2})
+    assert _message(used)["undo"]["amount"] == 2
+    assert re.search(rf'id="pool-detail-{cid}-anneau-d-akkadien"[^>]* hx-swap-oob', used.text)
+    after = html.unescape(client.get("/joueur/actions").text)
+    calm = _action_id(character, "Calm Emotions")
+    record = re.search(rf'id="record-{calm}".*?</div>', after, re.S).group(0)
+    assert "disabled" in record and "Not enough Anneau d'Akkadien left" in record
+    _post(client, f"/jeu/{cid}/ressources/arcane-recovery/utiliser", {"amount": 1})
+    empty = client.get("/joueur/actions").text
+    assert 'data-empty-toast="No Arcane Recovery left."' in empty
+    assert bare_numbers(empty) == []
+
+
+def test_spellcasters_get_spells_first_in_collapsible_levels(
+    client: TestClient, db: Session, lilith: Character
+) -> None:
+    login(client, "lilith")
+    page = client.get("/joueur/actions").text
+    assert page.index('id="group-spell"') < page.index('id="group-attack"')
+    subgroups = re.findall(
+        r'<details class="tile-subgroup" data-subgroup="([\w-]+)"( open)?>', page
+    )
+    assert subgroups == [("level-0", " open"), ("level-1", "")]
+    assert "1 spell</span>" in page
+    assert len(re.findall(r'<li class="tile-cell" id="tile-\d+"', page)) == len(LILITH["actions"])
+
+    make_character(db, "Brakka", make_user(db, "brakka"))
+    fighter = copy.deepcopy(LILITH)
+    fighter["character"] = "Brakka"
+    fighter["sheet"]["class_level"] = "Paladin 3"
+    fighter["actions"].append(
+        {"type": "action", "name": "Alarm", "category": "Level 1 Spell, Ritual Only"}
+    )
+    import_dossier(db, fighter)
+    client.cookies.clear()
+    login(client, "brakka")
+    page = client.get("/joueur/actions").text
+    assert page.index('id="group-attack"') < page.index('id="group-spell"')
+    keys = re.findall(r'data-subgroup="([\w-]+)"', page)
+    assert keys == ["level-0", "level-1", "rituals"]
+    rituals = page.split('data-subgroup="rituals"')[1].split("</details>")[0]
+    assert "Alarm" in rituals and "Sleep" not in rituals

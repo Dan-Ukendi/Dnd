@@ -52,6 +52,11 @@ def base_slug(name: str) -> str:
     return slug(name.split("(", 1)[0])
 
 
+def display_name(name: str) -> str:
+    """Name shown to players: no parenthetical suffix (« Lay On Hands (Healing Pool) »)."""
+    return name.split("(", 1)[0].strip() or name
+
+
 def _whole(value: object) -> int | None:
     if isinstance(value, bool):
         return None
@@ -477,6 +482,7 @@ class PoolView:
     left: int
     recharge: str | None
     large: bool
+    is_slot: bool = False
 
     @property
     def pips(self) -> list[bool]:
@@ -516,11 +522,12 @@ def _pool_view(pool: Pool, state: CharacterPlayState | None) -> PoolView:
     return PoolView(
         pool.key,
         pool.name,
-        pool.label if pool.is_slot else pool.name,
+        pool.label if pool.is_slot else display_name(pool.name),
         pool.total,
         pool.total - _used(state, pool),
         pool.recharge,
         pool.is_large,
+        pool.is_slot,
     )
 
 

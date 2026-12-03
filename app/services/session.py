@@ -30,6 +30,13 @@ GROUPS: tuple[tuple[str, str], ...] = (
     ("other", "Other"),
     ("feature", "Features"),
 )
+# Classes whose turn is mostly spells: their Actions page lists Spells before Attacks.
+SPELL_FIRST_CLASSES = ("wizard", "sorcerer", "warlock", "cleric", "druid", "bard")
+STRIP_GROUPS: tuple[tuple[str, str], ...] = (
+    ("feature", "Limited-Use Features"),
+    ("item", "Items"),
+)
+CHARGE_COST_RE = re.compile(r"^\s*(\d{1,2})\s+charges?\b", re.I)
 IDENTITY_SECTIONS = ("Appearance", "Personality", "Themes", "Allies & Organizations")
 # A fact is one sentence: it stops at the first full stop followed by a new sentence, another
 # bold label or the end. Rules text written on the same line stays rules text (full width).
@@ -109,6 +116,7 @@ class ActionTile:
     higher_html: Markup
     note_html: Markup
     reference: object | None = None
+    resource_cost: int = 1
 
     @property
     def default_choice(self) -> CastChoice | None:
@@ -116,10 +124,58 @@ class ActionTile:
 
 
 @dataclass(frozen=True)
+class StripPower:
+    """One way to spend a pool: an action linked to it and what it costs."""
+
+    name: str
+    economy: str
+    cost: int
+    available: bool
+
+    @property
+    def cost_label(self) -> str:
+        return f"{self.cost} charge{'s' if self.cost != 1 else ''}"
+
+
+@dataclass(frozen=True)
+class StripEntry:
+    """A limited-use feature or an item on the Actions page: tap to use, hold to read."""
+
+    pool: PoolChip
+    name: str
+    kind: str
+    recharge: str | None
+    description: Markup
+    powers: list[StripPower]
+    cost: int
+
+    @property
+    def direct(self) -> bool:
+        """A tap records one use; otherwise it opens the entry's sheet to choose."""
+        return not self.pool.large and len(self.powers) <= 1
+
+    @property
+    def empty(self) -> bool:
+        return self.pool.left < (self.cost if self.direct else 1)
+
+
+@dataclass(frozen=True)
+class TileSubgroup:
+    key: str
+    label: str
+    tiles: list[ActionTile]
+
+    @property
+    def count_label(self) -> str:
+        return f"{len(self.tiles)} spell{'s' if len(self.tiles) != 1 else ''}"
+
+
+@dataclass(frozen=True)
 class TileGroup:
     key: str
     label: str
     tiles: list[ActionTile]
+    subgroups: list[TileSubgroup] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -131,6 +187,7 @@ class Vitals:
     hp_percent: int
     armor_class: str | None
     slots: list[PoolChip]
+    has_pools: bool = False
 
     @property
     def down(self) -> bool:
@@ -177,13 +234,23 @@ class SessionView:
     tiles: list[ActionTile]
     groups: list[TileGroup]
     economy_counts: list[tuple[str, str, int]]
-    strip: list[PoolChip]
+    strip: list[StripEntry]
     rolls: RollsView | None
     combat_cells: list[tuple[str, str]]
     sheet_sections: list[tuple[str, Markup]]
     identity_sections: list[tuple[str, Markup]]
     identity_rows: list[tuple[str, str]]
     items: list = field(default_factory=list)
+
+    @property
+    def strip_groups(self) -> list[tuple[str, str, list[StripEntry]]]:
+        """Non-empty groups of the Actions strip: limited-use features, then items."""
+        groups = []
+        for key, label in STRIP_GROUPS:
+            entries = [entry for entry in self.strip if entry.kind == key]
+            if entries:
+                groups.append((key, label, entries))
+        return groups
 
 
 def _chip(pool: play_rules.PoolView) -> PoolChip:
@@ -192,7 +259,7 @@ def _chip(pool: play_rules.PoolView) -> PoolChip:
     elif pool.label.startswith("Level "):
         short = "L" + pool.label.split(" ", 1)[1]
     else:
-        short = pool.name
+        short = pool.label
     return PoolChip(
         pool.key,
         pool.label,
@@ -201,7 +268,7 @@ def _chip(pool: play_rules.PoolView) -> PoolChip:
         pool.total,
         pool.pips,
         pool.large,
-        pool.label != pool.name,
+        pool.is_slot,
     )
 
 
@@ -216,6 +283,7 @@ def vitals_of(dossier: Dossier) -> Vitals:
         play.hp_percent if play else 0,
         armor,
         [_chip(pool) for pool in (play.slots if play else [])],
+        bool(play and (play.slots or play.resources)),
     )
 
 
@@ -314,6 +382,8 @@ def build_tiles(dossier: Dossier, context: RenderContext) -> list[ActionTile]:
                         CastChoice(option.value, label, button, pool, bool(pool and pool.left))
                     )
             resource = pools.get(action.resource.key) if action.resource else None
+            cost_match = CHARGE_COST_RE.match(action.uses or "")
+            resource_cost = max(int(cost_match.group(1)), 1) if cost_match else 1
             to_hit = (
                 d20(action.hit)
                 if action.hit and dice.parse_modifier(action.hit) is not None
@@ -336,8 +406,15 @@ def build_tiles(dossier: Dossier, context: RenderContext) -> list[ActionTile]:
                     reason = "No Pact Magic Slot left"
                 else:
                     reason = f"No Level {level} Spell Slot left" if level else "No Spell Slot left"
-            elif resource is not None and resource.left == 0:
-                available, reason = False, f"No {resource.label} left"
+            elif resource is not None and resource.left < resource_cost:
+                available, reason = (
+                    False,
+                    (
+                        f"No {resource.label} left"
+                        if not resource.left
+                        else f"Not enough {resource.label} left"
+                    ),
+                )
 
             if at_will:
                 cost = "At Will"
@@ -390,6 +467,7 @@ def build_tiles(dossier: Dossier, context: RenderContext) -> list[ActionTile]:
                     facts=facts,
                     choices=choices,
                     resource=resource,
+                    resource_cost=resource_cost,
                     at_will=at_will or (not choices and resource is None),
                     rules_html=rules_html,
                     higher_label=higher_label,
@@ -401,15 +479,50 @@ def build_tiles(dossier: Dossier, context: RenderContext) -> list[ActionTile]:
     return tiles
 
 
-def group_tiles(tiles: list[ActionTile]) -> list[TileGroup]:
+def spells_first(dossier: Dossier) -> bool:
+    """Spellcasting classes read Spells before Attacks (class taken from the sheet)."""
+    class_level = str((dossier.sheet or {}).get("class_level") or "").strip().casefold()
+    return class_level.startswith(SPELL_FIRST_CLASSES)
+
+
+def group_tiles(tiles: list[ActionTile], spell_first: bool = False) -> list[TileGroup]:
     groups = []
-    for key, label in GROUPS:
+    order = sorted(GROUPS, key=lambda group: group[0] != "spell") if spell_first else GROUPS
+    for key, label in order:
         members = [tile for tile in tiles if tile.group == key]
+        subgroups: list[TileSubgroup] = []
         if key == "spell":
             members.sort(key=lambda tile: tile.level if tile.level is not None else 10)
+            subgroups = spell_subgroups(members)
         if members:
-            groups.append(TileGroup(key, label, members))
+            groups.append(TileGroup(key, label, members, subgroups))
     return groups
+
+
+def is_ritual_only(tile: ActionTile) -> bool:
+    return "ritual-only" in play_rules.slug(tile.category)
+
+
+def spell_subgroups(tiles: list[ActionTile]) -> list[TileSubgroup]:
+    """Cantrips, Level 1, Level 2…, then Rituals.
+
+    Rituals holds the spells that can ONLY be cast as a Ritual (« Ritual Only »: in the spellbook,
+    not prepared). A spell castable both ways stays under its level, where its category says
+    « Ritual » and its sheet offers « As a Ritual ».
+    """
+    rituals = [tile for tile in tiles if is_ritual_only(tile)]
+    castable = [tile for tile in tiles if not is_ritual_only(tile)]
+    subgroups = []
+    for level in sorted({tile.level for tile in castable if tile.level is not None}):
+        label = "Cantrips" if level == 0 else f"Level {level}"
+        members = [tile for tile in castable if tile.level == level]
+        subgroups.append(TileSubgroup(f"level-{level}", label, members))
+    other = [tile for tile in castable if tile.level is None]
+    if other:
+        subgroups.append(TileSubgroup("other", "Other Spells", other))
+    if rituals:
+        subgroups.append(TileSubgroup("rituals", "Rituals", rituals))
+    return subgroups
 
 
 def _entry(name: str, ability: str, roll: Roll, kind: str | None = None) -> RollEntry:
@@ -457,6 +570,66 @@ def build_rolls(rolls: RollSheet | None, initiative: str | None) -> RollsView | 
     return RollsView(initiative_value, finder, proficiencies, panels, rolls.proficiency_bonus)
 
 
+def _power_cost(tile: ActionTile) -> int:
+    return tile.resource_cost
+
+
+def build_strip(
+    dossier: Dossier, tiles: list[ActionTile], context: RenderContext
+) -> list[StripEntry]:
+    """Limited-use features and items shown under the Actions title.
+
+    Spell Slots are in the vitals bar and free casts (« X without a Spell Slot ») on their spell
+    tile: neither is listed here. A pool is an item when an action linked to it has an item
+    category or when it bears the name of an inventory item; otherwise it is a feature.
+    """
+    play = dossier.play
+    entries = []
+    items = {play_rules.base_slug(item.name): item for item in dossier.items}
+    for pool in play.resources if play else []:
+        full_name = pool.name
+        if play_rules.slug(full_name).endswith(play_rules.FREE_SUFFIXES):
+            continue
+        base = play_rules.base_slug(full_name)
+        linked = [tile for tile in tiles if tile.resource and tile.resource.key == pool.key]
+        own = next((tile for tile in linked if play_rules.base_slug(tile.name) == base), None)
+        acting = [tile for tile in linked if not (tile is own and tile.economy == "free")]
+        item = items.get(base)
+        is_item = item is not None or any(ITEM_CATEGORY_RE.match(tile.category) for tile in linked)
+        chip = _chip(pool)
+        powers = [
+            StripPower(
+                play_rules.display_name(tile.name),
+                dict(ECONOMY).get(tile.economy, ""),
+                _power_cost(tile),
+                pool.left >= _power_cost(tile),
+            )
+            for tile in acting
+            if len(acting) > 1
+        ]
+        if item is not None and str(item.html).strip():
+            description = item.html
+        elif own is not None and str(own.rules_html).strip():
+            description = own.rules_html
+        elif len(linked) == 1 and str(linked[0].rules_html).strip():
+            description = linked[0].rules_html
+        else:
+            hint = full_name.split("(", 1)[1].rsplit(")", 1)[0] if "(" in full_name else ""
+            description = render_bbcode(metric(hint), context) if hint else Markup("")
+        entries.append(
+            StripEntry(
+                pool=chip,
+                name=chip.label,
+                kind="item" if is_item else "feature",
+                recharge=pool.recharge,
+                description=description,
+                powers=powers,
+                cost=_power_cost(acting[0]) if len(acting) == 1 else 1,
+            )
+        )
+    return entries
+
+
 def build_session(dossier: Dossier, context: RenderContext) -> SessionView:
     tiles = build_tiles(dossier, context)
     stats = {stat.key: stat.value for stat in dossier.combat_stats}
@@ -495,13 +668,7 @@ def build_session(dossier: Dossier, context: RenderContext) -> SessionView:
     economy = [
         (key, label, sum(1 for tile in tiles if tile.economy == key)) for key, label in ECONOMY
     ]
-    # Free casts (« X without a Spell Slot ») stay off the strip: their spell tile shows them and
-    # the Resources sheet, opened by any chip, lists every pool.
-    strip = [
-        _chip(pool)
-        for pool in ((play.slots + play.resources) if play else [])
-        if not play_rules.slug(pool.name).endswith(play_rules.FREE_SUFFIXES)
-    ]
+    strip = build_strip(dossier, tiles, context)
     items = sorted(
         dossier.items, key=lambda item: 0 if (item.category or "").lower() == "money" else 1
     )
@@ -510,7 +677,7 @@ def build_session(dossier: Dossier, context: RenderContext) -> SessionView:
         dossier=dossier,
         vitals=vitals_of(dossier),
         tiles=tiles,
-        groups=group_tiles(tiles),
+        groups=group_tiles(tiles, spells_first(dossier)),
         economy_counts=economy,
         strip=strip,
         rolls=build_rolls(dossier.rolls, stats.get("initiative")),

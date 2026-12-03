@@ -651,11 +651,6 @@ button.is-pending::after {
   text-overflow: ellipsis;
 }
 
-.res-chip--all {
-  border-style: dashed;
-  color: var(--gold-bright);
-}
-
 .res-chip--empty {
   color: var(--parchment-faint);
 }
@@ -1615,4 +1610,251 @@ button.is-pending::after {
 .identity-section .prose {
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+/* Actions strip: two labelled groups (limited-use features, items). Tap = use, hold = description. */
+
+.res-groups {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 0.9rem;
+}
+
+.res-groups:empty {
+  display: none;
+}
+
+.res-group__title {
+  margin: 0 0 0.35rem;
+  color: var(--parchment-faint);
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.res-group .res-strip {
+  margin: 0;
+}
+
+.res-groups__hint {
+  margin: 0;
+  color: var(--parchment-faint);
+  font-family: var(--font-ui);
+  font-size: 0.7rem;
+}
+
+.chip-slot,
+.chip-form {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.res-chip[data-hold-sheet] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.res-chip:active {
+  border-color: var(--gold);
+  background: var(--gold-wash);
+}
+
+.res-chip--empty {
+  opacity: 0.55;
+}
+
+.chip-details {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.chip-details:focus-visible {
+  position: static;
+  width: auto;
+  height: auto;
+  margin-left: 0.3rem;
+  padding: 0 0.6rem;
+  overflow: visible;
+  clip: auto;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  background: var(--ebony-1);
+  color: var(--gold-bright);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+}
+
+.vitals__slots--text {
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pool-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+}
+
+.pool-detail__left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin: 0;
+  color: var(--parchment);
+  font-family: var(--font-ui);
+}
+
+.pool-detail__left strong {
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.pool-detail__recharge {
+  flex-basis: 100%;
+  color: var(--parchment-faint);
+  font-size: 0.78rem;
+}
+
+.pool-powers {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pool-power {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.15rem 0.75rem;
+  min-height: 3rem;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.pool-power__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pool-power__cost {
+  color: var(--parchment-faint);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+}
+
+.pool-detail__restore {
+  justify-self: start;
+}
+
+/* Spells: collapsible sub-groups (Cantrips, Level 1…, Rituals) */
+
+.tile-subgroup {
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: rgba(232, 220, 194, 0.02);
+}
+
+.tile-subgroup + .tile-subgroup {
+  margin-top: 0.5rem;
+}
+
+.tile-subgroup__summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 3rem;
+  padding: 0.4rem 0.85rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.tile-subgroup__summary::-webkit-details-marker {
+  display: none;
+}
+
+.tile-subgroup__summary:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.tile-subgroup__title {
+  flex: 1;
+  min-width: 0;
+  color: var(--parchment);
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+}
+
+.tile-subgroup__count {
+  color: var(--parchment-faint);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.tile-subgroup__chevron {
+  flex: none;
+  color: var(--gold);
+  transition: transform var(--duration) var(--ease);
+}
+
+.tile-subgroup[open] .tile-subgroup__chevron {
+  transform: rotate(90deg);
+}
+
+.tile-subgroup > .tile-grid {
+  gap: 0.5rem;
+  padding: 0.2rem 0.4rem 0.5rem;
+}
+
+.tile-subgroup .action-tile {
+  padding-inline: 0.6rem;
+}
+
+.tile-subgroup .action-tile__name {
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+}
+
+/* Filtered: a flat list of the matching tiles, sub-group frames and titles disappear */
+
+.action-board[data-filter]:not([data-filter="all"]) .tile-subgroup {
+  margin: 0;
+  border: 0;
+  background: none;
+}
+
+.action-board[data-filter]:not([data-filter="all"]) .tile-subgroup__summary {
+  display: none;
+}
+
+.action-board[data-filter]:not([data-filter="all"]) .tile-subgroup > .tile-grid {
+  padding: 0 0 0.7rem;
+}
+
+.action-board[data-filter="action"] .tile-subgroup:not(:has([data-economy="action"])),
+.action-board[data-filter="bonus"] .tile-subgroup:not(:has([data-economy="bonus"])),
+.action-board[data-filter="reaction"] .tile-subgroup:not(:has([data-economy="reaction"])),
+.action-board[data-filter="free"] .tile-subgroup:not(:has([data-economy="free"])) {
+  display: none;
 }

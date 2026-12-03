@@ -12,6 +12,7 @@
 {{ s.resources_rows(play, "dialog", True) }}
 {% endif %}
 {{ s.strip(view, True) }}
+{% for e in view.strip %}{{ s.pool_detail(e, view.character.id, True) }}{% endfor %}
 {% for t in view.tiles %}
 {{ s.tile(t, True) }}
 {{ s.record(t, view.character.id, True) }}

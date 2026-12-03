@@ -42,6 +42,8 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
   <button type="button" class="vitals__slots" data-sheet-open="sheet-resources-{{ v.character_id }}" aria-label="Spell Slots and resources">
     {% for pool in v.slots %}<span class="vitals__pool"><span class="vitals__pool-label">{{ pool.short }}</span>{{ pips(pool) }}</span>{% endfor %}
   </button>
+  {% elif v.has_pools %}
+  <button type="button" class="vitals__slots vitals__slots--text" data-sheet-open="sheet-resources-{{ v.character_id }}">Resources</button>
   {% endif %}
 </div>
 {%- endmacro %}
@@ -173,15 +175,100 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 </section>
 {%- endmacro %}
 
-{% macro strip(view, oob=False) -%}
-<div class="res-strip" id="pl-strip-{{ view.character.id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
-  {% for pool in view.strip %}
-  <button type="button" class="res-chip{% if not pool.left %} res-chip--empty{% endif %}" data-sheet-open="sheet-resources-{{ view.character.id }}">
-    <span class="res-chip__label">{{ pool.label }}</span>{{ pips(pool) if not pool.large else "" }}{% if pool.large %}<span class="chip-count">{{ pool.left }}<span class="visually-hidden"> left</span></span>{% elif not pool.is_slot %}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% endif %}
+{# Actions page: limited-use features and items. A tap records one use (or opens the entry's sheet
+   when there is something to choose); press and hold, the context menu or the « Details » button
+   (keyboard, screen readers) open its description. #}
+{% macro strip_chip(e, cid) -%}
+{% set sheet_id = "sheet-pool-" ~ cid ~ "-" ~ e.pool.key %}
+<span class="chip-slot">
+  {% if e.empty %}
+  <button type="button" class="res-chip res-chip--empty" data-hold-sheet="{{ sheet_id }}" data-empty-toast="No {{ e.name }} left.">
+    <span class="res-chip__label">{{ e.name }}</span>{{ strip_count(e.pool) }}
   </button>
+  {% elif e.direct %}
+  <form class="chip-form" {{ play_form("/jeu/" ~ cid ~ "/ressources/" ~ e.pool.key ~ "/utiliser") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="amount" value="{{ e.cost }}">
+    <button type="submit" class="res-chip" data-hold-sheet="{{ sheet_id }}" aria-label="Use {{ e.name }}, {{ e.pool.left }} of {{ e.pool.total }} left">
+      <span class="res-chip__label">{{ e.name }}</span>{{ strip_count(e.pool) }}
+    </button>
+  </form>
+  {% else %}
+  <button type="button" class="res-chip" data-sheet-open="{{ sheet_id }}" data-hold-sheet="{{ sheet_id }}" aria-label="{{ e.name }}, {{ e.pool.left }} of {{ e.pool.total }} left: choose what to use">
+    <span class="res-chip__label">{{ e.name }}</span>{{ strip_count(e.pool) }}
+  </button>
+  {% endif %}
+  <button type="button" class="chip-details" data-sheet-open="{{ sheet_id }}">Details: {{ e.name }}</button>
+</span>
+{%- endmacro %}
+
+{% macro strip_count(pool) -%}
+{% if pool.large %}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% else %}{{ pips(pool) }}<span class="chip-count">{{ pool.left }} / {{ pool.total }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro strip(view, oob=False) -%}
+<div class="res-groups" id="pl-strip-{{ view.character.id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% for key, label, entries in view.strip_groups %}
+  <section class="res-group" aria-labelledby="res-group-{{ key }}">
+    <h2 class="res-group__title" id="res-group-{{ key }}">{{ label }}</h2>
+    <div class="res-strip">
+      {% for e in entries %}{{ strip_chip(e, view.character.id) }}{% endfor %}
+    </div>
+  </section>
   {% endfor %}
-  <button type="button" class="res-chip res-chip--all" data-sheet-open="sheet-resources-{{ view.character.id }}">Use or restore…</button>
+  {% if view.strip_groups %}<p class="res-groups__hint">Tap to use · hold for the description</p>{% endif %}
 </div>
+{%- endmacro %}
+
+{# Content of an entry's sheet: what is left, how to spend it, what it does, Restore. #}
+{% macro pool_detail(e, cid, oob=False) -%}
+<div class="pool-detail" id="pool-detail-{{ cid }}-{{ e.pool.key }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <p class="pool-detail__left">{% if not e.pool.large %}{{ pips(e.pool) }}{% endif %}<strong>{{ e.pool.left }} / {{ e.pool.total }}</strong> left{% if e.recharge %}<span class="pool-detail__recharge">Recharge: {{ e.recharge }}</span>{% endif %}</p>
+  {% if e.powers %}
+  <ul class="pool-powers">
+    {% for power in e.powers %}
+    <li>
+      <form {{ play_form("/jeu/" ~ cid ~ "/ressources/" ~ e.pool.key ~ "/utiliser") }}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="amount" value="{{ power.cost }}">
+        <button type="submit" class="btn btn--block pool-power"{% if not power.available %} disabled{% endif %}>
+          <span class="pool-power__name">{{ power.name }}</span>
+          <span class="pool-power__cost">{{ power.economy }}{% if power.economy %} · {% endif %}{{ power.cost_label }}</span>
+        </button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <form class="record__form" {{ play_form("/jeu/" ~ cid ~ "/ressources/" ~ e.pool.key ~ "/utiliser") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if e.pool.large %}
+    <label class="record__amount-label" for="pool-amount-{{ cid }}-{{ e.pool.key }}">Amount</label>
+    <input class="pool__amount" id="pool-amount-{{ cid }}-{{ e.pool.key }}" type="number" name="amount" min="1" max="{{ e.pool.total }}" value="1" inputmode="numeric">
+    {% else %}
+    <input type="hidden" name="amount" value="{{ e.cost }}">
+    {% endif %}
+    <button type="submit" class="btn btn--primary btn--block"{% if e.empty %} disabled{% endif %}>{% if e.empty %}No {{ e.name }} left{% else %}Use {{ e.name }}{% endif %}</button>
+  </form>
+  {% endif %}
+  {% if e.description | trim %}
+  <section class="sheet-text">
+    <h3 class="sheet-text__title">Description</h3>
+    <div class="prose">{{ e.description }}</div>
+  </section>
+  {% endif %}
+  <form class="pool-detail__restore" {{ play_form("/jeu/" ~ cid ~ "/ressources/" ~ e.pool.key ~ "/rendre") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="amount" value="1">
+    <button type="submit" class="btn btn--small btn--quiet"{% if e.pool.left == e.pool.total %} disabled{% endif %}>Restore 1</button>
+  </form>
+</div>
+{%- endmacro %}
+
+{% macro pool_sheets(view) -%}
+{% for e in view.strip %}
+{% call bottom_sheet("sheet-pool-" ~ view.character.id ~ "-" ~ e.pool.key, e.name) %}{{ pool_detail(e, view.character.id) }}{% endcall %}
+{% endfor %}
 {%- endmacro %}
 
 {% macro tile(t, oob=False) -%}
@@ -227,8 +314,10 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
     {% if t.resource.large %}
     <label class="record__amount-label" for="record-amount-{{ t.id }}">Amount</label>
     <input class="pool__amount" id="record-amount-{{ t.id }}" type="number" name="amount" min="1" max="{{ t.resource.total }}" value="1" inputmode="numeric">
+    {% else %}
+    <input type="hidden" name="amount" value="{{ t.resource_cost }}">
     {% endif %}
-    <button type="submit" class="btn btn--primary btn--block"{% if not t.resource.left %} disabled{% endif %}>{% if t.resource.left %}Use {{ t.resource.label }}{% else %}No {{ t.resource.label }} left{% endif %}</button>
+    <button type="submit" class="btn btn--primary btn--block"{% if not t.available %} disabled{% endif %}>{% if t.available %}Use {{ t.resource.label }}{% if t.resource_cost > 1 %} · {{ t.resource_cost }} charges{% endif %}{% else %}{{ t.reason }}{% endif %}</button>
   </form>
   {% elif t.group == "attack" or t.cost == "At Will" or not t.cost %}
   <p class="record__none">At Will — nothing to record</p>

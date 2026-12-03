@@ -1254,6 +1254,89 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+// Actions strip: press and hold a chip (about half a second) to read its description. The hold is
+// cancelled by a move or a scroll, and the click that follows a hold is swallowed. The context menu
+// (long press on some phones, right click, keyboard menu key) opens the description too.
+const HOLD_DELAY = 500;
+const HOLD_SLOP = 10;
+let holdTimer = null;
+let holdStart = null;
+let holdFired = false;
+
+function cancelHold() {
+  window.clearTimeout(holdTimer);
+  holdTimer = null;
+  holdStart = null;
+}
+
+function openHeldSheet(chip) {
+  const dialog = document.getElementById(chip.dataset.holdSheet);
+  if (dialog instanceof HTMLDialogElement) {
+    openSheet(dialog, chip);
+  }
+}
+
+document.addEventListener("pointerdown", (event) => {
+  const chip = event.target instanceof Element ? event.target.closest("[data-hold-sheet]") : null;
+  cancelHold();
+  holdFired = false;
+  if (!chip || (event.pointerType === "mouse" && event.button !== 0)) {
+    return;
+  }
+  holdStart = { x: event.clientX, y: event.clientY };
+  holdTimer = window.setTimeout(() => {
+    holdFired = true;
+    cancelHold();
+    openHeldSheet(chip);
+  }, HOLD_DELAY);
+});
+
+document.addEventListener("pointermove", (event) => {
+  if (
+    holdStart &&
+    Math.hypot(event.clientX - holdStart.x, event.clientY - holdStart.y) > HOLD_SLOP
+  ) {
+    cancelHold();
+  }
+});
+
+["pointerup", "pointercancel", "pointerleave"].forEach((name) => {
+  document.addEventListener(name, cancelHold);
+});
+window.addEventListener("scroll", cancelHold, { passive: true, capture: true });
+
+document.addEventListener("contextmenu", (event) => {
+  const chip = event.target instanceof Element ? event.target.closest("[data-hold-sheet]") : null;
+  if (chip) {
+    event.preventDefault();
+    cancelHold();
+    holdFired = true;
+    openHeldSheet(chip);
+  }
+});
+
+document.addEventListener(
+  "click",
+  (event) => {
+    const chip = event.target instanceof Element ? event.target.closest("[data-hold-sheet]") : null;
+    if (!chip) {
+      return;
+    }
+    if (holdFired) {
+      holdFired = false;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (chip.dataset.emptyToast) {
+      event.preventDefault();
+      event.stopPropagation();
+      showToast({ text: chip.dataset.emptyToast, kind: "error" });
+    }
+  },
+  true,
+);
+
 let toastTimer = null;
 
 function hideToast() {
@@ -1443,6 +1526,67 @@ document.addEventListener("click", (event) => {
   });
   const board = document.querySelector("[data-action-board]");
   if (board) {
+    const filtered = chip.dataset.filter !== "all";
+    const wasFiltered = Boolean(board.dataset.filter) && board.dataset.filter !== "all";
     board.dataset.filter = chip.dataset.filter;
+    // A filter shows every matching tile: the spell sub-groups open, and get their state back after.
+    board.querySelectorAll("details[data-subgroup]").forEach((details) => {
+      if (filtered && !wasFiltered) {
+        details.dataset.wasOpen = String(details.open);
+      }
+      if (filtered) {
+        details.open = true;
+      } else if (details.dataset.wasOpen) {
+        details.open = details.dataset.wasOpen === "true";
+        delete details.dataset.wasOpen;
+      }
+    });
   }
 });
+
+// Spell sub-groups (Cantrips, Level 1…, Rituals): the open ones are remembered for the session.
+const SUBGROUP_KEY = "valhar-spell-groups";
+
+function storedSubgroups() {
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(SUBGROUP_KEY) || "null");
+    return Array.isArray(value) ? value : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function restoreSubgroups() {
+  const open = storedSubgroups();
+  if (!open) {
+    return;
+  }
+  document.querySelectorAll("details[data-subgroup]").forEach((details) => {
+    details.open = open.includes(details.dataset.subgroup);
+  });
+}
+
+restoreSubgroups();
+
+document.addEventListener(
+  "toggle",
+  (event) => {
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement) || !details.hasAttribute("data-subgroup")) {
+      return;
+    }
+    const board = details.closest("[data-action-board]");
+    if (board && board.dataset.filter && board.dataset.filter !== "all") {
+      return;
+    }
+    const open = [...document.querySelectorAll("details[data-subgroup][open]")].map(
+      (item) => item.dataset.subgroup,
+    );
+    try {
+      window.sessionStorage.setItem(SUBGROUP_KEY, JSON.stringify(open));
+    } catch (error) {
+      // Storage unavailable (private mode): the default open state applies.
+    }
+  },
+  true,
+);
