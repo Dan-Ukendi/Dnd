@@ -92,6 +92,11 @@ def _routes(scene_id: int) -> list[tuple[str, str, dict]]:
         ("GET", "/mj/scenes/ajout/pnj/1", {}),
         ("GET", "/mj/scenes/ajout/monstre?q=gob", {}),
         ("GET", "/mj/scenes/ajout/monstre/1", {}),
+        # a Session Recap played on the Display
+        ("POST", "/mj/display/recap", {"numero": "1", "ecran": "1"}),
+        ("POST", "/mj/display/recap/suivant", {}),
+        ("POST", "/mj/display/recap/precedent", {}),
+        ("POST", "/mj/display/recap/arreter", {}),
     ]
 
 

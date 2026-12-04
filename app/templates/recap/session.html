@@ -10,12 +10,23 @@
 {{ breadcrumb([("Profile", "/joueur/profil"), ("Adventure", "/joueur/articles?section=aventure"), (view.title, "")]) }}
 {% endif %}
 {{ page_head(view.title, eyebrow="Session Recap") }}
+{% if dm %}{% include "scenes/_now.html" %}{% endif %}
 
 <div class="recap-hero">
   {% if view.moments %}
   <a class="btn btn--primary recap-hero__display" href="{{ view.display_url }}" title="Replay this session" aria-label="Display: replay this session scene by scene">Display</a>
   {% endif %}
   {% if dm %}
+  {% if tv_screen %}
+  <span class="pill pill--ok">On the Display · {{ tv_screen }} / {{ view.slide_count }}</span>
+  {% else %}
+  <form method="post" action="/mj/display/recap" class="recap-hero__form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="numero" value="{{ view.number }}">
+    <input type="hidden" name="retour" value="{{ view.url }}">
+    <button type="submit" class="btn" title="Replay this session on the TV Display, driven from here, the Remote or the presentation">Play on the Display</button>
+  </form>
+  {% endif %}
   <span class="pill {{ 'pill--ok' if view.revealed else 'pill--muted' }}">{{ "Revealed to Players" if view.revealed else "DM Only" }}</span>
   <form method="post" action="{{ view.url }}/visibilite" class="recap-hero__form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -59,6 +70,17 @@
       </div>
       {% if dm %}
       <div class="recap-moment__tools">
+        {% if tv_screen == loop.index %}
+        <span class="pill pill--ok">On the Display</span>
+        {% else %}
+        <form method="post" action="/mj/display/recap">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="numero" value="{{ view.number }}">
+          <input type="hidden" name="ecran" value="{{ loop.index }}">
+          <input type="hidden" name="retour" value="{{ view.url }}#scene-{{ moment.id }}">
+          <button type="submit" class="btn" aria-label="Show scene {{ moment.position }} on the Display">Show on the Display</button>
+        </form>
+        {% endif %}
         <a class="btn" href="{{ moment.edit_url }}">Edit</a>
         <form method="post" action="{{ moment.edit_url }}/deplacer">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -80,10 +102,23 @@
     {% endfor %}
   </ol>
   {% if dm %}
-  <form method="post" action="{{ view.url }}/moments" class="recap-add">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit" class="btn">Add a Scene</button>
-  </form>
+  <div class="recap-add">
+    <form method="post" action="{{ view.url }}/moments">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn">Add a Scene</button>
+    </form>
+    {% if tv_screen == view.slide_count %}
+    <span class="pill pill--ok">End screen on the Display</span>
+    {% else %}
+    <form method="post" action="/mj/display/recap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="numero" value="{{ view.number }}">
+      <input type="hidden" name="ecran" value="{{ view.slide_count }}">
+      <input type="hidden" name="retour" value="{{ view.url }}#scenes">
+      <button type="submit" class="btn" title="Loot and Open Threads, without the DM-only lines">Show the End Screen on the Display</button>
+    </form>
+    {% endif %}
+  </div>
   {% endif %}
 </section>
 {% elif dm %}

@@ -12,7 +12,8 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.deps import CurrentDm, CurrentPlayer, DbSession
 from app.models import RECAP_LINE_KINDS, RecapLine, RecapMoment, SessionRecap, User
-from app.services import recaps
+from app.routes.scenes import now_context
+from app.services import recaps, scene_images
 from app.services.media_processing import MAX_UPLOAD_BYTES, MediaError
 from app.services.recaps import PersonEntry, RecapError
 from app.templating import flash, render
@@ -87,12 +88,25 @@ def _session_page(request: Request, db: DbSession, recap: SessionRecap, user: Us
     context: dict[str, object] = {"view": view, "dm": user.is_dm}
     if user.is_dm:
         context["line_labels"] = LINE_LABELS
+        context["tv_screen"] = _tv_screen(db, recap)
+        context.update(now_context(db))
     return render(request, "recap/session.html", context)
+
+
+def _tv_screen(db: DbSession, recap: SessionRecap) -> int | None:
+    """The screen (1-based) of this recap on the TV Display, None when it is not playing there."""
+    playing = scene_images.playing_recap(db)
+    if playing is None or playing[0].id != recap.id:
+        return None
+    return playing[1] + 1
 
 
 def _display(request: Request, db: DbSession, recap: SessionRecap, user: User) -> Response:
     view = recaps.build_recap(db, recap, user)
-    return render(request, "recap/display.html", {"view": view, "dm": user.is_dm})
+    context: dict[str, object] = {"view": view, "dm": user.is_dm}
+    if user.is_dm:
+        context["tv_screen"] = _tv_screen(db, recap)
+    return render(request, "recap/display.html", context)
 
 
 # --- DM -------------------------------------------------------------------------------------

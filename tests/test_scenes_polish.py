@@ -63,7 +63,8 @@ def _state(client: TestClient) -> dict[str, str]:
     return {
         key.removeprefix("x-display-"): value
         for key, value in response.headers.items()
-        if key.startswith("x-display-")
+        # X-Display-Recap (a Session Recap on the TV) is tested in tests/test_recaps.py.
+        if key.startswith("x-display-") and key != "x-display-recap"
     }
 
 

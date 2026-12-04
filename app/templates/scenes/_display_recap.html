@@ -1,0 +1,70 @@
+{# A Session Recap played on the TV Display: ONE screen (the stage is swapped when it changes).
+   Player-facing only: the screen view never carries a DM note or a DM-only line. No links. #}
+{% set screen = state.recap %}
+{% macro faces(people) -%}
+{% if people %}
+<ul class="display-recap__people" aria-label="People present">
+  {% for person in people %}
+  <li class="display-recap__person">
+    {% if person.portrait %}<img class="display-recap__portrait" src="{{ person.portrait }}" alt="">{% else %}<span class="display-recap__initial" aria-hidden="true">{{ person.initial }}</span>{% endif %}
+    <span class="display-recap__name">{{ person.label }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{%- endmacro %}
+{% macro progress() -%}
+<p class="display-recap__progress"><span class="visually-hidden">Screen </span>{{ screen.position }} / {{ screen.total }}</p>
+<progress class="display-recap__meter" max="{{ screen.total }}" value="{{ screen.position }}" aria-hidden="true"></progress>
+{%- endmacro %}
+{% if screen.kind == "moment" and screen.image_url %}
+<figure class="display__slide is-active display-recap display-recap--image display-recap--{{ screen.size }}" data-slide data-src="{{ screen.image_url }}">
+  <img class="display__backdrop" src="{{ screen.image_url }}" alt="" aria-hidden="true">
+  <img class="display__image" src="{{ screen.image_url }}" alt="">
+  <figcaption class="display-recap__panel">
+    <p class="display-recap__eyebrow">Session {{ screen.number }}{% if screen.place %} · {{ screen.place }}{% endif %}</p>
+    <h1 class="display-recap__title">{{ screen.title }}</h1>
+    {{ faces(screen.people) }}
+    <div class="display-recap__text">{{ screen.text }}</div>
+  </figcaption>
+  {{ progress() }}
+</figure>
+{% elif screen.kind == "moment" %}
+<div class="display__slide is-active display-recap display-recap--plain display-recap--{{ screen.size }}" data-slide>
+  <span class="display__motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  <div class="display-recap__sheet">
+    <p class="display-recap__eyebrow">Session {{ screen.number }}{% if screen.place %} · {{ screen.place }}{% endif %}</p>
+    <h1 class="display-recap__title">{{ screen.title }}</h1>
+    <span class="display__rule" aria-hidden="true"></span>
+    {{ faces(screen.people) }}
+    <div class="display-recap__text">{{ screen.text }}</div>
+  </div>
+  {{ progress() }}
+</div>
+{% else %}
+<div class="display__slide is-active display-recap display-recap--plain display-recap--end display-recap--{{ screen.size }}" data-slide>
+  <span class="display__motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  <div class="display-recap__sheet">
+    <p class="display-recap__eyebrow">{{ screen.session_title }}</p>
+    <h1 class="display-recap__title">{{ screen.title }}</h1>
+    <span class="display__rule" aria-hidden="true"></span>
+    {% if screen.loot or screen.threads %}
+    <div class="display-recap__columns">
+      {% for lines, heading in ((screen.loot, "Loot and Rewards"), (screen.threads, "Open Threads")) %}
+      {% if lines %}
+      <section class="display-recap__list">
+        <h2 class="display-recap__heading">{{ heading }}</h2>
+        <ul>
+          {% for line in lines %}
+          <li class="display-recap__line{% if line.resolved %} display-recap__line--resolved{% endif %}">{{ line.text }}{% if line.resolved %} <span class="display-recap__resolved">Resolved{% if line.resolved_note %} · {{ line.resolved_note }}{% endif %}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {{ progress() }}
+</div>
+{% endif %}

@@ -214,7 +214,15 @@ a.recap-person__link:focus-visible {
 }
 
 .recap-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
   margin-top: 1rem;
+}
+
+.recap-add form {
+  margin: 0;
 }
 
 .recap-lines {
@@ -773,4 +781,17 @@ a.recap-person__link:focus-visible {
   .recap-show__meter::-webkit-progress-value {
     transition: none;
   }
+}
+
+/* DM only: « Play on the Display » sends the recap to the TV Display; while it is pressed the TV
+   follows Back and Next. */
+.recap-show__tv {
+  display: inline-flex;
+  margin: 0;
+}
+
+.recap-show__tool--tv[aria-pressed="true"] {
+  border-color: var(--gold-line);
+  background: var(--gold-wash);
+  color: var(--gold-bright);
 }

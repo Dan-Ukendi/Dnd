@@ -1623,6 +1623,7 @@ class SceneSettings(Base):
             "display_filter IN ('', 'lights_out', 'firelight', 'alarm', 'dream')",
             name="ck_scene_settings_filter",
         ),
+        CheckConstraint("display_recap_index >= 0", name="ck_scene_settings_recap_index"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
@@ -1641,6 +1642,16 @@ class SceneSettings(Base):
     display_focus_x: Mapped[int | None] = mapped_column(Integer)
     display_focus_y: Mapped[int | None] = mapped_column(Integer)
     display_reel: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # 0042: a Session Recap played on the TV (NULL = none) and its screen (0-based; the last
+    # screen after the moments is the « Loot and Open Threads » end screen).
+    display_recap_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "session_recaps.id",
+            ondelete="SET NULL",
+            name="fk_scene_settings_display_recap_id",
+        )
+    )
+    display_recap_index: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 RECAP_LINE_KINDS = ("loot", "thread", "encounter")

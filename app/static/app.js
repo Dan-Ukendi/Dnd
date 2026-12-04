@@ -2377,9 +2377,13 @@ document.addEventListener("htmx:afterSwap", (event) => {
     if (!next) {
       return;
     }
-    // The new picture is loaded before it replaces the old one: never an empty frame.
+    // The new picture (and the portraits of a Session Recap screen) are loaded before they
+    // replace the old stage: never an empty frame.
     const first = next.querySelector(".display__image[src]");
-    await loadImage(first ? first.getAttribute("src") : "");
+    const faces = Array.from(next.querySelectorAll(".display-recap__portrait[src]"));
+    await Promise.all(
+      [first, ...faces].map((image) => loadImage(image ? image.getAttribute("src") : "")),
+    );
     root.querySelectorAll(".display__stage--leaving").forEach((node) => node.remove());
     const old = root.querySelector(".display__stage");
     if (old) {
@@ -2392,6 +2396,10 @@ document.addEventListener("htmx:afterSwap", (event) => {
     }
     current = key;
     startRotation(next);
+    // A Session Recap screen names the picture of the next moment: fetch it now.
+    if (next.dataset.preload) {
+      loadImage(next.dataset.preload);
+    }
   }
 
   function fail() {
@@ -2510,8 +2518,49 @@ document.addEventListener("htmx:afterSwap", (event) => {
     });
   }
 
-  function show(target, fromHash) {
+  // DM only: the recap can play on the TV Display (Scene Images' /mj/display). While it does,
+  // every move here is sent to the TV, and a move made from the Remote or the strip is followed.
+  const tvForm = root.querySelector("[data-recap-tv-form]");
+  const tvButton = root.querySelector("[data-recap-tv-button]");
+  const tvField = root.querySelector("[data-recap-tv-screen-field]");
+  const number = root.dataset.recapNumber || "";
+  const csrf = root.dataset.recapCsrf || "";
+  const TV_POLL_MS = 3000;
+  const TV_SETTLE_MS = 2500;
+  let tvLinked = Boolean(root.dataset.recapTvScreen);
+  let tvMovedAt = 0;
+
+  function setLinked(linked) {
+    tvLinked = linked;
+    if (tvButton) {
+      tvButton.setAttribute("aria-pressed", linked ? "true" : "false");
+      tvButton.textContent = linked ? "On the Display" : "Play on the Display";
+    }
+  }
+
+  function tvPost(url, body) {
+    tvMovedAt = Date.now();
+    return fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRF-Token": csrf, "X-Recap-Sync": "1" },
+      body,
+    }).catch(() => null);
+  }
+
+  function tvPush(position) {
+    if (!tvLinked || !tvForm) {
+      return;
+    }
+    const body = new FormData();
+    body.set("numero", number);
+    body.set("ecran", String(position + 1));
+    tvPost(tvForm.action, body);
+  }
+
+  function show(target, fromHash, fromTv) {
     const wanted = Math.max(0, Math.min(slides.length - 1, target));
+    const moved = wanted !== index;
     slides.forEach((slide, position) => {
       slide.hidden = position !== wanted;
     });
@@ -2537,6 +2586,57 @@ document.addEventListener("htmx:afterSwap", (event) => {
     if (content) {
       content.scrollTop = 0;
     }
+    if (tvField) {
+      tvField.value = String(index + 1);
+    }
+    if (moved && !fromTv) {
+      tvPush(index);
+    }
+  }
+
+  if (tvForm && tvButton) {
+    tvForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (tvLinked) {
+        // Pressed again: stop the recap on the TV (it falls back to the idle screen).
+        setLinked(false);
+        tvPost("/mj/display/recap/arreter", new FormData());
+        return;
+      }
+      setLinked(true);
+      const body = new FormData();
+      body.set("numero", number);
+      body.set("ecran", String(index + 1));
+      tvPost(tvForm.action, body);
+    });
+    // Follow the TV: a move from the Remote or the strip, or the recap stopped elsewhere.
+    window.setInterval(async () => {
+      if (!tvLinked || document.hidden || Date.now() - tvMovedAt < TV_SETTLE_MS) {
+        return;
+      }
+      const started = tvMovedAt;
+      try {
+        const response = await fetch("/mj/display/etat", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const playing = response.ok ? response.headers.get("X-Display-Recap") : null;
+        if (playing === null || started !== tvMovedAt || !tvLinked) {
+          return;
+        }
+        const [shown, position] = playing.split(":");
+        if (shown !== number) {
+          setLinked(false);
+          return;
+        }
+        const wanted = Number.parseInt(position, 10) - 1;
+        if (Number.isFinite(wanted) && wanted !== index) {
+          show(wanted, false, true);
+        }
+      } catch (error) {
+        // Offline for a moment: try again at the next tick.
+      }
+    }, TV_POLL_MS);
   }
 
   function setNotes(visible) {
@@ -2663,6 +2763,9 @@ document.addEventListener("htmx:afterSwap", (event) => {
     }
   });
 
-  const start = Number.parseInt(window.location.hash.slice(1), 10);
-  show(Number.isFinite(start) ? start - 1 : 0, !Number.isFinite(start));
+  // Opened while this recap plays on the TV: start on the TV's screen.
+  const onTv = Number.parseInt(root.dataset.recapTvScreen || "", 10);
+  const start = Number.isFinite(onTv) ? onTv : Number.parseInt(window.location.hash.slice(1), 10);
+  index = -1;
+  show(Number.isFinite(start) ? start - 1 : 0, !Number.isFinite(start), true);
 })();

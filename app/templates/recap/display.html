@@ -17,12 +17,21 @@
   <script src="/static/app.js?v={{ ASSET_VERSION }}" defer></script>
 </head>
 <body class="recap-show-page">
-<main class="recap-show" data-recap-show data-exit="{{ view.url }}">
+<main class="recap-show" data-recap-show data-exit="{{ view.url }}"{% if dm %} data-recap-tv data-recap-number="{{ view.number }}" data-recap-csrf="{{ csrf_token }}"{% if tv_screen %} data-recap-tv-screen="{{ tv_screen }}"{% endif %}{% endif %}>
   <header class="recap-show__bar">
     <a class="recap-show__exit" href="{{ view.url }}" data-recap-exit>Exit</a>
     <p class="recap-show__session">{{ view.title }}</p>
     <div class="recap-show__tools">
-      {% if dm %}<button type="button" class="recap-show__tool" data-recap-note-toggle aria-pressed="false" title="Show the DM note of the scene (N)">DM Note</button>{% endif %}
+      {% if dm %}
+      <form method="post" action="/mj/display/recap" class="recap-show__tv" data-recap-tv-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="numero" value="{{ view.number }}">
+        <input type="hidden" name="ecran" value="1" data-recap-tv-screen-field>
+        <input type="hidden" name="retour" value="{{ view.display_url }}">
+        <button type="submit" class="recap-show__tool recap-show__tool--tv" data-recap-tv-button aria-pressed="{{ 'true' if tv_screen else 'false' }}" title="The TV Display follows your Back and Next">{{ "On the Display" if tv_screen else "Play on the Display" }}</button>
+      </form>
+      <button type="button" class="recap-show__tool" data-recap-note-toggle aria-pressed="false" title="Show the DM note of the scene (N)">DM Note</button>
+      {% endif %}
       <button type="button" class="recap-show__tool" data-recap-fullscreen>Fullscreen</button>
     </div>
   </header>

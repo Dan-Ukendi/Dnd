@@ -24,11 +24,13 @@ from app.models import (
     RecapMoment,
     Role,
     SceneImage,
+    SceneSettings,
     SessionRecap,
     User,
     WaArticle,
 )
 from app.services import recaps
+from app.services import scene_images as si
 from app.services.media import attach_media
 from app.services.recap_import import (
     SessionFileError,
@@ -293,6 +295,11 @@ def _routes(moment_id: int, line_id: int) -> list[tuple[str, str, dict]]:
         ("POST", f"{base}/lignes", {"genre": "loot", "texte": "More"}),
         ("POST", f"{base}/lignes/{line_id}", {"texte": "Changed"}),
         ("POST", f"{base}/lignes/{line_id}/supprimer", {}),
+        # The recap played on the TV Display (Scene Images' /mj/display)
+        ("POST", "/mj/display/recap", {"numero": "7", "ecran": "2"}),
+        ("POST", "/mj/display/recap/suivant", {}),
+        ("POST", "/mj/display/recap/precedent", {}),
+        ("POST", "/mj/display/recap/arreter", {}),
         ("POST", f"{base}/moments/{moment_id}/supprimer", {}),
         ("POST", f"{base}/supprimer", {}),
     ]
@@ -325,6 +332,8 @@ def test_visitors_and_players_are_refused_on_every_dm_route(
     assert recap is not None and recap.visibility == "mj" and recap.edited_at == edited
     assert len(recap.moments) == 2 and recap.moments[0].has_image and len(recap.lines) == 6
     assert db.scalar(select(func.count(SessionRecap.id))) == 1
+    settings = db.get(SceneSettings, 1)
+    assert settings is None or settings.display_recap_id is None
 
 
 def test_dm_gets_every_page(db: Session, world: World, tmp_path: Path, client: TestClient) -> None:
@@ -659,3 +668,244 @@ def test_the_report_page_shows_display_when_a_recap_is_readable(
     assert 'href="/mj/aventure/sessions/7/display"' in page
     unrelated = make_article(db, "Unrelated report", template_type="report")
     assert "/aventure/sessions/" not in other_client.get(f"/mj/articles/{unrelated.wa_id}").text
+
+
+# --- 12. Played on the TV Display ----------------------------------------------------------------
+
+STRIP = {"HX-Request": "true", "HX-Target": "scene-now"}
+REMOTE = {"HX-Request": "true", "HX-Target": "display-remote"}
+SYNC = {"X-Recap-Sync": "1"}
+
+
+def _tv(client: TestClient) -> tuple[str, dict]:
+    response = client.get("/mj/display/etat")
+    assert response.status_code == 200
+    return response.text, response.headers
+
+
+def _play(client: TestClient, screen: int | None = None, headers: dict | None = None):
+    data = {"numero": "7"} if screen is None else {"numero": "7", "ecran": str(screen)}
+    token = csrf_token(client, "/mj/aventure/sessions")
+    return client.post(
+        "/mj/display/recap",
+        data={**data, "csrf_token": token},
+        headers=headers or {},
+        follow_redirects=False,
+    )
+
+
+def _done_scene(db: Session) -> SceneImage:
+    scene = SceneImage(
+        place_name="The Tavern", status="done", image=png((640, 360)), thumbnail=png()
+    )
+    db.add(scene)
+    db.commit()
+    return scene
+
+
+def test_play_next_back_jump_stop_on_the_display(
+    db: Session, world: World, tmp_path: Path, client: TestClient
+) -> None:
+    _import(db, tmp_path)
+    login(client, "maitre")
+    response = _play(client)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/mj/display/telecommande"
+    page, headers = _tv(client)
+    assert headers["x-display-recap"] == "7:1"
+    assert headers["x-display-key"].startswith(f"recap-{_recap(db).id}-0-")
+    assert 'data-mode="recap"' in page and "At the tavern" in page and "1 / 3" in page
+    first = headers["x-display-key"]
+    assert _tv(client)[1]["x-display-key"] == first  # unchanged screen, unchanged key
+    _post(client, "/mj/display/recap/suivant")
+    assert _tv(client)[1]["x-display-recap"] == "7:2"
+    _post(client, "/mj/display/recap/suivant")
+    page, headers = _tv(client)
+    assert headers["x-display-recap"] == "7:3" and "Loot and Open Threads" in page
+    response = _post(client, "/mj/display/recap/suivant")
+    assert response.status_code == 303
+    assert _tv(client)[1]["x-display-recap"] == "7:3"
+    _post(client, "/mj/display/recap/precedent")
+    assert _tv(client)[1]["x-display-recap"] == "7:2"
+    _play(client, 1)
+    assert _tv(client)[1]["x-display-key"] == first
+    _play(client, 99)  # clamped to the end screen
+    assert _tv(client)[1]["x-display-recap"] == "7:3"
+    response = _post(client, "/mj/display/recap/arreter", {"retour": "/mj/aventure/sessions/7"})
+    assert response.headers["location"] == "/mj/aventure/sessions/7"
+    page, headers = _tv(client)
+    assert headers["x-display-recap"] == "" and headers["x-display-key"] == "generic"
+    response = _post(client, "/mj/display/recap/suivant")
+    assert response.status_code == 303
+    assert client.get("/mj/display/telecommande").status_code == 200
+    assert _play(client).status_code == 303
+    token = csrf_token(client, "/mj/aventure/sessions")
+    unknown = client.post(
+        "/mj/display/recap",
+        data={"numero": "8", "csrf_token": token},
+        follow_redirects=False,
+    )
+    assert unknown.status_code == 404
+
+
+def test_the_tv_shows_player_text_and_never_a_dm_note(
+    db: Session, world: World, tmp_path: Path, client: TestClient
+) -> None:
+    _import(db, tmp_path)  # the recap stays hidden (mj): the DM may still project it
+    login(client, "maitre")
+    hidden = (GM_SUMMARY, GM_MOMENT, GM_LINE, GM_THREAD)
+    for screen in (1, 2, 3):
+        _play(client, screen)
+        stage, _headers = _tv(client)
+        whole = client.get("/mj/display").text
+        for text in hidden:
+            assert text not in stage and text not in whole, (screen, text)
+        assert "<a " not in stage and "data-recap-note" not in stage
+        assert "style=" not in whole and bare_numbers(stage) == []
+        if screen == 2:
+            assert "Dust and barrels." in stage and "In the cellar" in stage
+            assert "The Cellar" in stage
+    end, _headers = _tv(client)
+    assert "Ten silver coins." in end and "Who sent the stranger?" in end
+    assert "Resolved · Session 8" in end and "A stranger at the bar." not in end
+    _play(client, 1)
+    stage, _headers = _tv(client)
+    assert "A quiet evening." in stage and "A stranger" in stage
+    assert stage.count("display-recap__portrait") >= 2  # the DM chose to project them
+
+
+def test_moments_with_and_without_a_picture(
+    db: Session, world: World, tmp_path: Path, client: TestClient
+) -> None:
+    _import(db, tmp_path)
+    recap = _recap(db)
+    login(client, "maitre")
+    _play(client, 1)
+    stage, before = _tv(client)
+    assert "display-recap--plain" in stage and "display__image" not in stage
+    assert "data-preload" not in stage
+    recaps.attach_image(db, _recap(db).moments[1], png((320, 200)))
+    stage, _headers = _tv(client)
+    moment = _recap(db).moments[1]
+    assert f'data-preload="/mj/aventure/sessions/7/moments/{moment.id}/image?v=' in stage
+    recaps.attach_image(db, _recap(db).moments[0], png((320, 200), (20, 90, 20)))
+    stage, after = _tv(client)
+    first = _recap(db).moments[0]
+    assert "display-recap--image" in stage and "display__image" in stage
+    assert f'src="/mj/aventure/sessions/7/moments/{first.id}/image?v=' in stage
+    assert after["x-display-key"] != before["x-display-key"]  # the edit reaches the TV
+    assert client.get(f"/mj/aventure/sessions/7/moments/{first.id}/image").status_code == 200
+    assert recap.id == _recap(db).id
+
+
+def test_priority_with_scene_images_clear_curtain_and_filters(
+    db: Session, world: World, tmp_path: Path, client: TestClient
+) -> None:
+    _import(db, tmp_path)
+    scene = _done_scene(db)
+    login(client, "maitre")
+    si.set_display(db, scene)
+    si.set_filter(db, "alarm")
+    _play(client)  # the recap takes over: no scene, filter or curtain left
+    db.expire_all()
+    assert not db.get(SceneImage, scene.id).on_display
+    _page, headers = _tv(client)
+    assert headers["x-display-key"].startswith("recap-")
+    assert headers["x-display-filter"] == "" and headers["x-display-curtain"] == "0"
+    _post(client, "/mj/display/rideau", {"valeur": "1"})  # the curtain works over a recap
+    _post(client, "/mj/display/recap/suivant")  # moving keeps it down
+    _page, headers = _tv(client)
+    assert headers["x-display-curtain"] == "1" and headers["x-display-recap"] == "7:2"
+    _post(client, "/mj/display/filtre", {"valeur": "dream"})  # no filter on a recap
+    assert _tv(client)[1]["x-display-filter"] == ""
+    _post(client, f"/mj/scenes/{scene.id}/afficher")  # a scene ends it
+    _page, headers = _tv(client)
+    assert headers["x-display-key"] == f"scene-{scene.id}" and headers["x-display-recap"] == ""
+    assert headers["x-display-curtain"] == "0"
+    _play(client, 2)
+    db.expire_all()
+    assert not db.get(SceneImage, scene.id).on_display
+    _post(client, "/mj/display/vider")  # Clear ends it too
+    _page, headers = _tv(client)
+    assert headers["x-display-recap"] == "" and headers["x-display-key"] == "generic"
+    _play(client)
+    si.set_reel(db, True)  # tonight's journey also takes over
+    assert _tv(client)[1]["x-display-key"].startswith("reel-")
+    si.set_idle(db, scene)
+    _play(client)
+    si.stop_recap(db)
+    assert _tv(client)[1]["x-display-key"] == f"idle-{scene.id}"
+
+
+def test_deleting_a_moment_or_the_recap_while_it_plays(
+    db: Session, world: World, tmp_path: Path, client: TestClient
+) -> None:
+    _import(db, tmp_path)
+    login(client, "maitre")
+    _play(client, 3)  # the end screen
+    recaps.delete_moment(db, _recap(db).moments[0])
+    page, headers = _tv(client)
+    assert headers["x-display-recap"] == "7:2" and "Loot and Open Threads" in page
+    _play(client, 1)
+    recaps.delete_moment(db, _recap(db).moments[0])
+    page, headers = _tv(client)
+    assert headers["x-display-recap"] == "7:1" and "Loot and Open Threads" in page
+    db.get(SceneSettings, 1).display_recap_index = 40  # stored beyond the end: clamped
+    db.commit()
+    assert _tv(client)[1]["x-display-recap"] == "7:1"
+    _post(client, "/mj/display/recap/precedent")
+    assert _tv(client)[1]["x-display-recap"] == "7:1"
+    recaps.delete_recap(db, _recap(db))
+    page, headers = _tv(client)
+    assert headers["x-display-key"] == "generic" and headers["x-display-recap"] == ""
+    assert client.get("/mj/display").status_code == 200
+    assert client.get("/mj/display/telecommande").status_code == 200
+
+
+def test_strip_remote_and_presentation_drive_the_display(
+    db: Session, world: World, tmp_path: Path, client: TestClient
+) -> None:
+    _import(db, tmp_path)
+    login(client, "maitre")
+    remote = client.get("/mj/display/telecommande").text
+    assert "Play Session 7 on the Display" in remote
+    _play(client)
+    token = csrf_token(client, "/mj/aventure/sessions")
+    strip = client.post("/mj/display/recap/suivant", data={"csrf_token": token}, headers=STRIP).text
+    assert 'id="scene-now"' in strip and "Session 7 · 2 / 3 · In the cellar" in strip
+    assert 'action="/mj/display/recap/arreter"' in strip and bare_numbers(strip) == []
+    part = client.post("/mj/display/recap/suivant", data={"csrf_token": token}, headers=REMOTE).text
+    assert 'id="display-remote"' in part and "Session 7 · 3 / 3 · Loot and Open Threads" in part
+    assert "Stop the Recap" in part
+    refused = client.post(
+        "/mj/display/recap/suivant", data={"csrf_token": token}, headers=REMOTE
+    ).text
+    assert "This is the last screen of the session." in refused
+    synced = client.post(
+        "/mj/display/recap",
+        data={"numero": "7", "ecran": "1", "csrf_token": token},
+        headers=SYNC,
+    )
+    assert synced.status_code == 204 and synced.headers["x-display-recap"] == "7:1"
+    page = client.get("/mj/aventure/sessions/7").text
+    assert 'id="scene-now"' in page and "On the Display · 1 / 3" in page
+    assert page.count("Show on the Display") == 1  # the other scene; the first is showing
+    assert "Show the End Screen on the Display" in page and bare_numbers(page) == []
+    show = client.get("/mj/aventure/sessions/7/display").text
+    assert "data-recap-tv-form" in show and 'data-recap-tv-screen="1"' in show
+    _post(client, "/mj/display/recap/arreter")
+    page = client.get("/mj/aventure/sessions/7").text
+    assert "Play on the Display" in page and page.count("Show on the Display") == 2
+    assert 'data-recap-tv-screen="' not in client.get("/mj/aventure/sessions/7/display").text
+
+
+def test_players_never_get_the_display_controls(
+    db: Session, world: World, tmp_path: Path, client: TestClient
+) -> None:
+    _import(db, tmp_path)
+    _reveal(db)
+    login(client, "zed")
+    for path in ("/joueur/aventure/sessions/7", "/joueur/aventure/sessions/7/display"):
+        page = client.get(path).text
+        assert "/mj/display" not in page and "data-recap-tv" not in page
+        assert "scene-now" not in page

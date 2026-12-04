@@ -31,6 +31,7 @@ from app.models import (
     SessionRecap,
     User,
     WaArticle,
+    WaImage,
     utcnow,
 )
 from app.presentation import article_media, media_url
@@ -49,7 +50,7 @@ from app.services.media_processing import (
     process_raster,
 )
 from app.services.structures import Link, Viewer, _World
-from app.worldanvil.bbcode import RenderContext, render_bbcode, render_text_blocks
+from app.worldanvil.bbcode import ImageRef, RenderContext, render_bbcode, render_text_blocks
 
 LINE_TITLES = {"loot": "Loot and Rewards", "thread": "Open Threads", "encounter": "People Met"}
 MAX_PEOPLE = 12
@@ -176,7 +177,7 @@ class _Reader:
     viewer: Viewer
     context: RenderContext
     world: _World
-    user: User
+    user: User | None  # None = the TV Display (DM viewer, no player)
 
     @property
     def dm(self) -> bool:
@@ -189,7 +190,7 @@ class _Reader:
             return media_url(asset, "thumb")
         if asset.character_id is not None:
             character = self.db.get(Character, asset.character_id)
-            if character is None or character.player_id != self.user.id:
+            if character is None or self.user is None or character.player_id != self.user.id:
                 return None
             return media_url(asset, "thumb")
         if asset.wa_article_id and asset.wa_article_id in self.viewer.accessible:
@@ -209,7 +210,7 @@ class _Reader:
                 if article is not None and article.removed_at is None
                 else f"/mj/personnages/{character.id}"
             )
-        elif character.player_id == self.user.id:
+        elif self.user is not None and character.player_id == self.user.id:
             href = "/joueur/profil"
         else:
             href = self.viewer.href(article)
@@ -340,6 +341,139 @@ def build_recap(db: Session, recap: SessionRecap, user: User) -> RecapView:
 
 def _shown(row: RecapMomentPerson) -> bool:
     return bool(row.label or row.character or row.npc or row.article)
+
+
+# --- The TV Display (a screen the players look at) ------------------------------------------------
+
+# Text length classes of a screen: the TV cannot scroll, so the type gets smaller as the text grows.
+SCREEN_SIZES = ((260, "s"), (520, "m"), (1000, "l"), (2000, "xl"))
+
+
+def screen_render_context(db: Session) -> RenderContext:
+    """Render texts for the TV: no link (nothing to click), restricted BBCode dropped as for a
+    player, only public World Anvil images."""
+    public = {
+        image.wa_id: ImageRef(image.url or "", image.title or "")
+        for image in db.scalars(
+            select(WaImage).where(WaImage.url.is_not(None), WaImage.player_visible.is_(True))
+        )
+    }
+    return RenderContext(
+        resolve_article=lambda _wa_id: None,
+        resolve_article_url=lambda _url: None,
+        resolve_image=public.get,
+        player_mode=True,
+    )
+
+
+def _size_of(length: int) -> str:
+    return next((size for limit, size in SCREEN_SIZES if length <= limit), "xxl")
+
+
+@dataclass
+class RecapScreen:
+    """One screen of a Session Recap played on the TV Display. Player-facing only: no DM note,
+    no DM-only line; people show their portrait (the DM chose to project them), never a link."""
+
+    recap_id: int
+    number: int
+    session_title: str
+    index: int  # 0-based; the last screen is the end screen
+    total: int
+    kind: str  # "moment" | "end"
+    title: str
+    moment_id: int | None = None
+    place: str = ""
+    people: list[PersonView] = field(default_factory=list)
+    text: Markup = EMPTY
+    size: str = "s"
+    image_url: str | None = None
+    thumb_url: str | None = None
+    next_image_url: str | None = None
+    loot: list[LineView] = field(default_factory=list)
+    threads: list[LineView] = field(default_factory=list)
+    digest: str = ""
+
+    @property
+    def position(self) -> int:
+        return self.index + 1
+
+    @property
+    def key(self) -> str:
+        return f"recap-{self.recap_id}-{self.index}-{self.digest}"
+
+    @property
+    def label(self) -> str:
+        """« Session 2 · 5 / 16 · La hache » for the strip and the Remote."""
+        return f"Session {self.number} · {self.position} / {self.total} · {self.title}"
+
+
+def screen_count(recap: SessionRecap) -> int:
+    return len(recap.moments) + 1
+
+
+def recap_screen(db: Session, recap: SessionRecap, index: int) -> RecapScreen:
+    """The screen `index` (clamped) of the recap as the TV shows it."""
+    total = screen_count(recap)
+    index = min(max(index, 0), total - 1)
+    viewer = Viewer(dm=True)
+    links = dm_render_context(db)
+    reader = _Reader(db, viewer, links, _World(db, viewer, links), None)
+    context = screen_render_context(db)
+    base = recap_url(recap.number, True)
+    moments = list(recap.moments)
+    screen = RecapScreen(
+        recap_id=recap.id,
+        number=recap.number,
+        session_title=recap.title or f"Session {recap.number}",
+        index=index,
+        total=total,
+        kind="end",
+        title="",
+    )
+    if index < len(moments):
+        moment = moments[index]
+        screen.kind = "moment"
+        screen.moment_id = moment.id
+        screen.title = moment.title
+        place = reader.place(moment)
+        screen.place = place.label if place else ""
+        screen.people = [
+            PersonView(person.label, None, person.portrait)
+            for person in (reader.person(row) for row in moment.people if _shown(row))
+        ]
+        screen.text = render_text_blocks(moment.text, context)
+        screen.size = _size_of(len(moment.text) + 40 * len(screen.people))
+        screen.image_url, screen.thumb_url = _image_urls(base, moment)
+        if index + 1 < len(moments):
+            screen.next_image_url = _image_urls(base, moments[index + 1])[0]
+        sources = [screen.title, screen.place, moment.text, moment.image_etag]
+        sources += [f"{person.label}|{person.portrait}" for person in screen.people]
+    else:
+        for line in recap.lines:
+            if line.gm_only or line.kind not in ("loot", "thread"):
+                continue
+            item = LineView(
+                id=line.id,
+                kind=line.kind,
+                text=render_bbcode(line.text, context),
+                raw="",
+                resolved=line.resolved,
+                resolved_note=line.resolved_note,
+            )
+            (screen.loot if line.kind == "loot" else screen.threads).append(item)
+        screen.title = "Loot and Open Threads" if screen.loot or screen.threads else "The End"
+        # Two columns side by side: the longer one decides the size of the type.
+        screen.size = _size_of(
+            max(
+                sum(len(line.text.striptags()) + 30 for line in column)
+                for column in (screen.loot, screen.threads)
+            )
+        )
+        sources = [screen.title] + [str(line.text) for line in screen.loot + screen.threads]
+    sources.append(screen.session_title)
+    screen.digest = hashlib.sha256("\x1f".join(sources).encode()).hexdigest()[:10]
+    return screen
 
 
 @dataclass
