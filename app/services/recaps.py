@@ -326,7 +326,7 @@ def build_recap(db: Session, recap: SessionRecap, user: User) -> RecapView:
         item = LineView(
             id=line.id,
             kind=line.kind,
-            text=render_text_blocks(line.text, reader.context),
+            text=render_bbcode(line.text, reader.context),
             raw=line.text if dm else "",
             gm_only=line.gm_only,
             resolved=line.resolved,
