@@ -239,7 +239,7 @@ def test_second_round_search_reaches_parents_and_people(db: Session, client: Tes
     assert 'data-first-result=".place-found__row"' in page and 'data-q="vault town"' in page
 
 
-def test_columns_are_quiet_and_lead_to_the_party(db: Session, client: TestClient) -> None:
+def test_tree_is_quiet_and_leads_to_the_party(db: Session, client: TestClient) -> None:
     world = _dm(db, client)
     city = world["city"]
     db.add_all(
@@ -255,25 +255,24 @@ def test_columns_are_quiet_and_lead_to_the_party(db: Session, client: TestClient
     db.add(deep)
     db.commit()
     _done(db, deep)
-    city_column = si.place_columns(db).right
-    rows = [item for group in city_column.groups for item in group.items]
-    # The child that leads to the party comes first; the others keep their order.
-    assert [item.row.place.key for item in rows][:2] == ["zzz", "aaa"]
+    roots = si.place_tree(db)
+    town = roots[0].children[0]
+    # Inside a place, the order of `place_sort_key`; only the way to the party is unfolded.
+    assert [node.row.place.key for node in town.children] == ["aaa", "well", "hall", "zzz"]
+    assert town.open and town.children[3].open and not town.children[0].open
+    assert town.children[3].children[0].here
     page = client.get("/mj/scenes").text
-    tree = page.split('class="place-col place-col--inside"')[1].split("scene-home__foot")[0]
-    # A city groups what it holds: districts, buildings, the rest.
-    titles = [tree.index(f">{title}</p>") for title in ("Districts", "Buildings", "Other places")]
-    assert titles == sorted(titles)
-    assert titles[0] < tree.index("lieu=zzz") < tree.index("lieu=aaa") < titles[1]
-    assert titles[1] < tree.index("lieu=hall") < titles[2] < tree.index("lieu=well")
+    tree = page.split('id="place-tree"')[1].split("scene-home__foot")[0]
+    assert tree.index("lieu=aaa") < tree.index("lieu=hall") < tree.index("lieu=zzz")
     # No warning text on the rows: an undescribed place is only dimmed, the reason in a tooltip.
     assert "No description<" not in tree and "place-mark--gap" not in tree
-    bare = tree.split('aria-label="New scene: Old Well')[1].split("</a>")[0]
-    assert "place-node__name--bare" in bare
-    assert 'title="No description stored for scene images"' in tree.split("lieu=well")[1][:120]
-    described = tree.split('aria-label="Show what is inside Test Hall')[1].split("</a>")[0]
-    assert "place-node__name--bare" not in described
-    assert "City · 6 inside" in page  # kind and count in one quiet suffix
+    well = tree.split('data-place="well"')[1].split("</a>")[0]
+    assert "place-node__name--bare" in well and 'aria-label="New scene: Old Well' in well
+    assert 'title="No description stored for scene images"' in well
+    hall = tree.split('data-place="hall"')[1].split("</summary>")[0]
+    assert "place-node__name--bare" not in hall
+    assert 'class="place-card__meta">City</span>' in page  # the kind, quietly
+    assert 'class="place-card__count">4 places</span>' in tree
     # Recent chips carry the place name only (the path is in the tooltip).
     chip = page.split('class="scene-recent"')[1].split("</p>")[0]
     assert "Deep Room</a>" in chip and 'title="Deep Room · Zzz Quarter"' in chip

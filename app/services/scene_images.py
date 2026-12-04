@@ -2081,35 +2081,14 @@ class _Tree:
 
 
 @dataclass(frozen=True)
-class PlaceItem:
+class PlaceNode:
+    """One place of the dropdown tree, with everything inside it."""
+
     row: PlaceRow
-    selected: bool  # its inside fills the right column
+    children: list["PlaceNode"]
+    open: bool  # unfolded when the page opens
+    selected: bool  # the place asked for with `?dans=<key>`
     here: bool  # where the party is: the place of the latest scene
-
-
-@dataclass(frozen=True)
-class PlaceGroup:
-    title: str  # « Districts », « Buildings »… or empty
-    head: PlaceRow | None  # at the top of the world: the territory its places belong to
-    items: list[PlaceItem]
-
-
-@dataclass(frozen=True)
-class PlaceColumn:
-    place: PlaceRow | None  # the place whose inside is listed; None = the whole world
-    groups: list[PlaceGroup]
-
-
-@dataclass(frozen=True)
-class PlaceColumns:
-    left: PlaceColumn
-    right: PlaceColumn | None  # the inside of the selected place of the left column
-    trail: list[Place]  # from the top of the world down to the place of the left column
-    back: str | None  # key that shows the level above; None at the top of the world
-
-
-CITY_GROUPS = (("Districts", ("quartier",)), ("Buildings", ("batiment",)))
-OTHER_PLACES = "Other places"
 
 
 def _latest_place_id(db: Session) -> int | None:
@@ -2171,82 +2150,53 @@ def search_places(db: Session, query: str) -> list[PlaceRow]:
     return [tree.row(place) for _, place in matches]
 
 
-def place_columns(db: Session, inside: str = "", *, top: bool = False) -> PlaceColumns:
-    """The places as two columns: one level on the left, the inside of its selected place right.
+def place_tree(db: Session, open_key: str = "", *, top: bool = False) -> list[PlaceNode]:
+    """Every place as a nested dropdown tree: the territories, then what each one holds.
 
-    The first level is the top of the world, each territory as a heading over its cities (a
-    place that has no parent is never inside another one; its cities are what the DM picks).
-    `inside` (a place key) selects a place: a city keeps the first level on the left; a deeper
-    place moves its own level to the left, with a way back. A place with nothing inside
-    selects its parent. Without `inside` the city where the party is (the place of the latest
-    scene) is selected, else the first city that holds places; `top` selects nothing. The
-    branch leading to the party comes first.
+    Children follow `place_sort_key`; the territory of the party comes first. What is unfolded
+    when the page opens: with `open_key` (a place key, `?dans=`), the way down to that place and
+    the place itself, which is `selected`; else, unless `top`, the way down to the place of the
+    latest scene (marked `here`), or when nobody has been anywhere the way to the first city
+    that holds places. `top` (or an unknown key) unfolds nothing.
     """
     tree = _Tree(db)
     latest = _latest_place_id(db)
     current = tree.places.get(latest) if latest is not None else None
     party = {current.id, *(place.id for place in tree.ancestors(current))} if current else set()
 
-    def parent_of(place: Place) -> Place | None:
-        return tree.places.get(place.parent_id) if place.parent_id is not None else None
-
-    selected: Place | None = None
-    if inside:
-        selected = tree.by_key(inside)
-    elif not top and current is not None:
-        chain = [*tree.ancestors(current), current]
-        selected = next((place for place in chain if place.kind == "ville"), chain[-1])
-    elif not top:
-        # Nobody has been anywhere yet: the first place that holds others, so both columns serve.
-        selected = next(
-            (
-                child
-                for root in tree.children.get(None, [])
-                for child in tree.children.get(root.id, [])
-                if tree.children.get(child.id)
-            ),
-            None,
-        )
-    while selected is not None and not tree.children.get(selected.id):
-        selected = parent_of(selected)
-    if selected is not None and parent_of(selected) is None:
-        selected = None  # a territory: its inside already is the first level
-
-    def items(parent: Place) -> list[PlaceItem]:
-        # The child that leads to the party comes first (stable sort).
-        below = sorted(tree.children.get(parent.id, []), key=lambda child: child.id not in party)
-        return [
-            PlaceItem(
-                tree.row(child),
-                selected is not None and child.id == selected.id,
-                current is not None and child.id == current.id,
+    selected: Place | None = tree.by_key(open_key) if open_key else None
+    unfolded: set[int] = set()
+    if selected is not None:
+        unfolded = {selected.id, *(place.id for place in tree.ancestors(selected))}
+    elif not top and not open_key:
+        if current is not None:
+            unfolded = {place.id for place in tree.ancestors(current)}
+        else:
+            # Nobody has been anywhere yet: the first place that holds others, with its territory.
+            first = next(
+                (
+                    child
+                    for root in tree.children.get(None, [])
+                    for child in tree.children.get(root.id, [])
+                    if tree.children.get(child.id)
+                ),
+                None,
             )
-            for child in below
-        ]
+            if first is not None:
+                unfolded = {first.id, *(place.id for place in tree.ancestors(first))}
 
-    def column(place: Place) -> PlaceColumn:
-        rows = items(place)
-        if place.kind != "ville":
-            return PlaceColumn(tree.row(place), [PlaceGroup("", None, rows)])
-        groups = []
-        grouped: set[str] = set()
-        for title, kinds in CITY_GROUPS:
-            grouped.update(kinds)
-            groups.append(PlaceGroup(title, None, [i for i in rows if i.row.place.kind in kinds]))
-        groups.append(
-            PlaceGroup(OTHER_PLACES, None, [i for i in rows if i.row.place.kind not in grouped])
+    def node(place: Place, seen: frozenset[int]) -> PlaceNode:
+        inside = [child for child in tree.children.get(place.id, []) if child.id not in seen]
+        return PlaceNode(
+            tree.row(place),
+            [node(child, seen | {child.id}) for child in inside],
+            place.id in unfolded and bool(inside),
+            selected is not None and place.id == selected.id,
+            current is not None and place.id == current.id,
         )
-        return PlaceColumn(tree.row(place), [group for group in groups if group.items])
 
-    def world() -> PlaceColumn:
-        roots = sorted(tree.children.get(None, []), key=lambda place: place.id not in party)
-        return PlaceColumn(None, [PlaceGroup("", tree.row(root), items(root)) for root in roots])
-
-    right = column(selected) if selected is not None else None
-    level = parent_of(selected) if selected is not None else None
-    if level is None or parent_of(level) is None:
-        return PlaceColumns(world(), right, [], None)
-    return PlaceColumns(column(level), right, [*tree.ancestors(level), level], level.key)
+    roots = sorted(tree.children.get(None, []), key=lambda place: place.id not in party)
+    return [node(root, frozenset({root.id})) for root in roots]
 
 
 @dataclass(frozen=True)

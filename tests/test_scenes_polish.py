@@ -621,99 +621,113 @@ def test_picker_search_ignores_accents_case_and_punctuation(
     assert 'id="scene-places"' in partial and "Le Marché Noir" in partial
 
 
-def _columns(page: str) -> tuple[str, str]:
-    """The left and the right column of the places, as HTML."""
-    body = page.split('class="place-cols"')[1].split('class="scene-home__foot"')[0]
-    left, right = body.split('class="place-col place-col--inside"')
-    return left, right
+def _tree(page: str) -> str:
+    """The dropdown tree of the places, as HTML."""
+    return page.split('id="place-tree"')[1].split('class="scene-home__foot"')[0]
 
 
-def test_places_are_two_columns_that_drill_down(db: Session, client: TestClient) -> None:
+def _node(page: str, key: str) -> str:
+    """The opening tag of the place `key` in the tree."""
+    tree = _tree(page)
+    start = tree.rindex("<", 0, tree.index(f'data-place="{key}"'))
+    return tree[start : tree.index(">", tree.index(f'data-place="{key}"')) + 1]
+
+
+def test_places_are_a_dropdown_tree(db: Session, client: TestClient) -> None:
     world = _dm(db, client)
     top = client.get("/mj/scenes").text
     # Never an empty state before a search.
     assert "No place found" not in top and "empty-state" not in top
-    left, right = _columns(top)
-    # Left: the cities under their territory; the territory itself is a heading, not a row.
-    assert "The whole world" in left and "Land of Test" in left and "Back" not in left
-    assert left.count('<li class="place-row') == 1 and "City · 2 inside" in left
-    # The name of a place that holds others drills down; « New scene » opens its desk.
-    assert 'href="/mj/scenes?dans=town" hx-get="/mj/scenes?dans=town"' in left
-    assert 'hx-target="#scene-places"' in left and 'hx-push-url="true"' in left
-    assert 'href="/mj/scenes/nouvelle?lieu=town" aria-label="New scene: Town of Test"' in left
-    assert 'href="/mj/scenes/nouvelle?lieu=land"' in left
-    # Nobody has been anywhere: the first city is selected and its inside fills the right column.
-    assert "place-row--selected" in left and 'aria-current="true"' in left
-    assert "Town of Test" in right and "New scene here" in right
-    assert 'href="/mj/scenes?dans=hall"' in right and "Building · 1 inside" in right
-    assert "lieu=vault" not in top and "Current place" not in top
+    assert 'class="place-tree"' in top and 'aria-controls="place-tree"' in top
+    assert 'data-disclosure-all="open"' in top and 'data-disclosure-all="close"' in top
+    tree = _tree(top)
+    # Nested to any depth: territory > city > building > room, in that order.
+    assert tree.index('data-place="land"') < tree.index('data-place="town"')
+    assert tree.index('data-place="town"') < tree.index('data-place="hall"')
+    assert tree.index('data-place="hall"') < tree.index('data-place="vault"')
+    # A place that holds others is a dropdown in the style of the organisation place cards.
+    assert _node(top, "town").startswith('<details class="place-card place-tree__node"')
+    assert "place-card__chevron" in tree and "place-card__glyph" in tree
+    assert 'class="place-card__count">1 place</span>' in tree
+    # Its « New scene » pill opens the desk; a place with nothing inside is one plain link.
+    assert 'href="/mj/scenes/nouvelle?lieu=town" aria-label="New scene: Town of Test"' in tree
+    assert 'href="/mj/scenes/nouvelle?lieu=land"' in tree
+    vault = _node(top, "vault")
+    assert vault.startswith('<a class="place-card place-tree__node place-tree__leaf"')
+    assert 'href="/mj/scenes/nouvelle?lieu=vault"' in vault
+    assert 'aria-label="New scene: The Vault"' in vault and "<details" not in vault
+    # Nobody has been anywhere: the way to the first city that holds places is unfolded.
+    assert _node(top, "land").endswith(" open>") and _node(top, "town").endswith(" open>")
+    assert not _node(top, "hall").endswith(" open>")
+    assert "place-tree__node--selected" not in tree and "Current place" not in tree
+    assert "?dans=" not in tree
     assert bare_numbers(top) == []
 
-    # A building of the city: its level moves to the left, with Back and the trail.
+    # `?dans=<key>`: the way down to that place is unfolded, the place itself selected.
     deep = client.get("/mj/scenes?dans=hall").text
-    left, right = _columns(deep)
-    assert 'place-col__back" href="/mj/scenes?dans=town"' in left and "The whole world" in left
-    assert 'href="/mj/scenes?dans=land"' in left  # the trail
-    assert "Town of Test</h3>" in left and "place-row--selected" in left
-    assert "Test Hall</h3>" in right and 'href="/mj/scenes/nouvelle?lieu=hall"' in right
-    # A place with nothing inside: its one link opens the desk.
-    leaf = right.split('<li class="place-row')[1]
-    assert 'href="/mj/scenes/nouvelle?lieu=vault"' in leaf and "?dans=vault" not in leaf
-    assert 'aria-label="New scene: The Vault"' in leaf and "Room" in leaf
-    # Selecting it by hand shows the level that holds it.
-    assert si.place_columns(db, "vault").right.place.place.key == "hall"
+    for key in ("land", "town", "hall"):
+        assert _node(deep, key).endswith(" open>"), key
+    assert "place-tree__node--selected" in _node(deep, "hall")
+    assert _tree(deep).count("place-tree__node--selected") == 1
+    assert 'aria-current="true"' in _tree(deep)
+    leaf = client.get("/mj/scenes?dans=vault").text
+    assert "place-tree__node--selected" in _node(leaf, "vault")
+    assert _node(leaf, "hall").endswith(" open>")
     assert bare_numbers(deep) == []
 
-    # `haut` selects nothing; an unknown key neither; a territory shows the first level.
-    for query in ("haut=1", "dans=nowhere", "dans=land"):
-        left, right = _columns(client.get(f"/mj/scenes?{query}").text)
-        assert "place-row--selected" not in left and "Pick a place on the left" in right, query
+    # `haut` unfolds nothing; an unknown key neither.
+    for query in ("haut=1", "dans=nowhere"):
+        tree = _tree(client.get(f"/mj/scenes?{query}").text)
+        assert " open>" not in tree and "place-tree__node--selected" not in tree, query
     partial = client.get(
         "/mj/scenes?dans=hall", headers={"HX-Request": "true", "HX-Target": "scene-places"}
     ).text
     assert "<html" not in partial and partial.lstrip().startswith("<div")
-    assert 'id="scene-places"' in partial and "Test Hall</h3>" in partial
+    assert 'id="scene-places"' in partial and "place-tree__node--selected" in partial
 
-    # With a scene made, the city of the party is selected and the place is marked.
+    # With a scene made, the way to the party is unfolded and the place is marked.
     _done(db, world["room"])
     here = client.get("/mj/scenes").text
-    left, right = _columns(here)
-    assert "place-row--selected" in left and "Town of Test" in right
-    assert here.count("place-row--here") == 0  # the Vault is one level further down
-    inside = client.get("/mj/scenes?dans=hall").text
-    assert inside.count("place-row--here") == 1 and "1 image" in inside
-    assert 'place-mark--here">Current place' in inside
+    for key in ("land", "town", "hall"):
+        assert _node(here, key).endswith(" open>"), key
+    assert "place-tree__node--here" in _node(here, "vault")
+    assert _tree(here).count("place-tree__node--here") == 1
+    assert 'place-mark--here">Current place' in _tree(here) and "1 image" in _tree(here)
 
-    # Sorted by position, then by name without its article; the way to the party first.
+    # Sorted by position, then by name without its article; the party's territory first.
     db.add_all(
         [
             Place(key="b", name="La Zone", kind="lieu", parent_id=world["city"].id, position=0),
             Place(key="c", name="L'Arène", kind="lieu", parent_id=world["city"].id, position=0),
             Place(key="d", name="Dernier", kind="lieu", parent_id=world["city"].id, position=5),
+            Place(key="aaa-land", name="Aaa Land", kind="territoire"),
         ]
     )
     db.commit()
-    city = si.place_columns(db, "town").right
-    assert [group.title for group in city.groups] == ["Buildings", "Other places"]
-    assert [item.row.place.name for group in city.groups for item in group.items] == [
-        "Test Hall",
+    roots = si.place_tree(db)
+    assert [node.row.place.key for node in roots] == ["land", "aaa-land"]
+    town = roots[0].children[0]
+    assert [node.row.place.name for node in town.children] == [
         "L'Arène",
+        "Test Hall",
         "La Zone",
         "Dernier",
     ]
+    assert not roots[1].open and not roots[1].children
+    assert si.place_tree(db, top=True)[0].row.place.key == "land"
 
 
 def test_no_place_found_shows_only_after_a_search(db: Session, client: TestClient) -> None:
     _dm(db, client)
     for path in ("/mj/scenes", "/mj/scenes?q=", "/mj/scenes?q=%20%20", "/mj/scenes?haut=1"):
         page = client.get(path).text
-        assert "No place found" not in page and 'class="place-cols"' in page, path
+        assert "No place found" not in page and 'class="place-tree"' in page, path
     nothing = client.get("/mj/scenes?q=zzzz").text
     assert "No place found for « zzzz »" in nothing and "empty-state" not in nothing
-    assert 'class="place-cols"' not in nothing and "Show all places" in nothing
+    assert 'class="place-tree"' not in nothing and "Show all places" in nothing
     found = client.get("/mj/scenes?q=vault").text
     assert "1 place found" in found and 'class="place-found__row"' in found
-    assert 'class="place-cols"' not in found
+    assert 'class="place-tree"' not in found
 
 
 def test_scene_form_opens_for_every_place(db: Session, client: TestClient) -> None:

@@ -466,13 +466,14 @@ def test_step_one_lists_the_places_like_the_scenes_home(db: Session, client: Tes
     assert "Step 1 of 3" in page and 'id="scene-places"' in page
     assert 'href="/mj/combat/nouveau?lieu=hall"' in page
     assert 'aria-label="Battle map: Test Hall' in page
-    # the same two columns as the scenes home, drilling down inside the wizard
-    assert 'class="place-cols"' in page and "Battle map here" in page
-    assert 'href="/mj/combat/nouveau?dans=hall" hx-get="/mj/combat/nouveau?dans=hall"' in page
-    assert 'href="/mj/combat/nouveau?lieu=vault"' in client.get("/mj/combat/nouveau?dans=hall").text
+    # the same dropdown tree as the scenes home, with the wizard's own action
+    assert 'class="place-tree"' in page and 'aria-controls="place-tree"' in page
+    assert 'href="/mj/combat/nouveau?lieu=vault" aria-label="Battle map: The Vault"' in page
+    assert 'data-place="town" open>' in page and 'data-place="hall">' in page
+    deep = client.get("/mj/combat/nouveau?dans=hall").text
+    assert "place-tree__node--selected" in deep.split('data-place="hall"')[0][-120:]
     assert "/mj/scenes/nouvelle" not in page and "/mj/scenes?" not in page
     assert '<span class="place-mark">1 map</span>' in page
-    assert 'hx-get="/mj/combat/nouveau?haut=1"' in client.get("/mj/combat/nouveau?dans=hall").text
     assert "No place found" not in page
     # the typed place and the library are one click away, nothing more
     assert 'action="/mj/combat/cartes"' in page and 'name="note"' in page and "required" in page

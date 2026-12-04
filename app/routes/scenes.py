@@ -159,11 +159,11 @@ def _page(db: DbSession, **context: object) -> dict[str, object]:
 
 
 def _places_context(db: DbSession, q: str, dans: str, haut: int) -> dict[str, object]:
-    """Search results when something is typed, else the two columns of places."""
+    """Search results when something is typed, else the dropdown tree of places."""
     return {
         "q": q,
         "found": scenes.search_places(db, q) if q else None,
-        "columns": None if q else scenes.place_columns(db, dans, top=bool(haut)),
+        "tree": None if q else scenes.place_tree(db, dans, top=bool(haut)),
     }
 
 

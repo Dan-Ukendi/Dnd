@@ -2227,14 +2227,18 @@ document.addEventListener("htmx:afterSwap", (event) => {
     }
     return places.querySelector(field.dataset.firstResult);
   };
-  // The selected place of the left column stays in view inside its own list.
+  // The place asked for (`?dans=`), else the current place, is scrolled into view inside the
+  // tree's own box (the page itself does not move).
   const showSelected = () => {
-    const row = document.querySelector("#scene-places .place-row--selected");
-    const body = row ? row.closest(".place-col__body") : null;
+    const node =
+      document.querySelector("#scene-places .place-tree__node--selected") ||
+      document.querySelector("#scene-places .place-tree__node--here");
+    const body = node ? node.closest(".place-tree__body") : null;
+    const row = node ? node.querySelector(":scope > summary") || node : null;
     if (row && body) {
-      const top = row.offsetTop - body.offsetTop;
+      const top = row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
       if (top < body.scrollTop || top + row.offsetHeight > body.scrollTop + body.clientHeight) {
-        body.scrollTop = Math.max(0, top - body.clientHeight / 2);
+        body.scrollTop = Math.max(0, top - body.clientHeight / 3);
       }
     }
   };
@@ -2269,7 +2273,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
     const shown = document.getElementById("scene-places");
     showSelected();
     if (field && shown && !shown.dataset.q && field.value && field !== document.activeElement) {
-      // The columns are back (a drill-down link, « Show all places »): no stale words left.
+      // The tree is back (« Show all places »): no stale words left.
       field.value = "";
     }
     if (!waiting || !field) {

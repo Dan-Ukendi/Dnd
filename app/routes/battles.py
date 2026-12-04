@@ -189,7 +189,7 @@ def _choose_map(request: Request, db: DbSession, context: dict[str, object]) -> 
     places = {
         "q": q,
         "found": scenes.search_places(db, q) if q else None,
-        "columns": None if q else scenes.place_columns(db, inside, top="haut" in params),
+        "tree": None if q else scenes.place_tree(db, inside, top="haut" in params),
         "places_url": WIZARD,
         "place_base": f"{WIZARD}?lieu=",
         "place_action": "Battle map",
