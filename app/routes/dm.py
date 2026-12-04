@@ -45,6 +45,7 @@ from app.services import dossiers as dossier_service
 from app.services import guests as guest_service
 from app.services import media as media_service
 from app.services import person_tags as person_service
+from app.services import recaps
 from app.services import world as world_service
 from app.services.access import dm_render_context
 from app.services.accounts import (
@@ -259,7 +260,12 @@ def article_list(
         if section == ADVENTURE_KEY
         else []
     )
-    return render(request, "dm/articles.html", {**context, "banner": banner, "journals": journals})
+    recap_list = recaps.recap_cards(db, dm) if section == ADVENTURE_KEY else []
+    return render(
+        request,
+        "dm/articles.html",
+        {**context, "banner": banner, "journals": journals, "recaps": recap_list},
+    )
 
 
 @router.get("/journal/{character_id}/{episode}")
@@ -321,6 +327,7 @@ def article_detail(
             "relation_categories": dossier_service.RELATION_CATEGORIES,
             "relation_articles": article_service.all_available_articles(db) if characters else [],
             "artefact_fiche": artefact_fiche(db, article, render_context, dm=True),
+            "session_recap": recaps.recap_of_article(db, wa_id, dm),
             "lore_add": lore_add_panel(db, article),
             "person_badges": person_service.dm_badge_index(db),
             "person_tags": person_service.fiche_tags(db, article),

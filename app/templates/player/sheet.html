@@ -14,6 +14,7 @@
   {% if view.combat_cells %}
   <dl class="stat-cells">
     {% for label, value in view.combat_cells %}<div class="stat-cell{% if label == "Senses" %} stat-cell--wide{% endif %}"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+    {% for label, value in view.dossier.armor_cases %}<div class="stat-cell stat-cell--wide stat-cell--case"><dt>Armor Class: {{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
   </dl>
   {% endif %}
   {% set defenses = view.dossier.sheet.get("defenses") if view.dossier.sheet else none %}

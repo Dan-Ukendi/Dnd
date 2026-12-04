@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import ui %}
+{% from "scenes/_macros.html" import desk_head, place_nav, place_strip, send_forms with context %}
+{% block title %}New Scene: {{ place.name }}{% endblock %}
+{% block main_attrs %}data-desk{% endblock %}
+
+{# A tick sent as a hidden « 0 » then « 1 », drawn as a chip. #}
+{% macro tick(name, label, checked, hint="") -%}
+<label class="scene-chip"{% if hint %} title="{{ hint }}"{% endif %}>
+  <input type="hidden" name="{{ name }}" value="0">
+  <input type="checkbox" name="{{ name }}" value="1"{% if checked %} checked{% endif %}>
+  <span>{{ label }}</span>
+</label>
+{%- endmacro %}
+
+{% block content %}
+{{ desk_head(place.name, "New Scene · " ~ kind_label) }}
+{% include "scenes/_now.html" %}
+
+{% if form_error %}
+<div class="alert alert--error" role="alert">{{ form_error }} Nothing was generated; what you typed is still here.</div>
+{% endif %}
+{% if not configured %}
+<div class="alert alert--warn" role="alert">Image generation is not configured: set GEMINI_API_KEY. Nothing can be generated until then; images already made can still be shown.</div>
+{% endif %}
+
+{# Everything needed for one scene on one screen. The defaults are already set: type the
+   message (or not) and generate. The Generate bar stays in view whatever is unfolded. #}
+<form class="scene-desk" id="scene-form" method="post" action="/mj/scenes" data-once data-scene-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="lieu" value="{{ place.key }}">
+
+  <div class="desk-col desk-col--moment">
+    {% if parent %}
+    <input type="hidden" name="suite" value="{{ parent.id }}">
+    <div class="scene-beat">
+      <img src="/mj/scenes/{{ parent.id }}/vignette" alt="" width="480">
+      <p><strong>Next beat.</strong> Same room, same people, only the moment changes. <a href="/mj/scenes/nouvelle?lieu={{ place.key }}">Start fresh instead</a></p>
+    </div>
+    {% endif %}
+    <div class="desk-box desk-box--message">
+      <label class="desk-box__title" for="scene-message">Scene message</label>
+      <textarea id="scene-message" name="message" rows="4" maxlength="2000" autofocus placeholder="Vous êtes dans la grande salle, devant la réception…">{{ message }}</textarea>
+      <p class="desk-hint">In French, sent as typed. Leave it empty for a plain view of the place.</p>
+      {% if not has_visual %}<p class="desk-hint desk-hint--gap" role="status">No stored description: the picture relies on the name, the surroundings and your message.</p>{% endif %}
+    </div>
+    <fieldset class="desk-box">
+      <legend>On the Display</legend>
+      <div class="scene-chips">
+        {{ tick("quand_pret", "Show when ready", show_when_ready, "The finished image goes to the TV by itself; a failed one changes nothing.") }}
+        {{ tick("titre", "Place name on the picture", show_title, "Untick it when the name itself would give something away.") }}
+        {{ tick("rideau", "Curtain while it generates", curtain, "The picture on the TV dims until the new one arrives.") }}
+      </div>
+      <details class="desk-more"{% if caption %} open{% endif %}>
+        <summary>Other caption</summary>
+        <label class="visually-hidden" for="scene-caption">Other caption instead of the place name</label>
+        <input id="scene-caption" type="text" name="legende" maxlength="200" value="{{ caption }}" placeholder="Trois jours plus tard">
+      </details>
+    </fieldset>
+  </div>
+
+  <div class="desk-col desk-col--people">
+    <fieldset class="desk-box">
+      <legend>Player characters</legend>
+      {% if characters %}
+      <ul class="desk-heroes">
+        {% for character in characters %}
+        {% set state = states.get(character.id) %}
+        {% set item = held.get(character.id) %}
+        <li class="desk-hero">
+          <label class="scene-chip scene-chip--name">
+            <input type="checkbox" name="personnage" value="{{ character.id }}"{% if character.id in ticked %} checked{% endif %}>
+            <span>{{ character.name }}{% if character.is_guest %} · Guest{% endif %}</span>
+          </label>
+          {% for key, label in state_choices if key == "weapon" %}
+          <label class="scene-chip scene-chip--state"{% if item %} title="Holds, when ticked: {{ item.text }}"{% endif %}>
+            <input type="checkbox" name="etat" value="{{ character.id }}:{{ key }}"{% if state and key in state.keys %} checked{% endif %}>
+            <span>{{ item.label if item else label }}</span>
+          </label>
+          {% endfor %}
+          <details class="desk-more desk-hero__more"{% if state and (state.note or state.keys | reject("equalto", "weapon") | list) %} open{% endif %}>
+            <summary>Right now<span class="visually-hidden">: {{ character.name }}</span></summary>
+            <div class="scene-chips">
+              {% for key, label in state_choices if key != "weapon" %}
+              <label class="scene-chip scene-chip--state"><input type="checkbox" name="etat" value="{{ character.id }}:{{ key }}"{% if state and key in state.keys %} checked{% endif %}><span>{{ label }}</span></label>
+              {% endfor %}
+            </div>
+            <input type="hidden" name="note_id" value="{{ character.id }}">
+            <label class="visually-hidden" for="scene-note-{{ character.id }}">Something else about {{ character.name }} right now</label>
+            <input id="scene-note-{{ character.id }}" type="text" name="note" maxlength="200" value="{{ state.note if state else '' }}" placeholder="Something else, in English: carrying the wounded guard…">
+          </details>
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="scene-chips">
+        {{ tick("montrer", "Show the player characters", show_characters, "Unticked: the scene is seen through their eyes and none of them appears.") }}
+      </div>
+      {% else %}
+      <p class="muted">No player character yet.</p>
+      {% endif %}
+    </fieldset>
+
+    <fieldset class="desk-box" data-picks>
+      <legend>People usually present</legend>
+      {% if occupants %}
+      <div class="scene-chips">
+        {% for occupant in occupants %}
+        {% set info = occupant_info[occupant.id] %}
+        <label class="scene-chip"{% if info.spot or info.activity %} title="{{ [info.spot, info.activity] | select | join(', ') }}"{% endif %}>
+          <input type="checkbox" name="occupant" value="{{ occupant.id }}" data-pick data-default="{{ '1' if occupant.present else '0' }}"{% if occupant.id in present %} checked{% endif %}>
+          <span>{{ info.label or "Unnamed person" }}</span>
+        </label>
+        {% endfor %}
+        <span class="desk-shortcuts">
+          <button type="button" class="desk-link" data-pick-all="none">None</button>
+          <button type="button" class="desk-link" data-pick-all="default">Defaults</button>
+        </span>
+      </div>
+      {% else %}
+      <p class="muted">No occupant is stored for this place.</p>
+      {% endif %}
+    </fieldset>
+
+    <div class="desk-folds">
+      {% if earlier %}
+      <details class="desk-fold" id="scene-earlier">
+        <summary>Scenes of This Place · {{ earlier | length }} image{{ "" if earlier | length == 1 else "s" }}</summary>
+        <p class="desk-hint">Showing one again costs nothing and takes no time.</p>
+        {{ place_strip(earlier, "/mj/scenes/nouvelle?lieu=" ~ place.key, on_display.id if on_display else None, detached=True) }}
+      </details>
+      {% endif %}
+      <details class="desk-fold">
+        <summary>Nearby places</summary>
+        {{ place_nav(place, ancestors, near) }}
+      </details>
+      <details class="desk-fold scene-preview">
+        <summary>Stored descriptions that can be sent</summary>
+        <dl class="scene-preview__list">
+          {% if view.art_direction %}<div><dt>Art direction</dt><dd>{{ view.art_direction }}</dd></div>{% endif %}
+          {% for name, style in view.ancestors %}<div><dt>{{ name }}</dt><dd>{{ style or "No style line: left out of the prompt." }}</dd></div>{% endfor %}
+          {% if view.style %}<div><dt>Style</dt><dd>{{ view.style }}</dd></div>{% endif %}
+          {% if view.interior %}<div><dt>Interior</dt><dd>{{ view.interior }}</dd></div>{% endif %}
+          {% if view.exterior %}<div><dt>Exterior</dt><dd>{{ view.exterior }}</dd></div>{% endif %}
+          {% if view.atmosphere %}<div><dt>Light and mood</dt><dd>{{ view.atmosphere }}</dd></div>{% endif %}
+          <div><dt>Open to the sky</dt><dd>{{ "Yes: hour of the day and weather can be chosen." if view.open_air else "No: no sky and no weather." }}</dd></div>
+          {% if view.children %}
+          <div><dt>Parts that may show in the background</dt><dd>
+            <ul>{% for child in view.children %}<li>{{ child.name }}: {{ child.summary }}</li>{% endfor %}</ul>
+          </dd></div>
+          {% endif %}
+          {% for info in view.occupants %}
+          <div><dt>{{ info.label or "Unnamed person" }}</dt><dd>{{ info.appearance or "No appearance stored." }}</dd></div>
+          {% endfor %}
+          {% for character in characters if held.get(character.id) %}
+          <div><dt>{{ character.name }} holds (only with « {{ held[character.id].label }} »)</dt><dd>{{ held[character.id].text }}</dd></div>
+          {% endfor %}
+          {% if view.has_reference_image %}<div><dt>Pinned look</dt><dd>A pinned image will be attached as a reference.</dd></div>{% endif %}
+        </dl>
+      </details>
+    </div>
+  </div>
+
+  <div class="desk-col desk-col--look">
+    <fieldset class="desk-box">
+      <legend>Added to this scene only</legend>
+      <ul id="scene-extras" class="desk-extras">{% for row in extras %}{% include "scenes/_extra_row.html" %}{% endfor %}</ul>
+      <div class="desk-add">
+        {# The search fields belong to no form (`form` names none): Enter never generates, it
+           adds the first result. #}
+        <details class="desk-add__one" data-extra-add-box>
+          <summary class="btn btn--small">{{ ui("users") }}Add NPC</summary>
+          <label class="visually-hidden" for="scene-add-npc">Search an NPC by name</label>
+          <input id="scene-add-npc" type="search" name="q" form="scene-none" maxlength="100" autocomplete="off" placeholder="NPC name, then Enter…" data-extra-search
+            hx-get="/mj/scenes/ajout/pnj?lieu={{ place.key | urlencode }}" hx-trigger="input changed delay:250ms" hx-target="#scene-pnj-results" hx-swap="outerHTML">
+          <div id="scene-pnj-results" class="desk-results"></div>
+        </details>
+        <details class="desk-add__one" data-extra-add-box>
+          <summary class="btn btn--small">{{ ui("sword") }}Add Monster</summary>
+          <label class="visually-hidden" for="scene-add-monster">Search a monster by name</label>
+          <input id="scene-add-monster" type="search" name="q" form="scene-none" maxlength="100" autocomplete="off" placeholder="Monster name, then Enter…" data-extra-search
+            hx-get="/mj/scenes/ajout/monstre?lieu={{ place.key | urlencode }}" hx-trigger="input changed delay:250ms" hx-target="#scene-monstre-results" hx-swap="outerHTML">
+          <div id="scene-monstre-results" class="desk-results"></div>
+        </details>
+      </div>
+    </fieldset>
+
+    <fieldset class="desk-box" title="All optional. « As stored » leaves the choice to the descriptions and to your message.">
+      <legend>Framing and mood <span class="desk-legend__note">all optional</span></legend>
+      <div class="desk-dials">
+        {% for control in controls %}
+        <label class="desk-dial" for="dial-{{ control.field }}">
+          <span>{{ control.label }}</span>
+          <select id="dial-{{ control.field }}" name="{{ control.field }}">
+            <option value=""{% if not control.value %} selected{% endif %}>As stored</option>
+            {% for key, label in control.choices %}
+            <option value="{{ key }}"{% if control.value == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+  </div>
+
+  <div class="scene-actions scene-actions--sticky">
+    <button type="submit" class="btn btn--primary btn--large" data-generate{% if not configured %} disabled aria-describedby="scene-not-configured"{% endif %}>{{ ui("spark") }}Generate Scene</button>
+    {% if not configured %}<span class="scene-actions__why" id="scene-not-configured">Not configured: no Gemini API key.</span>
+    {% else %}<span class="desk-hint">Ctrl + Enter generates. Everything else is optional.</span>{% endif %}
+  </div>
+</form>
+{# « Send to Display » of the earlier scenes: their forms live here, never inside the scene form. #}
+{% if earlier %}{{ send_forms(earlier, "/mj/scenes/nouvelle?lieu=" ~ place.key, on_display.id if on_display else None) }}{% endif %}
+{% endblock %}

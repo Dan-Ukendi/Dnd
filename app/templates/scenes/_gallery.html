@@ -1,0 +1,12 @@
+{% from "components/ui.html" import empty_state %}
+{% set gallery_query = "etat=" ~ gallery_state ~ (("&lieu=" ~ gallery_place.key) if gallery_place else "") %}
+<div id="scene-gallery" class="scene-gallery-block"
+  {% if gallery_pending %}hx-get="/mj/scenes/archives?{{ gallery_query }}" hx-trigger="every 3s" hx-target="#scene-gallery" hx-swap="outerHTML"{% endif %}>
+  {% if days %}
+  {% include "scenes/_gallery_page.html" %}
+  {% elif gallery_state or gallery_place %}
+  {{ empty_state("No scene matches", "Change the filter to see the others.", "portrait") }}
+  {% else %}
+  {{ empty_state("No scenes yet", "Open a place from the Scenes page and generate the first one.", "portrait") }}
+  {% endif %}
+</div>

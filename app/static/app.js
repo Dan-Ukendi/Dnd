@@ -359,7 +359,13 @@ document.addEventListener("click", (event) => {
 initStructures();
 
 document.addEventListener("submit", (event) => {
-  const message = event.target.dataset ? event.target.dataset.confirm : undefined;
+  const submitter = event.submitter;
+  const message =
+    submitter && submitter.dataset && submitter.dataset.confirm
+      ? submitter.dataset.confirm
+      : event.target.dataset
+        ? event.target.dataset.confirm
+        : undefined;
   if (message && !window.confirm(message)) {
     event.preventDefault();
   }
@@ -1017,6 +1023,9 @@ function placeBattleTokens(root = document) {
       return;
     }
     grid.style.setProperty("--cell-width", `${grid.clientWidth / cols}px`);
+    // The grid the app draws over a map without a printed one (`data-grid-overlay`, CSS).
+    grid.style.setProperty("--grid-cols", String(cols));
+    grid.style.setProperty("--grid-rows", String(rows));
     grid.querySelectorAll("[data-battle-token]").forEach((token) => {
       const col = Number.parseInt(token.dataset.col, 10);
       const row = Number.parseInt(token.dataset.row, 10);
@@ -2005,3 +2014,655 @@ if (currentShop()) {
   refreshShopAfford(currentShop());
   applyShop(currentShop());
 }
+
+// Scene Images (DM): form helpers, the Remote's spotlight, and the full-screen Display.
+
+// A form marked data-once is sent once: a second tap cannot buy a second image.
+document.addEventListener("submit", (event) => {
+  const form = event.target instanceof HTMLFormElement ? event.target : null;
+  if (!form || !form.matches("[data-once]") || event.defaultPrevented) {
+    return;
+  }
+  if (form.classList.contains("is-pending")) {
+    event.preventDefault();
+    return;
+  }
+  form.classList.add("is-pending");
+  window.setTimeout(() => {
+    onceButtons(form).forEach((button) => {
+      button.disabled = true;
+    });
+  }, 0);
+});
+
+// The submit buttons of a form: those inside it and those bound to it from elsewhere (`form=`).
+function onceButtons(form) {
+  const inside = Array.from(form.querySelectorAll("button[type='submit']"));
+  const bound = form.id
+    ? Array.from(document.querySelectorAll(`button[type='submit'][form="${CSS.escape(form.id)}"]`))
+    : [];
+  return inside.concat(bound.filter((button) => !inside.includes(button)));
+}
+
+// Back from the page cache: give the buttons back.
+window.addEventListener("pageshow", (event) => {
+  if (!event.persisted) {
+    return;
+  }
+  document.querySelectorAll("form.is-pending[data-once]").forEach((form) => {
+    form.classList.remove("is-pending");
+    onceButtons(form).forEach((button) => {
+      button.disabled = false;
+    });
+  });
+});
+
+// Ctrl + Enter (or Cmd + Enter) in the scene form generates: the Generate button only, never
+// another submit button that happens to sit in the form.
+document.addEventListener("keydown", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const form = target ? target.closest("[data-scene-form]") : null;
+  if (!form || event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) {
+    return;
+  }
+  const button = form.querySelector("[data-generate]");
+  if (button && !button.disabled) {
+    event.preventDefault();
+    form.requestSubmit(button);
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) {
+    return;
+  }
+  // « None » / « Defaults » above the list of people usually present.
+  const shortcut = target.closest("[data-pick-all]");
+  if (shortcut) {
+    const group = shortcut.closest("[data-picks]");
+    if (group) {
+      group.querySelectorAll("input[data-pick]").forEach((box) => {
+        box.checked = shortcut.dataset.pickAll === "default" && box.dataset.default === "1";
+      });
+    }
+    return;
+  }
+  // Remote: the point tapped on the picture becomes the spotlight of the Display.
+  const picture = target.closest("[data-spotlight]");
+  if (picture) {
+    const form = picture.closest("form");
+    const box = picture.getBoundingClientRect();
+    const pointed = event.clientX || event.clientY;
+    const x = pointed && box.width ? ((event.clientX - box.left) / box.width) * 100 : 50;
+    const y = pointed && box.height ? ((event.clientY - box.top) / box.height) * 100 : 50;
+    const clamp = (value) => String(Math.round(Math.min(Math.max(value, 0), 100)));
+    if (form) {
+      form.querySelector("[data-spotlight-x]").value = clamp(x);
+      form.querySelector("[data-spotlight-y]").value = clamp(y);
+    }
+  }
+});
+
+function placeSpotlightDots(root = document) {
+  root.querySelectorAll("[data-spotlight][data-focus]").forEach((picture) => {
+    const match = /^(\d{1,3}),(\d{1,3})$/.exec(picture.dataset.focus || "");
+    if (match) {
+      picture.style.setProperty("--dot-x", `${match[1]}%`);
+      picture.style.setProperty("--dot-y", `${match[2]}%`);
+    }
+  });
+}
+
+placeSpotlightDots();
+document.addEventListener("htmx:afterSwap", () => placeSpotlightDots());
+
+// Scene desk, « Add NPC » / « Add Monster ». Opening one focuses its search field and closes the
+// other; Enter adds the first result, the arrows walk the list, Escape folds it; once something
+// is added the field is emptied and keeps the focus for the next one.
+document.addEventListener(
+  "toggle",
+  (event) => {
+    const box = event.target instanceof Element ? event.target : null;
+    if (!box || !box.matches("[data-extra-add-box]") || !box.open) {
+      return;
+    }
+    document.querySelectorAll("[data-extra-add-box][open]").forEach((other) => {
+      if (other !== box) {
+        other.open = false;
+      }
+    });
+    const field = box.querySelector("[data-extra-search]");
+    if (field) {
+      field.focus();
+    }
+  },
+  true,
+);
+
+document.addEventListener("keydown", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const box = target ? target.closest("[data-extra-add-box]") : null;
+  if (!box || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+  const field = box.querySelector("[data-extra-search]");
+  const results = Array.from(box.querySelectorAll(".desk-result"));
+  if (event.key === "Escape") {
+    box.open = false;
+    box.querySelector("summary").focus();
+    return;
+  }
+  if (target === field && event.key === "Enter") {
+    event.preventDefault();
+    if (results.length) {
+      results[0].click();
+    }
+    return;
+  }
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
+    return;
+  }
+  if (!results.length) {
+    return;
+  }
+  event.preventDefault();
+  const at = results.indexOf(target);
+  const next = event.key === "ArrowDown" ? at + 1 : at - 1;
+  if (next < 0) {
+    field.focus();
+  } else {
+    results[Math.min(next, results.length - 1)].focus();
+  }
+});
+
+// Already added: no second row. The row is ticked again and its count (or note) takes the focus.
+document.addEventListener("htmx:beforeRequest", (event) => {
+  const button = event.target instanceof Element ? event.target.closest("[data-extra-add]") : null;
+  const row = button ? document.getElementById(button.dataset.extraAdd) : null;
+  if (!row) {
+    return;
+  }
+  event.preventDefault();
+  const box = row.querySelector("input[type='checkbox']");
+  if (box) {
+    box.checked = true;
+  }
+  const next = row.querySelector(".desk-extra__count, .desk-extra__note");
+  if (next) {
+    next.focus();
+    next.select();
+  }
+  const results = button.closest(".desk-results");
+  if (results) {
+    results.replaceChildren();
+  }
+  document.querySelectorAll("[data-extra-search]").forEach((field) => {
+    field.value = "";
+  });
+});
+
+document.addEventListener("htmx:afterSwap", (event) => {
+  const target = event.detail && event.detail.target;
+  if (target instanceof Element && target.id === "scene-extras") {
+    document.querySelectorAll("[data-extra-search]").forEach((field) => {
+      field.value = "";
+    });
+    const open = document.querySelector("[data-extra-add-box][open] [data-extra-search]");
+    if (open) {
+      open.focus();
+    }
+  }
+});
+
+// Scenes home: Enter in the search field opens the first place found, once the results on the
+// page are those of what is typed (else it waits for them). Type, Enter, type the message,
+// Ctrl + Enter: a scene without the mouse.
+(function initPlaceSearch() {
+  let waiting = false;
+  const first = (field) => {
+    const places = document.getElementById("scene-places");
+    if (!places || (places.dataset.q || "") !== field.value.trim()) {
+      return null;
+    }
+    return places.querySelector(field.dataset.firstResult);
+  };
+  // The selected place of the left column stays in view inside its own list.
+  const showSelected = () => {
+    const row = document.querySelector("#scene-places .place-row--selected");
+    const body = row ? row.closest(".place-col__body") : null;
+    if (row && body) {
+      const top = row.offsetTop - body.offsetTop;
+      if (top < body.scrollTop || top + row.offsetHeight > body.scrollTop + body.clientHeight) {
+        body.scrollTop = Math.max(0, top - body.clientHeight / 2);
+      }
+    }
+  };
+  showSelected();
+  document.addEventListener("keydown", (event) => {
+    const field = event.target instanceof HTMLInputElement ? event.target : null;
+    if (!field || !field.matches("[data-first-result]")) {
+      return;
+    }
+    if (event.key !== "Enter") {
+      waiting = false;
+      return;
+    }
+    if (!field.value.trim()) {
+      return;
+    }
+    const link = first(field);
+    if (link) {
+      event.preventDefault();
+      window.location.assign(link.href);
+      return;
+    }
+    const places = document.getElementById("scene-places");
+    if (places && (places.dataset.q || "") !== field.value.trim()) {
+      // The results of these words are on their way.
+      event.preventDefault();
+      waiting = true;
+    }
+  });
+  document.addEventListener("htmx:afterSettle", () => {
+    const field = document.querySelector("[data-first-result]");
+    const shown = document.getElementById("scene-places");
+    showSelected();
+    if (field && shown && !shown.dataset.q && field.value && field !== document.activeElement) {
+      // The columns are back (a drill-down link, « Show all places »): no stale words left.
+      field.value = "";
+    }
+    if (!waiting || !field) {
+      return;
+    }
+    const link = first(field);
+    if (link) {
+      waiting = false;
+      window.location.assign(link.href);
+    }
+  });
+})();
+
+// Scene Display (DM, full-screen page for a TV): poll the state, preload the next picture, swap
+// the stage only when it changes, rotate the slides of the idle gallery and of the journey reel,
+// apply curtain / mood filter / spotlight, keep the screen awake, say when the page is cut off.
+(function initDisplay() {
+  const root = document.querySelector("[data-display]");
+  if (!root) {
+    return;
+  }
+  const url = root.dataset.displayUrl || "/mj/display/etat";
+  const POLL_MS = 3000;
+  const CURSOR_MS = 4000;
+  const LOST_AFTER = 10; // failed polls in a row, about 30 seconds
+  const LOAD_TIMEOUT_MS = 20000;
+  const LEAVE_MS = 5000;
+  const lost = root.querySelector("[data-display-lost]");
+  let current = (root.querySelector("[data-display-key]") || {}).dataset?.displayKey || "";
+  let busy = false;
+  let failures = 0;
+  let rotation = 0;
+
+  root.style.setProperty("--zoom", root.dataset.zoom || "2.2");
+
+  function applyState(curtain, filter, focus) {
+    root.dataset.curtain = curtain === "1" ? "1" : "0";
+    root.dataset.filter = filter || "";
+    const match = /^(\d{1,3}),(\d{1,3})$/.exec(focus || "");
+    if (match) {
+      root.style.setProperty("--focus-x", `${match[1]}%`);
+      root.style.setProperty("--focus-y", `${match[2]}%`);
+    }
+    root.dataset.focus = match ? focus : "";
+    root.classList.toggle("display--spotlight", Boolean(match));
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve) => {
+      if (!src) {
+        resolve();
+        return;
+      }
+      const image = new Image();
+      const timer = window.setTimeout(resolve, LOAD_TIMEOUT_MS);
+      const done = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+      image.onload = done;
+      image.onerror = done;
+      image.src = src;
+    });
+  }
+
+  // A slide other than the first has no src until it is about to be shown.
+  function fill(slide) {
+    const src = slide.dataset.src || "";
+    return loadImage(src).then(() => {
+      slide.querySelectorAll("img:not([src])").forEach((image) => {
+        image.setAttribute("src", src);
+      });
+    });
+  }
+
+  function startRotation(stage) {
+    window.clearInterval(rotation);
+    const slides = stage ? Array.from(stage.querySelectorAll("[data-slide]")) : [];
+    const seconds = stage ? Number(stage.dataset.interval) || 0 : 0;
+    if (slides.length < 2 || !seconds) {
+      return;
+    }
+    let index = 0;
+    let turning = false;
+    fill(slides[1]);
+    rotation = window.setInterval(async () => {
+      if (document.hidden || turning) {
+        return;
+      }
+      turning = true;
+      const next = (index + 1) % slides.length;
+      await fill(slides[next]);
+      slides[index].classList.remove("is-active");
+      slides[next].classList.add("is-active");
+      index = next;
+      fill(slides[(next + 1) % slides.length]);
+      turning = false;
+    }, seconds * 1000);
+  }
+
+  async function swap(html, key) {
+    const holder = document.createElement("div");
+    holder.innerHTML = html.trim();
+    const next = holder.firstElementChild;
+    if (!next) {
+      return;
+    }
+    // The new picture is loaded before it replaces the old one: never an empty frame.
+    const first = next.querySelector(".display__image[src]");
+    await loadImage(first ? first.getAttribute("src") : "");
+    root.querySelectorAll(".display__stage--leaving").forEach((node) => node.remove());
+    const old = root.querySelector(".display__stage");
+    if (old) {
+      old.after(next);
+      old.classList.add("display__stage--leaving");
+      const wait = next.classList.contains("display__stage--cut") ? 0 : LEAVE_MS;
+      window.setTimeout(() => old.remove(), wait);
+    } else {
+      root.prepend(next);
+    }
+    current = key;
+    startRotation(next);
+  }
+
+  function fail() {
+    failures += 1;
+    if (lost && failures >= LOST_AFTER) {
+      lost.hidden = false;
+    }
+  }
+
+  async function poll() {
+    if (busy || document.hidden) {
+      return;
+    }
+    busy = true;
+    try {
+      const response = await fetch(url, { credentials: "same-origin", cache: "no-store" });
+      // A logged-out session answers with the login page: no key header.
+      const key = response.ok ? response.headers.get("X-Display-Key") : null;
+      if (!key) {
+        fail();
+        return;
+      }
+      failures = 0;
+      if (lost) {
+        lost.hidden = true;
+      }
+      applyState(
+        response.headers.get("X-Display-Curtain"),
+        response.headers.get("X-Display-Filter"),
+        response.headers.get("X-Display-Focus"),
+      );
+      if (key !== current) {
+        await swap(await response.text(), key);
+      }
+    } catch (error) {
+      // Offline or asleep: keep the current picture and try again.
+      fail();
+    } finally {
+      busy = false;
+    }
+  }
+
+  applyState(root.dataset.curtain, root.dataset.filter, root.dataset.focus);
+  startRotation(root.querySelector(".display__stage"));
+  window.setInterval(poll, POLL_MS);
+
+  // Keep the TV laptop awake while this tab is visible.
+  async function keepAwake() {
+    try {
+      if ("wakeLock" in navigator && !document.hidden) {
+        await navigator.wakeLock.request("screen");
+      }
+    } catch (error) {
+      // Refused (battery saver, old browser): nothing to do.
+    }
+  }
+  keepAwake();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      keepAwake();
+      poll();
+    }
+  });
+
+  const button = root.querySelector("[data-display-fullscreen]");
+  if (button) {
+    button.addEventListener("click", () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      } else if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      button.hidden = Boolean(document.fullscreenElement);
+    });
+  }
+
+  let cursorTimer = 0;
+  function wake() {
+    root.classList.remove("display--quiet");
+    window.clearTimeout(cursorTimer);
+    cursorTimer = window.setTimeout(() => root.classList.add("display--quiet"), CURSOR_MS);
+  }
+  document.addEventListener("mousemove", wake);
+  document.addEventListener("keydown", wake);
+  document.addEventListener("focusin", wake);
+  wake();
+})();
+
+/* Session Recaps: the « Display » presentation of a session (/…/aventure/sessions/<n>/display).
+   Not the TV Display of Scene Images (initDisplay above). One slide per scene plus the last
+   screen; Next / Back, arrows, Space, swipe; the DM Note toggle exists only on the DM page. */
+(function initRecap() {
+  const root = document.querySelector("[data-recap-show]");
+  if (!root) {
+    return;
+  }
+  const slides = Array.from(root.querySelectorAll("[data-recap-slide]"));
+  const next = root.querySelector("[data-recap-next]");
+  const back = root.querySelector("[data-recap-back]");
+  const progress = root.querySelector("[data-recap-progress]");
+  const current = root.querySelector("[data-recap-current]");
+  const noteToggle = root.querySelector("[data-recap-note-toggle]");
+  const fullscreen = root.querySelector("[data-recap-fullscreen]");
+  let index = 0;
+  let notesShown = false;
+
+  function load(slide) {
+    if (!slide) {
+      return;
+    }
+    slide.querySelectorAll("img[data-src]").forEach((image) => {
+      image.src = image.dataset.src;
+      image.removeAttribute("data-src");
+    });
+  }
+
+  function show(target, fromHash) {
+    const wanted = Math.max(0, Math.min(slides.length - 1, target));
+    slides.forEach((slide, position) => {
+      slide.hidden = position !== wanted;
+    });
+    index = wanted;
+    load(slides[index]);
+    load(slides[index + 1]);
+    if (progress) {
+      progress.value = index + 1;
+    }
+    if (current) {
+      current.textContent = String(index + 1);
+    }
+    if (back) {
+      back.disabled = index === 0;
+    }
+    if (next) {
+      next.disabled = index === slides.length - 1;
+    }
+    if (!fromHash) {
+      history.replaceState(null, "", `#${index + 1}`);
+    }
+    const content = slides[index].querySelector(".recap-slide__content");
+    if (content) {
+      content.scrollTop = 0;
+    }
+  }
+
+  function setNotes(visible) {
+    notesShown = visible;
+    root.querySelectorAll("[data-recap-note]").forEach((note) => {
+      note.hidden = !visible;
+    });
+    if (noteToggle) {
+      noteToggle.setAttribute("aria-pressed", visible ? "true" : "false");
+    }
+  }
+
+  function leave() {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+      return;
+    }
+    window.location.href = root.dataset.exit;
+  }
+
+  if (next) {
+    next.addEventListener("click", () => show(index + 1));
+  }
+  if (back) {
+    back.addEventListener("click", () => show(index - 1));
+  }
+  if (noteToggle) {
+    noteToggle.addEventListener("click", () => setNotes(!notesShown));
+  }
+  if (fullscreen) {
+    if (!document.documentElement.requestFullscreen) {
+      fullscreen.hidden = true;
+    }
+    fullscreen.addEventListener("click", () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      } else {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      fullscreen.textContent = document.fullscreenElement ? "Exit Fullscreen" : "Fullscreen";
+    });
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    const target = event.target;
+    const inButton = target instanceof HTMLElement && Boolean(target.closest("button, a"));
+    switch (event.key) {
+      case "ArrowRight":
+      case "PageDown":
+        event.preventDefault();
+        show(index + 1);
+        break;
+      case " ":
+      case "Enter":
+        if (inButton || target === next) {
+          return;
+        }
+        event.preventDefault();
+        show(index + 1);
+        break;
+      case "ArrowLeft":
+      case "PageUp":
+      case "Backspace":
+        event.preventDefault();
+        show(index - 1);
+        break;
+      case "Home":
+        event.preventDefault();
+        show(0);
+        break;
+      case "End":
+        event.preventDefault();
+        show(slides.length - 1);
+        break;
+      case "Escape":
+        leave();
+        break;
+      case "n":
+      case "N":
+        if (noteToggle) {
+          setNotes(!notesShown);
+        }
+        break;
+      default:
+        break;
+    }
+  });
+
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+  root.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse") {
+      return;
+    }
+    tracking = true;
+    startX = event.clientX;
+    startY = event.clientY;
+  });
+  root.addEventListener("pointerup", (event) => {
+    if (!tracking) {
+      return;
+    }
+    tracking = false;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      show(dx < 0 ? index + 1 : index - 1);
+    }
+  });
+  root.addEventListener("pointercancel", () => {
+    tracking = false;
+  });
+
+  window.addEventListener("hashchange", () => {
+    const wanted = Number.parseInt(window.location.hash.slice(1), 10);
+    if (Number.isFinite(wanted) && wanted - 1 !== index) {
+      show(wanted - 1, true);
+    }
+  });
+
+  const start = Number.parseInt(window.location.hash.slice(1), 10);
+  show(Number.isFinite(start) ? start - 1 : 0, !Number.isFinite(start));
+})();

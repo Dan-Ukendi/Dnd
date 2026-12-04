@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb %}
+{% from "scenes/_macros.html" import desk_head %}
+{% block title %}Scene: {{ label }}{% endblock %}
+{% block content %}
+{{ desk_head(label, "Scene Image") }}
+{% include "scenes/_now.html" %}
+{# Announced once: the polled block below carries no live region. #}
+{% if status == "pending" %}<p class="visually-hidden" role="status">The image is being generated. It appears on this page as soon as it is ready.</p>{% endif %}
+{% include "scenes/_scene.html" %}
+{% endblock %}

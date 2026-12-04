@@ -267,6 +267,11 @@ class Dossier:
     sheet: dict[str, Any] = field(default_factory=dict)
     sheet_sections: list[tuple[str, Markup]] = field(default_factory=list)
     rolls: roll_rules.RollSheet | None = None
+    armor_cases: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def armor_case_cells(self) -> list[tuple[str, str]]:
+        return [(f"Armor Class: {label}", value) for label, value in self.armor_cases]
 
     @property
     def dated_events(self) -> list[EventView]:
@@ -567,7 +572,20 @@ def _combat(data: dict[str, Any]) -> dict[str, Any]:
         }
         for entry in _entries(combat, "resources")
     ]
-    return {"stats": {key: value for key, value in stats.items() if value}, "resources": resources}
+    values: dict[str, Any] = {
+        "stats": {key: value for key, value in stats.items() if value},
+        "resources": resources,
+    }
+    cases = [
+        {
+            "label": _text(entry, "label", required=True, limit=60),
+            "value": _text(entry, "value", required=True, limit=10),
+        }
+        for entry in _entries(combat, "armor_cases")
+    ]
+    if cases:
+        values["armor_cases"] = cases
+    return values
 
 
 def _actions(data: dict[str, Any]) -> list[CharacterAction]:
@@ -708,6 +726,9 @@ def import_dossier(
 ) -> Character:
     name = _text(data, "character", required=True)
     character = find_character(db, name)
+    partial = data.get("partial", False)
+    if not isinstance(partial, bool):
+        raise DossierError("'partial' must be true or false", "partial")
     history = data.get("history", {})
     if not isinstance(history, dict):
         raise DossierError("'history' must be a table")
@@ -753,22 +774,41 @@ def import_dossier(
     keep_events = events_locked(character) and not replace_events
     if character.profile is None:
         character.profile = CharacterProfile(character_id=character.id)
-    character.profile.backstory = backstory
-    character.profile.combat = combat
-    character.profile.aliases = aliases
-    character.profile.source_file = source_file
+
+    def given(table: dict[str, Any], key: str) -> bool:
+        # A partial dossier (`partial = true`) replaces only what the file contains, so a file
+        # holding a backstory never wipes the sheet and actions a guest got from a PDF.
+        return not partial or key in table
+
+    if given(history, "backstory"):
+        character.profile.backstory = backstory
+    if not partial:
+        character.profile.combat = combat
+        character.profile.source_file = source_file
+    else:
+        merged = dict(character.profile.combat or {})
+        if "combat" in data:
+            merged.update(combat)
+        if "sheet" in data:
+            merged["sheet"] = combat["sheet"]
+        character.profile.combat = merged
+    if given(data, "aliases"):
+        character.profile.aliases = aliases
     character.profile.updated_at = utcnow()
-    if not keep_events:
+    if not keep_events and given(history, "events"):
         character.events = events
         character.profile.events_edited_at = None
-    if not keep_relations:
+    if not keep_relations and given(data, "relations"):
         character.relations = relations
         character.profile.relations_edited_at = None
-    character.items = items
-    character.actions = actions
-    character.journal = []
-    db.flush()
-    character.journal = journal
+    if given(data, "inventory"):
+        character.items = items
+    if given(data, "actions"):
+        character.actions = actions
+    if given(data, "journal"):
+        character.journal = []
+        db.flush()
+        character.journal = journal
     db.commit()
     return character
 
@@ -1167,6 +1207,11 @@ def build_dossier(
         guest=character.is_guest,
         sheet=shown,
         rolls=roll_rules.build_rolls(details, stats),
+        armor_cases=[
+            (str(case.get("label", "")), str(case.get("value", "")))
+            for case in combat.get("armor_cases", [])
+            if isinstance(case, dict) and case.get("label") and case.get("value")
+        ],
         sheet_sections=[
             (
                 str(section.get("title", "")),

@@ -1,16 +1,125 @@
 {% extends "base.html" %}
 {% from "components/ui.html" import page_head, empty_state %}
+{% from "components/icons.html" import ui %}
+{% from "scenes/_macros.html" import desk_head %}
+{% from "battle/_map_macros.html" import map_card, format_select with context %}
 {% block title %}New Battle{% endblock %}
+{% block main_attrs %}{% if step == 1 %}data-desk{% endif %}{% endblock %}
 {% block content %}
 {% set leads = {
-  1: "Step 1 of 3: choose the battle map.",
   2: "Step 2 of 3: say how many enemies of one type fight, then add another type when the enemies differ. Each type gets its own color and letter; the player characters are always added, each with its own color.",
-  3: "Step 3 of 3: name each enemy token (for example “Troll” or “Dragon”).",
+  3: "Step 3 of 3: give each enemy type one name (for example “Troll”). A type with several tokens numbers them: “Troll 1”, “Troll 2”…",
 } %}
-{{ page_head("New Battle", eyebrow="Battle Plan", lead=leads[step]) }}
-<p><a href="/mj/combat">Back to the Battle</a>{% if step > 1 %} · <a href="/mj/combat/nouveau">Change Map</a>{% endif %}</p>
 
 {% if step == 1 %}
+{# Step 1: where the fight happens. A place of the world (its maps, or a new one), a place typed
+   on the spot, or the old map library. #}
+{% if mode == "places" %}
+{{ desk_head("New Battle", "Step 1 of 3 · Where does the fight happen?", [("Combat", "/mj/combat")]) }}
+{% if not configured %}
+<div class="alert alert--warn" role="alert">Map generation is not configured: set GEMINI_API_KEY. Maps already made and the map library can still be used.</div>
+{% endif %}
+<div class="map-wizard">
+  <section class="scene-home map-wizard__places" aria-labelledby="battle-places">
+    <h2 class="visually-hidden" id="battle-places">Places</h2>
+    <div class="scene-home__bar">
+      <form class="scene-home__search" method="get" action="/mj/combat/nouveau" role="search">
+        <label class="visually-hidden" for="battle-place-search">Search places</label>
+        <input id="battle-place-search" type="search" data-first-result=".place-found__row" name="q" value="{{ q }}" maxlength="100" autocomplete="off" autofocus placeholder="Search a place: guilde, reception, marche noir…"
+          hx-get="/mj/combat/nouveau" hx-trigger="input changed delay:250ms, search" hx-target="#scene-places" hx-swap="outerHTML" hx-push-url="true">
+        <button type="submit" class="btn btn--small">{{ ui("search") }}Search</button>
+      </form>
+      {% if recent %}
+      <p class="scene-recent">
+        {% for place, label in recent %}
+        <a class="scene-chip-link{% if loop.first %} scene-chip-link--current{% endif %}" href="/mj/combat/nouveau?lieu={{ place.key }}" title="{{ label }}" aria-label="Battle map: {{ label }}">{% if loop.first %}<span class="scene-chip-link__tag">Current place</span>{% endif %}{{ place.name }}</a>
+        {% endfor %}
+      </p>
+      {% endif %}
+    </div>
+    {% include "scenes/_places.html" %}
+  </section>
+
+  <aside class="map-wizard__side" aria-labelledby="battle-free">
+    <form class="map-free" method="post" action="/mj/combat/cartes" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <h2 class="map-wizard__title" id="battle-free">A place that is not in the list</h2>
+      <label class="visually-hidden" for="map-free-note">Describe the place</label>
+      <textarea id="map-free-note" name="note" rows="4" maxlength="2000" required placeholder="Describe the place in your own words: une clairière au bord d'un torrent, un vieux pont de pierre, des rochers…"></textarea>
+      <label class="visually-hidden" for="map-free-title">Name of the map</label>
+      <input id="map-free-title" type="text" name="titre" maxlength="80" autocomplete="off" placeholder="Name of the map (optional)">
+      <div class="map-free__row map-free__row--go">
+        {{ format_select("map-free-format") }}
+        <button type="submit" class="btn btn--primary"{% if not configured %} disabled title="{{ blocked_reason }}"{% endif %}>{{ ui("spark") }}Generate Map</button>
+      </div>
+    </form>
+    {% if free_cards %}
+    <h2 class="map-wizard__title">Maps made this way</h2>
+    <ul class="map-cards map-cards--side">
+      {% for card in free_cards %}<li>{{ map_card(card) }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <p class="map-wizard__library"><a href="/mj/combat/nouveau?bibliotheque=1">Map library</a> <span class="muted">· the imported maps</span></p>
+  </aside>
+</div>
+
+{% elif mode == "place" %}
+{{ desk_head(place.name, "Step 1 of 3 · Battle map", [("Combat", "/mj/combat"), ("New Battle", "/mj/combat/nouveau")]) }}
+{% if not configured %}
+<div class="alert alert--warn" role="alert">Map generation is not configured: set GEMINI_API_KEY. Maps already made can still be used.</div>
+{% endif %}
+<div class="map-wizard map-wizard--place">
+  <section class="map-wizard__maps" aria-labelledby="place-maps"
+    {% if pending %}hx-get="/mj/combat/nouveau?lieu={{ place.key }}" hx-trigger="every 3s" hx-select=".map-wizard__maps" hx-target="this" hx-swap="outerHTML"{% endif %}>
+    <h2 class="map-wizard__title" id="place-maps">Maps of this place</h2>
+    {% if cards %}
+    <ul class="map-cards">
+      {% for card in cards %}<li>{{ map_card(card) }}</li>{% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No map yet for {{ place_label }}. Generate one: it takes under a minute, and it stays here for the next fight.</p>
+    {% endif %}
+  </section>
+
+  <aside class="map-wizard__side" aria-labelledby="place-generate">
+    <form class="map-free" method="post" action="/mj/combat/cartes" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="lieu" value="{{ place.key }}">
+      <h2 class="map-wizard__title" id="place-generate">Generate a map</h2>
+      {% if not choices.described %}
+      <p class="muted map-free__hint">No description is stored for this place: say below what the map must show.</p>
+      {% endif %}
+      <label class="visually-hidden" for="map-note">Note for this map</label>
+      <textarea id="map-note" name="note" rows="3" maxlength="2000" placeholder="Optional note: what the map must show (la grande table renversée, une barricade devant la porte…)"></textarea>
+      {% if choices.view %}
+      <div class="map-free__row">
+        <label for="map-view">{{ view_control.label }}</label>
+        <select id="map-view" name="vue">
+          <option value="">As stored ({{ "outside" if choices.outside else "inside" }})</option>
+          {% for choice in view_control.choices %}<option value="{{ choice.key }}">{{ choice.label }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      {% if choices.hour %}
+      <div class="map-free__row">
+        <label for="map-hour">{{ hour_control.label }}</label>
+        <select id="map-hour" name="heure">
+          <option value="">As stored</option>
+          {% for choice in hour_control.choices %}<option value="{{ choice.key }}">{{ choice.label }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="map-free__row map-free__row--go">
+        {{ format_select("map-format") }}
+        <button type="submit" class="btn btn--primary"{% if not configured %} disabled title="{{ blocked_reason }}"{% endif %}>{{ ui("spark") }}Generate Map</button>
+      </div>
+    </form>
+    <p class="map-wizard__library"><a href="/mj/combat/nouveau">Another place</a> · <a href="/mj/combat/nouveau?bibliotheque=1">Map library</a></p>
+  </aside>
+</div>
+
+{% else %}
+{{ desk_head("Map library", "Step 1 of 3 · The imported maps", [("Combat", "/mj/combat"), ("New Battle", "/mj/combat/nouveau")]) }}
 {% if maps %}
 <ul class="battle-library">
   {% for item in maps %}
@@ -26,8 +135,11 @@
 {% else %}
 {{ empty_state("No Maps", "The map library is empty.", "map") }}
 {% endif %}
+{% endif %}
 
 {% else %}
+{{ page_head("New Battle", eyebrow="Battle Plan", lead=leads[step]) }}
+<p><a href="/mj/combat">Back to the Battle</a> · <a href="/mj/combat/nouveau">Change Map</a></p>
 <div class="battle-chosen">
   <img src="/mj/combat/cartes/{{ map.id }}/apercu?v={{ map.image_sha256[:12] }}" alt="">
   <div>
@@ -61,11 +173,12 @@
     <label for="nom-combat">Battle Name</label>
     <input id="nom-combat" type="text" name="nom_combat" value="{{ default_name }}" maxlength="100" autocomplete="off">
   </div>
-  {% for color, label in enemies %}
+  {% for color in colors if counts[color.key] %}
   <div class="field battle-count">
-    <label for="ennemi-{{ loop.index }}"><span class="battle-token" data-token-swatch data-color="{{ color.color }}" data-mark="{{ color.mark }}" data-ink="{{ token_ink(color.color) }}"></span>Type {{ color.mark }} ({{ color.label }})</label>
-    <input type="hidden" name="couleur" value="{{ color.key }}">
-    <input id="ennemi-{{ loop.index }}" type="text" name="nom" value="{{ label }}" maxlength="60" autocomplete="off">
+    <label for="ennemi-{{ color.key }}"><span class="battle-token" data-token-swatch data-color="{{ color.color }}" data-mark="{{ color.mark }}" data-ink="{{ token_ink(color.color) }}"></span>Type {{ color.mark }} ({{ color.label }}): name of {% if counts[color.key] == 1 %}the token{% else %}the {{ counts[color.key] }} tokens{% endif %}</label>
+    <input type="hidden" name="type_ennemi" value="{{ color.key }}">
+    <input type="hidden" name="nombre" value="{{ counts[color.key] }}">
+    <input id="ennemi-{{ color.key }}" type="text" name="nom_type" value="{{ color.label }}" maxlength="60" autocomplete="off">
   </div>
   {% else %}
   <p class="muted">No enemies: only the player characters will be on the map.</p>

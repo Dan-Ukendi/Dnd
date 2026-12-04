@@ -1,0 +1,20 @@
+{% from "components/icons.html" import ui %}
+
+{% macro recap_shelf(cards, title="Sessions", dm=False, lead="") -%}
+<section class="recap-shelf reveal reveal-delay-1" aria-labelledby="recap-shelf-title">
+  <h2 class="section-group__title" id="recap-shelf-title">{{ ui("scroll") }}{{ title }}</h2>
+  {% if lead %}<p class="journal-shelf__lead">{{ lead }}</p>{% endif %}
+  <ol class="recap-shelf__list">
+    {% for card in cards %}
+    <li class="recap-card">
+      <a class="recap-card__link" href="{{ card.url }}">
+        <span class="recap-card__eyebrow">Session {{ card.number }}{% if card.moments %} · {{ card.moments }} scenes{% endif %}</span>
+        <span class="recap-card__title">{{ card.title }}</span>
+        {% if dm %}<span class="pill {{ 'pill--ok' if card.revealed else 'pill--muted' }}">{{ "Revealed to Players" if card.revealed else "DM Only" }}</span>{% endif %}
+      </a>
+      {% if card.moments %}<a class="btn recap-card__display" href="{{ card.display_url }}" aria-label="Display: replay {{ card.title }}">Display</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{%- endmacro %}

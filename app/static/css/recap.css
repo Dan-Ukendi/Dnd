@@ -1,0 +1,776 @@
+/* Session Recaps: session page, DM editor, Adventure shelf and the « Display » presentation.
+   Not the TV Display of Scene Images (scenes.css, .display*). */
+
+/* --- People chips ------------------------------------------------------------------------- */
+
+.recap-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.recap-person__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0.2rem 0.75rem 0.2rem 0.2rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: 999px;
+  background: var(--ebony-2);
+  color: var(--parchment);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  text-decoration: none;
+}
+
+a.recap-person__link:hover,
+a.recap-person__link:focus-visible {
+  border-color: var(--gold-line);
+  color: var(--gold-bright);
+}
+
+.recap-person__portrait,
+.recap-person__initial {
+  flex: none;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 50%;
+}
+
+.recap-person__portrait {
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+.recap-person__initial {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--gold-hair);
+  background: var(--ebony-3);
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+}
+
+.recap-person--large .recap-person__link {
+  min-height: 3rem;
+  padding-right: 1rem;
+  font-size: var(--text-ui);
+}
+
+.recap-person--large .recap-person__portrait,
+.recap-person--large .recap-person__initial {
+  width: 2.6rem;
+  height: 2.6rem;
+  font-size: 1.1rem;
+}
+
+.recap-place {
+  margin: 0.25rem 0;
+  color: var(--gold);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+.recap-place a {
+  color: inherit;
+}
+
+/* --- Session page ------------------------------------------------------------------------- */
+
+.recap-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+}
+
+.recap-hero__display {
+  min-width: 9rem;
+  font-size: 1.05rem;
+}
+
+.recap-hero__form {
+  margin: 0;
+}
+
+.recap-hero__report {
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.recap-panel__label {
+  margin: 0 0 0.25rem;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.recap-panel__places {
+  margin: 0.5rem 0 1rem;
+}
+
+.recap-text p {
+  margin: 0 0 0.75rem;
+}
+
+.recap-moments {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recap-moment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-1);
+}
+
+.recap-moment:target {
+  border-color: var(--gold-line);
+}
+
+.recap-moment__thumb,
+.recap-moment__preview {
+  width: 100%;
+  max-width: 22rem;
+  border-radius: var(--radius);
+  object-fit: cover;
+}
+
+.recap-moment__title {
+  margin: 0 0 0.25rem;
+  font-size: 1.1rem;
+}
+
+.recap-moment__step {
+  display: block;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.recap-moment__note {
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--ares);
+  background: var(--danger-wash);
+  color: var(--parchment);
+}
+
+.recap-moment__note strong {
+  display: block;
+  color: var(--ares-text);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.recap-moment__note p {
+  margin: 0.25rem 0 0;
+}
+
+.recap-moment__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.recap-moment__tools form {
+  margin: 0;
+}
+
+@media (min-width: 48rem) {
+  .recap-moment {
+    grid-template-columns: 10rem minmax(0, 1fr) auto;
+    align-items: start;
+  }
+
+  .recap-moment__body:first-child {
+    grid-column: 1 / 3;
+  }
+
+  .recap-moment__tools {
+    flex-direction: column;
+  }
+}
+
+.recap-add {
+  margin-top: 1rem;
+}
+
+.recap-lines {
+  margin: 0 0 1.25rem;
+}
+
+.recap-lines__title {
+  margin: 0 0 0.5rem;
+  color: var(--gold-bright);
+  font-size: 1rem;
+  letter-spacing: var(--tracking-display);
+}
+
+.recap-lines__list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recap-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  padding: 0.35rem 0 0.35rem 1rem;
+  border-left: 2px solid var(--gold-hair);
+}
+
+.recap-line__text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.recap-line__text p {
+  margin: 0;
+}
+
+.recap-line--resolved .recap-line__text {
+  color: var(--parchment-dim);
+  text-decoration: line-through;
+  text-decoration-color: var(--gold-line);
+}
+
+.recap-line--gm {
+  border-left-color: var(--ares);
+}
+
+.recap-line-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.6rem;
+}
+
+.recap-line-form input[type="text"] {
+  flex: 1 1 18rem;
+  min-height: 2.5rem;
+}
+
+.recap-line-form select {
+  width: auto;
+}
+
+.recap-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.recap-form-row {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 40rem) {
+  .recap-form-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.recap-people-form {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* --- Adventure shelf ---------------------------------------------------------------------- */
+
+.recap-shelf {
+  margin: 0 0 2rem;
+}
+
+.recap-shelf__list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .recap-shelf__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.recap-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--ebony-2), var(--ebony-1));
+}
+
+.recap-card__link {
+  display: grid;
+  flex: 1;
+  gap: 0.2rem;
+  min-width: 0;
+  color: var(--parchment);
+  text-decoration: none;
+}
+
+.recap-card__link:hover .recap-card__title,
+.recap-card__link:focus-visible .recap-card__title {
+  color: var(--gold-bright);
+}
+
+.recap-card__eyebrow {
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.recap-card__title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.recap-card .pill {
+  justify-self: start;
+}
+
+/* --- Display presentation (standalone page) --------------------------------------------- */
+
+/* The Display page loads only fonts, tokens and this sheet: it needs its own box model. */
+.recap-show-page *,
+.recap-show-page *::before,
+.recap-show-page *::after {
+  box-sizing: border-box;
+}
+
+.recap-show-page {
+  margin: 0;
+  background: var(--ebony-0);
+  color: var(--parchment);
+  font-family: var(--font-body);
+}
+
+.recap-show {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: pan-y;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(201, 162, 39, 0.08), transparent 60%),
+    var(--ebony-0);
+}
+
+.recap-show a {
+  color: var(--gold-bright);
+}
+
+.recap-show__bar,
+.recap-show__controls {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem max(1rem, env(safe-area-inset-right)) 0.6rem max(1rem, env(safe-area-inset-left));
+}
+
+/* Slides are absolutely placed, so the bar and the controls name their rows explicitly:
+   otherwise the controls fall into the middle row and cover the slide. */
+.recap-show__bar {
+  grid-row: 1;
+  padding-top: max(0.6rem, env(safe-area-inset-top));
+  background: linear-gradient(180deg, rgba(10, 8, 6, 0.85), transparent);
+}
+
+.recap-show__controls {
+  grid-row: 3;
+  padding-bottom: max(0.8rem, env(safe-area-inset-bottom));
+  background: linear-gradient(0deg, rgba(10, 8, 6, 0.97) 55%, transparent);
+}
+
+.recap-show__exit,
+.recap-show__tool,
+.recap-show__back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.recap-show .recap-show__exit {
+  color: var(--parchment-dim);
+}
+
+.recap-show__exit:hover,
+.recap-show__tool:hover,
+.recap-show__back:hover:not(:disabled),
+.recap-show__exit:focus-visible,
+.recap-show__tool:focus-visible,
+.recap-show__back:focus-visible {
+  border-color: var(--gold-hair);
+  color: var(--parchment);
+}
+
+.recap-show__tool[aria-pressed="true"] {
+  border-color: var(--ares);
+  background: var(--danger-wash);
+  color: var(--parchment);
+}
+
+.recap-show__back:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.recap-show__session {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--parchment-dim);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  letter-spacing: var(--tracking-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recap-show__tools {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.recap-show__progress {
+  display: grid;
+  flex: 1;
+  gap: 0.25rem;
+  justify-items: center;
+}
+
+.recap-show__meter {
+  width: min(100%, 28rem);
+  height: 0.3rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ebony-3);
+  appearance: none;
+  overflow: hidden;
+}
+
+.recap-show__meter::-webkit-progress-bar {
+  border-radius: 999px;
+  background: var(--ebony-3);
+}
+
+.recap-show__meter::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--gold);
+  transition: width var(--duration) var(--ease);
+}
+
+.recap-show__meter::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--gold);
+}
+
+.recap-show__count {
+  margin: 0;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+}
+
+.recap-show__count b {
+  color: var(--parchment);
+  font-weight: 600;
+}
+
+.recap-show__next {
+  min-width: 8rem;
+  min-height: 3.25rem;
+  padding: 0.6rem 1.6rem;
+  border: 1px solid var(--gold-line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--gold), var(--gold-deep));
+  color: var(--ebony-0);
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: var(--tracking-display);
+  cursor: pointer;
+  box-shadow: var(--glow-gold);
+}
+
+.recap-show__next:disabled {
+  border-color: var(--gold-hair);
+  background: var(--ebony-3);
+  color: var(--parchment-faint);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* Slides: the hidden attribute alone hides them (no layout class may override it). */
+
+.recap-slide[hidden] {
+  display: none !important;
+}
+
+.recap-slide {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  /* One definite cell, so the content's width and max-height resolve against the screen and a long
+     slide scrolls inside itself instead of spilling under the bar or past the right edge. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  animation: recap-in var(--duration-slow, 0.6s) var(--ease, ease) both;
+}
+
+.recap-slide__figure {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+
+.recap-slide__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.recap-slide__figure::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background:
+    linear-gradient(0deg, rgba(10, 8, 6, 0.96) 0%, rgba(10, 8, 6, 0.75) 38%, rgba(10, 8, 6, 0.05) 75%),
+    linear-gradient(180deg, rgba(10, 8, 6, 0.6) 0%, transparent 18%);
+}
+
+.recap-slide__content {
+  position: relative;
+  z-index: 2;
+  width: min(100%, 52rem);
+  max-height: 100%;
+  margin: 0 auto;
+  padding: 4.5rem max(1.25rem, env(safe-area-inset-right)) 6.5rem max(1.25rem, env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.recap-slide--plain .recap-slide__content,
+.recap-slide--end .recap-slide__content {
+  align-self: safe center;
+  text-align: center;
+}
+
+.recap-slide--plain .recap-people,
+.recap-slide--end .recap-people {
+  justify-content: center;
+}
+
+.recap-slide--image .recap-slide__content {
+  align-self: end;
+}
+
+.recap-slide__step {
+  margin: 0 0 0.4rem;
+  color: var(--gold);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.recap-slide__title {
+  margin: 0 0 0.5rem;
+  color: var(--parchment);
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 5vw, 3.2rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
+}
+
+.recap-slide__text {
+  font-size: clamp(1.15rem, 2.4vw, 1.5rem);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.recap-slide__text p {
+  margin: 0 0 0.75rem;
+}
+
+.recap-note {
+  margin: 1rem auto 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ares);
+  border-radius: var(--radius);
+  background: rgba(60, 14, 18, 0.88);
+  color: var(--parchment);
+  font-size: 1.05rem;
+  text-align: left;
+}
+
+.recap-note__title {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--ares-text);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.recap-note p {
+  margin: 0.25rem 0 0;
+}
+
+.recap-end {
+  display: grid;
+  gap: 1.25rem;
+  margin: 1.25rem 0;
+  text-align: left;
+}
+
+@media (min-width: 56rem) {
+  .recap-end {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.recap-show .recap-lines__title {
+  margin: 0 0 0.5rem;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.recap-show .recap-line {
+  font-size: 1.05rem;
+}
+
+.recap-show .pill {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: 999px;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+}
+
+.recap-show .pill--ok {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.recap-show__finish {
+  display: inline-block;
+  margin-top: 0.5rem;
+  font-family: var(--font-ui);
+}
+
+.recap-show .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@keyframes recap-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .recap-show__session {
+    display: none;
+  }
+
+  .recap-show__tools {
+    margin-left: auto;
+  }
+
+  .recap-show__next {
+    min-width: 6.5rem;
+  }
+
+  .recap-slide__content {
+    padding-top: 4rem;
+    padding-bottom: 7rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recap-slide {
+    animation: none;
+  }
+
+  .recap-show__meter::-webkit-progress-value {
+    transition: none;
+  }
+}

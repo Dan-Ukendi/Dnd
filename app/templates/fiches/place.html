@@ -19,6 +19,7 @@
   <div class="fiche-layout">
     {{ facts_panel(facts) }}
     <div class="fiche-main reveal reveal-delay-2">
+      {% if dm and page.scenes %}{% include "scenes/_place_panel.html" %}{% endif %}
       {% if page.is_enclave %}<p class="fiche-summary">An independent territory: it is not part of its host country's hierarchy.</p>{% endif %}
       {% if page.description %}<div class="prose fiche-summary">{{ page.description }}</div>{% endif %}
       {{ sections(page.sections) }}
@@ -36,7 +37,7 @@
           <li class="fiche-place">
             <span class="fiche-place__glyph" aria-hidden="true">{{ ui("map") }}</span>
             <span class="fiche-place__body">
-              <span class="fiche-place__head">{{ link_to({"label": child.name, "href": child.href}) }}<span class="fiche-place__kind">{{ child.kind_label }}</span>{{ gm_pill(child.visibility) }}</span>
+              <span class="fiche-place__head">{{ link_to({"label": child.name, "href": child.href}) }}<span class="fiche-place__kind">{{ child.kind_label }}</span>{{ gm_pill(child.visibility) }}{% if dm and child.key %}<a class="fiche-place__scene" href="/mj/scenes/nouvelle?lieu={{ child.key }}" aria-label="New scene: {{ child.name }}">Scene</a>{% endif %}</span>
               {% if child.description %}<span class="fiche-place__text">{{ child.description }}</span>{% endif %}
             </span>
           </li>

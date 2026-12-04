@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head, breadcrumb, empty_state %}
+{% from "recap/_shelf.html" import recap_shelf %}
+{% block title %}Session Recaps{% endblock %}
+{% block main_attrs %}data-section="aventure"{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Adventure", "/mj/articles?section=aventure"), ("Session Recaps", "")]) }}
+{{ page_head("Session Recaps", eyebrow="Adventure", lead="Each played session told again, scene by scene. Open one to edit it, reveal it to the players or replay it with Display.") }}
+{% if cards %}
+{{ recap_shelf(cards, "Sessions", True) }}
+{% else %}
+{{ empty_state("No Session Recap Yet", "Create the first one below, or import the session files.", "quill") }}
+{% endif %}
+<section class="panel" aria-labelledby="recap-new">
+  <h2 class="panel__title" id="recap-new">New Session</h2>
+  <form method="post" action="/mj/aventure/sessions" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field"><label for="recap-number">Session number</label><input id="recap-number" type="number" name="numero" min="1" max="9999" value="{{ next_number }}" required></div>
+    <div class="field"><label for="recap-title-new">Title</label><input id="recap-title-new" type="text" name="titre" maxlength="200" placeholder="Session {{ next_number }} : …"></div>
+    <div><button type="submit" class="btn btn--primary">Create</button></div>
+  </form>
+</section>
+{% endblock %}

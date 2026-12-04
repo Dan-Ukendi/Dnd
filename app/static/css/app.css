@@ -5465,6 +5465,255 @@ a.autolink:focus-visible {
   inset: 0;
 }
 
+/* The grid the app draws over a map that has no printed one (generated maps): one square per
+   cell of `cols` x `rows`, set by app.js as --grid-cols / --grid-rows. A dark line with a pale
+   edge stays visible on light and dark ground alike. */
+.battle-grid[data-grid-overlay] {
+  background-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.55) 1px, rgba(255, 255, 255, 0.22) 1px, rgba(255, 255, 255, 0.22) 2px, transparent 2px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.55) 1px, rgba(255, 255, 255, 0.22) 1px, rgba(255, 255, 255, 0.22) 2px, transparent 2px);
+  background-size: calc(100% / var(--grid-cols, 1)) calc(100% / var(--grid-rows, 1));
+  background-position: -1px -1px;
+}
+
+/* New Battle, step 1: places on the left, a typed place and the library on the right. */
+.map-wizard {
+  display: grid;
+  --place-cols-offset: 14.5rem;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.map-wizard--place {
+  grid-template-columns: minmax(0, 1fr) 24rem;
+}
+
+.map-wizard__side {
+  display: grid;
+  gap: 0.75rem;
+  position: sticky;
+  top: 0.75rem;
+}
+
+.map-wizard__title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.map-wizard__maps {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.map-wizard__library {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.map-free {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: 6px;
+  background: var(--ebony-2);
+}
+
+.map-free textarea,
+.map-free input[type="text"],
+.map-free select {
+  width: 100%;
+  min-width: 0;
+}
+
+.map-free textarea {
+  resize: vertical;
+}
+
+.map-free__hint {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.map-free__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.map-free__row label {
+  flex: none;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.map-free__row select {
+  flex: 1 1 0;
+}
+
+.map-free__row .btn {
+  flex: none;
+}
+
+.map-free__row--go {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.map-free__row--go select {
+  flex: none;
+}
+
+/* In the narrower places column the recent places sit on their own line under the search. */
+.map-wizard .scene-home__bar {
+  flex-wrap: wrap;
+}
+
+.map-wizard .scene-home__search {
+  flex: 1 1 100%;
+  max-width: 32rem;
+}
+
+.map-wizard .scene-home .scene-recent,
+.map-wizard .scene-recent {
+  flex: 1 1 100%;
+  flex-wrap: nowrap;
+}
+
+.map-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-cards--side {
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.map-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: 1px solid var(--gold-hair);
+  border-radius: 6px;
+  background: var(--ebony-2);
+  overflow: hidden;
+}
+
+.map-card__media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  aspect-ratio: 3 / 2;
+  background: var(--ebony-0, #0c0a09);
+  color: var(--warning);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  text-decoration: none;
+}
+
+.map-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.map-card__media--failed {
+  color: var(--danger);
+}
+
+.map-card__body {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.5rem 0.6rem 0.6rem;
+  font-size: 0.95rem;
+}
+
+.map-card__name {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.map-card__error {
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.map-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.map-card__more {
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.map-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.map-page__side {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.map-page__facts,
+.map-page__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.map-page__links,
+.map-page__note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.map-page__prompt {
+  margin: 0;
+  max-height: 22rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 61.99rem) {
+  .map-wizard,
+  .map-wizard--place,
+  .map-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .map-wizard__side {
+    position: static;
+  }
+}
+
 .battle-token {
   display: block;
   flex: none;
@@ -6080,5 +6329,36 @@ a.autolink:focus-visible {
   .ledger-list > li.candidate form,
   .ledger-list > li.candidate form .btn {
     width: 100%;
+  }
+}
+
+/* DM header on a laptop (1366 wide): the whole nav on one line, nothing clipped. */
+@media (min-width: 64rem) and (max-width: 99.99rem) {
+  body:not(.player) .site-header__inner {
+    flex-wrap: nowrap;
+    gap: 0.5rem 0.75rem;
+  }
+
+  body:not(.player) .nav {
+    gap: 0;
+    font-size: 0.85rem;
+  }
+
+  body:not(.player) .nav a,
+  body:not(.player) .nav button {
+    padding: 0 0.5rem;
+    letter-spacing: 0;
+  }
+}
+
+@media (min-width: 64rem) and (max-width: 99.99rem) {
+  body:not(.player) .site-header__inner {
+    max-width: 92rem;
+  }
+
+  body:not(.player) .nav {
+    flex: none;
+    margin: 0;
+    padding: 0;
   }
 }

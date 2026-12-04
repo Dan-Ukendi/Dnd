@@ -1156,9 +1156,18 @@ class LinkExclusion(Base):
     )
 
 
+MAP_STATUSES = ("pending", "done", "failed")
+
+
 class BattleMap(Base):
+    """A battle map: a library image (printed grid) or one generated for a place (no printed
+    grid: `grid_overlay` makes the boards draw one from `cols` and `rows`)."""
+
     __tablename__ = "battle_maps"
-    __table_args__ = (CheckConstraint("cols > 0 AND rows > 0", name="ck_battle_maps_grid"),)
+    __table_args__ = (
+        CheckConstraint("cols > 0 AND rows > 0", name="ck_battle_maps_grid"),
+        CheckConstraint("status IN ('pending', 'done', 'failed')", name="ck_battle_maps_status"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
@@ -1169,6 +1178,17 @@ class BattleMap(Base):
     image_sha256: Mapped[str] = mapped_column(String(64))
     thumbnail: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     source_sha256: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # Generated maps (0040). A pending or failed row holds an empty image.
+    place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL"), index=True
+    )
+    generated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    grid_overlay: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    status: Mapped[str] = mapped_column(String(10), default="done", server_default="done")
+    error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    options: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
@@ -1465,3 +1485,328 @@ class MonsterInstance(Base):
     encounter: Mapped[Encounter] = relationship(back_populates="instances")
     monster: Mapped[Monster] = relationship(lazy="joined")
     battle_token: Mapped[BattleToken | None] = relationship()
+
+
+SCENE_STATUSES = ("pending", "done", "failed")
+DISPLAY_ENTRANCES = ("fade", "black", "unblur", "cut")
+DISPLAY_FILTERS = ("", "lights_out", "firelight", "alarm", "dream")
+
+
+class SceneImage(Base):
+    """One generated scene illustration (DM only). `image` holds WebP bytes."""
+
+    __tablename__ = "scene_images"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'done', 'failed')", name="ck_scene_images_status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL"), index=True
+    )
+    place_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    message: Mapped[str] = mapped_column(Text, default="", server_default="")
+    prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
+    model: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    status: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")
+    error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    image: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    thumbnail: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    width: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    height: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    characters: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
+    occupants: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
+    # People and creatures added to this scene only: NPCs and Monster Manual monsters.
+    extras: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
+    on_display: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    show_when_ready: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    options: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scene_images.id", ondelete="SET NULL")
+    )
+    idle_star: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    show_title: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    caption: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+
+
+class SceneShowing(Base):
+    """One time a scene image was sent to the Display (the journey reel reads these)."""
+
+    __tablename__ = "scene_showings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scene_image_id: Mapped[int] = mapped_column(
+        ForeignKey("scene_images.id", ondelete="CASCADE"), index=True
+    )
+    shown_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+
+
+class PlaceVisual(Base):
+    """What a place looks like (app-owned, from source/scenes TOML)."""
+
+    __tablename__ = "place_visuals"
+
+    place_id: Mapped[int] = mapped_column(
+        ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    style: Mapped[str] = mapped_column(String(400), default="", server_default="")
+    exterior: Mapped[str] = mapped_column(Text, default="", server_default="")
+    interior: Mapped[str] = mapped_column(Text, default="", server_default="")
+    atmosphere: Mapped[str] = mapped_column(Text, default="", server_default="")
+    open_air: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    reference_image_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "scene_images.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_place_visuals_reference_image_id",
+        )
+    )
+
+    place: Mapped[Place] = relationship()
+    reference_image: Mapped[SceneImage | None] = relationship()
+
+
+class PlaceOccupant(Base):
+    __tablename__ = "place_occupants"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    place_id: Mapped[int] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    npc_id: Mapped[int | None] = mapped_column(ForeignKey("npcs.id", ondelete="SET NULL"))
+    label: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    appearance: Mapped[str] = mapped_column(Text, default="", server_default="")
+    spot: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    activity: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    present: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+
+    place: Mapped[Place] = relationship()
+    npc: Mapped[Npc | None] = relationship()
+
+
+class NpcVisual(Base):
+    __tablename__ = "npc_visuals"
+
+    npc_id: Mapped[int] = mapped_column(ForeignKey("npcs.id", ondelete="CASCADE"), primary_key=True)
+    appearance: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+
+class CharacterVisual(Base):
+    __tablename__ = "character_visuals"
+
+    character_id: Mapped[int] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), primary_key=True
+    )
+    appearance: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # What the character may hold (weapon, staff…): sent only when the DM ticks « weapon in hand ».
+    held_item: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # The words of that tick box on the scene form (« Axe in hand »); empty = « Weapon drawn ».
+    held_label: Mapped[str] = mapped_column(String(40), default="", server_default="")
+
+
+class SceneSettings(Base):
+    """Single row (id = 1): the world's art direction and the idle Display image."""
+
+    __tablename__ = "scene_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_scene_settings_single"),
+        CheckConstraint(
+            "display_entrance IN ('fade', 'black', 'unblur', 'cut')",
+            name="ck_scene_settings_entrance",
+        ),
+        CheckConstraint(
+            "display_filter IN ('', 'lights_out', 'firelight', 'alarm', 'dream')",
+            name="ck_scene_settings_filter",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    art_direction: Mapped[str] = mapped_column(Text, default="", server_default="")
+    idle_image_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "scene_images.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_scene_settings_idle_image_id",
+        )
+    )
+    display_curtain: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    display_entrance: Mapped[str] = mapped_column(String(10), default="fade", server_default="fade")
+    display_filter: Mapped[str] = mapped_column(String(12), default="", server_default="")
+    display_focus_x: Mapped[int | None] = mapped_column(Integer)
+    display_focus_y: Mapped[int | None] = mapped_column(Integer)
+    display_reel: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
+RECAP_LINE_KINDS = ("loot", "thread", "encounter")
+
+
+class SessionRecap(Base):
+    """One played session told again (app-owned): summary, moments, loot and open threads.
+
+    Not the player « Session » mode and not the TV Display of Scene Images.
+    """
+
+    __tablename__ = "session_recaps"
+    __table_args__ = (
+        UniqueConstraint("number", name="uq_session_recaps_number"),
+        CheckConstraint("number >= 1", name="ck_session_recaps_number"),
+        CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_session_recaps_visibility"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    number: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    places: Mapped[str] = mapped_column(Text, default="", server_default="")
+    gm_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    visibility: Mapped[str] = mapped_column(String(10), default="mj", server_default="mj")
+    wa_article_id: Mapped[str | None] = mapped_column(
+        ForeignKey("wa_articles.wa_id", ondelete="SET NULL")
+    )
+    # Non-NULL = edited in the app: `import-sessions` keeps the recap unless `--replace`.
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_file: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+    article: Mapped["WaArticle | None"] = relationship()
+    participants: Mapped[list["RecapParticipant"]] = relationship(
+        back_populates="recap",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="RecapParticipant.position",
+    )
+    moments: Mapped[list["RecapMoment"]] = relationship(
+        back_populates="recap",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="RecapMoment.position",
+    )
+    lines: Mapped[list["RecapLine"]] = relationship(
+        back_populates="recap",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="RecapLine.position",
+    )
+
+
+class RecapParticipant(Base):
+    """A played character present in the session: its player may open a revealed recap."""
+
+    __tablename__ = "recap_participants"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    recap_id: Mapped[int] = mapped_column(
+        ForeignKey("session_recaps.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    character_id: Mapped[int | None] = mapped_column(
+        ForeignKey("characters.id", ondelete="SET NULL")
+    )
+    label: Mapped[str] = mapped_column(String(100), default="", server_default="")
+
+    recap: Mapped[SessionRecap] = relationship(back_populates="participants")
+    character: Mapped["Character | None"] = relationship()
+
+
+class RecapMoment(Base):
+    """One screen of the replay: title, place, people, player text, DM note, optional image."""
+
+    __tablename__ = "recap_moments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    recap_id: Mapped[int] = mapped_column(
+        ForeignKey("session_recaps.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    place_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    place_id: Mapped[int | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"))
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    gm_note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    image: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    thumbnail: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    image_width: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    image_height: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    image_etag: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    # Where the picture came from (information only: the bytes are copied).
+    scene_image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scene_images.id", ondelete="SET NULL")
+    )
+
+    recap: Mapped[SessionRecap] = relationship(back_populates="moments")
+    place: Mapped["Place | None"] = relationship()
+    people: Mapped[list["RecapMomentPerson"]] = relationship(
+        back_populates="moment",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="RecapMomentPerson.position",
+    )
+
+    @property
+    def has_image(self) -> bool:
+        return bool(self.image_etag)
+
+
+class RecapMomentPerson(Base):
+    """Someone present in a moment: a played character, an app NPC, a WA person or a free name."""
+
+    __tablename__ = "recap_moment_people"
+    __table_args__ = (
+        CheckConstraint(
+            "(character_id IS NOT NULL)::int + (npc_id IS NOT NULL)::int"
+            " + (wa_article_id IS NOT NULL)::int <= 1",
+            name="ck_recap_moment_people_target",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    moment_id: Mapped[int] = mapped_column(
+        ForeignKey("recap_moments.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    label: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    character_id: Mapped[int | None] = mapped_column(
+        ForeignKey("characters.id", ondelete="SET NULL")
+    )
+    npc_id: Mapped[int | None] = mapped_column(ForeignKey("npcs.id", ondelete="SET NULL"))
+    wa_article_id: Mapped[str | None] = mapped_column(
+        ForeignKey("wa_articles.wa_id", ondelete="SET NULL")
+    )
+
+    moment: Mapped[RecapMoment] = relationship(back_populates="people")
+    character: Mapped["Character | None"] = relationship()
+    npc: Mapped["Npc | None"] = relationship()
+    article: Mapped["WaArticle | None"] = relationship()
+
+
+class RecapLine(Base):
+    """A line of the last screen: loot, an open thread or someone met."""
+
+    __tablename__ = "recap_lines"
+    __table_args__ = (
+        CheckConstraint("kind IN ('loot', 'thread', 'encounter')", name="ck_recap_lines_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    recap_id: Mapped[int] = mapped_column(
+        ForeignKey("session_recaps.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(10))
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    gm_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    resolved_note: Mapped[str] = mapped_column(String(100), default="", server_default="")
+
+    recap: Mapped[SessionRecap] = relationship(back_populates="lines")

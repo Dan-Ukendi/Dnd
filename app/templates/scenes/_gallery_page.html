@@ -1,0 +1,13 @@
+{% from "scenes/_macros.html" import scene_card with context %}
+{% set gallery_query = "etat=" ~ gallery_state ~ (("&lieu=" ~ gallery_place.key) if gallery_place else "") %}
+{% for day, cards in days %}
+{% if not (loop.first and day == previous_day) %}<h3 class="scene-day">{{ day }}</h3>{% endif %}
+<ul class="scene-gallery">
+  {% for card in cards %}{{ scene_card(card, "/mj/scenes/archives?" ~ gallery_query, on_display.id if on_display else None) }}{% endfor %}
+</ul>
+{% endfor %}
+{% if gallery_more %}
+<div id="scene-gallery-more" class="scene-gallery__more">
+  <a class="btn" href="/mj/scenes/archives?{{ gallery_query }}&amp;avant={{ gallery_more }}" hx-get="/mj/scenes/archives?{{ gallery_query }}&amp;avant={{ gallery_more }}&amp;jour={{ last_day }}" hx-target="#scene-gallery-more" hx-swap="outerHTML">Show more</a>
+</div>
+{% endif %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb %}
+{% from "components/icons.html" import ui %}
+{% from "scenes/_macros.html" import desk_head %}
+{% block title %}Scene Archives{% endblock %}
+{% block main_attrs %}data-desk{% endblock %}
+
+{% block content %}
+{{ desk_head("Archives", "Every generated scene") }}
+{% include "scenes/_now.html" %}
+
+<section class="scenes-block" aria-labelledby="scenes-gallery">
+  <div class="scenes-block__head">
+    <h2 class="visually-hidden" id="scenes-gallery">Generated Scenes</h2>
+    {% set place_query = ("&lieu=" ~ gallery_place.key) if gallery_place else "" %}
+    <p class="scene-filters" aria-label="Filter the scenes">
+      <a class="scene-chip-link" href="/mj/scenes/archives?etat={{ place_query }}"{% if not gallery_state %} aria-current="true"{% endif %}>All</a>
+      <a class="scene-chip-link" href="/mj/scenes/archives?etat=utilisees{{ place_query }}"{% if gallery_state == "utilisees" %} aria-current="true"{% endif %}>In use</a>
+      <a class="scene-chip-link" href="/mj/scenes/archives?etat=echecs{{ place_query }}"{% if gallery_state == "echecs" %} aria-current="true"{% endif %}>Failed</a>
+      {% if gallery_place %}<a class="scene-chip-link scene-chip-link--current" href="/mj/scenes/archives?etat={{ gallery_state }}" aria-label="Stop filtering on {{ gallery_place.name }}">In {{ gallery_place.name }} {{ ui("close") }}</a>{% endif %}
+    </p>
+    <p class="scenes-block__stat">{{ stored_count }} image{{ "" if stored_count == 1 else "s" }} stored · {{ stored_size | filesize }}{% if tonight.count %} · {{ tonight.count }} image{{ "" if tonight.count == 1 else "s" }} tonight, about {{ tonight.cost }}{% endif %}</p>
+  </div>
+  {% include "scenes/_gallery.html" %}
+
+  <details class="scene-cleanup">
+    <summary>Clean Up</summary>
+    <p>Nothing is ever deleted automatically. An image on display, pinned as a place's look, used as the idle background or starred for the idle rotation is always kept.</p>
+    <div class="scene-cleanup__actions">
+      <form method="post" action="/mj/scenes/nettoyage" data-confirm="Delete {{ cleanup.failed }} failed scene{{ '' if cleanup.failed == 1 else 's' }}?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="quoi" value="echecs">
+        <button type="submit" class="btn btn--small btn--danger"{% if not cleanup.failed %} disabled{% endif %}>Delete failed scenes ({{ cleanup.failed }})</button>
+      </form>
+      <form method="post" action="/mj/scenes/nettoyage" data-confirm="Delete {{ cleanup.old }} image{{ '' if cleanup.old == 1 else 's' }} older than {{ cleanup_days }} days ({{ cleanup.old_bytes | filesize }})?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="quoi" value="anciennes">
+        <button type="submit" class="btn btn--small btn--danger"{% if not cleanup.old %} disabled{% endif %}>Delete unused images older than {{ cleanup_days }} days ({{ cleanup.old }}, {{ cleanup.old_bytes | filesize }})</button>
+      </form>
+    </div>
+  </details>
+</section>
+{% endblock %}

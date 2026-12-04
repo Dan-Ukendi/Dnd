@@ -717,3 +717,25 @@ def test_consumables_show_how_many_are_left_and_can_grow(client: TestClient, db:
     assert 'data-empty-toast="No Potion of Healing left."' in empty and "× 0" in empty
     # A pool that recharges keeps « left / total ».
     assert "1 / 1" in empty.split("Limited-Use Features</h2>")[1].split("</section>")[0]
+
+
+def test_armor_class_cases_show_on_actions_and_sheet(db: Session, client: TestClient) -> None:
+    make_user(db, "maitre", Role.DM)
+    make_character(db, "Lilith Akkadien", make_user(db, "lilith"))
+    data = copy.deepcopy(LILITH)
+    data["combat"]["armor_cases"] = [
+        {"label": "With the test shield", "value": "15"},
+        {"label": "Without the shield", "value": "13"},
+    ]
+    import_dossier(db, data)
+    login(client, "lilith")
+    for path in ("/joueur/actions", "/joueur/fiche"):
+        page = client.get(path).text
+        assert "Armor Class: With the test shield" in page, path
+        assert "Armor Class: Without the shield" in page, path
+        assert bare_numbers(page) == [], path
+
+
+def test_no_armor_class_cases_by_default(lilith: Character, client: TestClient) -> None:
+    login(client, "lilith")
+    assert "armor-cases" not in client.get("/joueur/actions").text

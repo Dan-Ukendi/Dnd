@@ -598,3 +598,68 @@ def test_cli_can_replace_relations_edited_in_the_app(
     assert cli_main(["import-dossiers", str(tmp_path), "--replace-relations"]) == 0
     db.expire_all()
     assert [item.name for item in db.get(Character, table.keator.id).relations] == ["Bob"]
+
+
+def _guest_like(db: Session) -> Character:
+    """A character whose sheet and actions came from elsewhere (a guest's PDF)."""
+    character = make_character(db, "Old Druid", make_user(db, "druid"))
+    import_dossier(
+        db,
+        {
+            "character": "Old Druid",
+            "combat": {"armor_class": 14, "hit_points": 27},
+            "sheet": {"class_level": "Druid 3", "species": "Elf"},
+            "actions": [{"type": "action", "name": "Wild Shape", "category": "Feature"}],
+            "history": {"backstory": "From the sheet."},
+        },
+        "sheet.pdf",
+    )
+    db.refresh(character)
+    return character
+
+
+def test_a_partial_dossier_replaces_only_what_it_contains(db: Session) -> None:
+    character = _guest_like(db)
+    import_dossier(
+        db,
+        {
+            "character": "Old Druid",
+            "partial": True,
+            "history": {"backstory": "Met the party at the tavern."},
+            "relations": [{"category": "allies", "name": "A friend", "role": "Companion"}],
+            "inventory": [{"name": "Gold Pieces", "quantity": 85, "category": "Money"}],
+        },
+        "druid.toml",
+    )
+    db.expire_all()
+    character = db.get(Character, character.id)
+    profile = character.profile
+    assert profile.backstory == "Met the party at the tavern."
+    assert profile.combat["sheet"]["class_level"] == "Druid 3"
+    assert profile.combat["stats"]["armor_class"] == "14"
+    assert profile.source_file == "sheet.pdf"
+    assert [action.name for action in character.actions] == ["Wild Shape"]
+    assert [relation.name for relation in character.relations] == ["A friend"]
+    assert [(item.name, item.quantity) for item in character.items] == [("Gold Pieces", 85)]
+
+
+def test_a_partial_dossier_without_a_backstory_keeps_it(db: Session) -> None:
+    character = _guest_like(db)
+    import_dossier(db, {"character": "Old Druid", "partial": True, "relations": []}, "druid.toml")
+    db.expire_all()
+    assert db.get(Character, character.id).profile.backstory == "From the sheet."
+
+
+def test_a_full_dossier_still_replaces_everything(db: Session) -> None:
+    character = _guest_like(db)
+    import_dossier(db, {"character": "Old Druid"}, "druid.toml")
+    db.expire_all()
+    character = db.get(Character, character.id)
+    assert character.actions == [] and "sheet" not in character.profile.combat
+    assert character.profile.source_file == "druid.toml"
+
+
+def test_partial_must_be_a_boolean(db: Session) -> None:
+    _guest_like(db)
+    with pytest.raises(DossierError):
+        import_dossier(db, {"character": "Old Druid", "partial": "yes"}, "druid.toml")

@@ -1,0 +1,124 @@
+{% from "components/icons.html" import ui %}
+{% from "components/ui.html" import empty_state %}
+{# The places of the world: search results (flat, with their path) or two columns. The left
+   column lists one level (at the start the cities, under their territory), the right column
+   the inside of the place selected on the left. The name of a place that holds others drills
+   down; its « New scene » link, or the name of a place with nothing inside, opens the scene
+   desk. A place without stored description is only dimmed (the coverage page lists them).
+   The battle wizard reuses this partial: it passes `places_url` (the page that answers the
+   search and the drill-down), `place_base` (where a place leads), `place_action` (the words of
+   that link) and `map_counts` (finished battle maps per place, shown in place of the image
+   count). #}
+{% set places_url = places_url | default("/mj/scenes") %}
+{% set place_base = place_base | default("/mj/scenes/nouvelle?lieu=") %}
+{% set place_action = place_action | default("New scene") %}
+{% macro marks(row, here=False) -%}
+{% if here %}<span class="place-mark place-mark--here">Current place</span>{% endif %}
+{% if map_counts is defined %}
+{% set count = map_counts.get(row.place.id, 0) %}
+{% if count %}<span class="place-mark">{{ count }} map{{ "" if count == 1 else "s" }}</span>{% endif %}
+{% elif row.pictures %}<span class="place-mark">{{ row.pictures }} image{{ "" if row.pictures == 1 else "s" }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro drill(key) -%}
+href="{{ places_url }}?dans={{ key }}" hx-get="{{ places_url }}?dans={{ key }}" hx-target="#scene-places" hx-swap="outerHTML" hx-push-url="true"
+{%- endmacro %}
+
+{% macro name(row) -%}
+<span class="place-node__name{% if not row.described %} place-node__name--bare{% endif %}">{{ row.place.name }}</span>
+{%- endmacro %}
+
+{% macro place_row(item) -%}
+{% set row = item.row %}
+<li class="place-row{% if item.selected %} place-row--selected{% endif %}{% if item.here %} place-row--here{% endif %}">
+  {% if row.below %}
+  <a class="place-row__main" {{ drill(row.place.key) }}{% if item.selected %} aria-current="true"{% endif %}{% if not row.described %} title="No description stored for scene images"{% endif %} aria-label="Show what is inside {{ row.place.name }}: {{ row.below }} place{{ "" if row.below == 1 else "s" }}">
+    {{ name(row) }}
+    <span class="place-node__kind">{{ row.kind_label }} · {{ row.below }} inside</span>
+    {{ marks(row, item.here) }}
+  </a>
+  <a class="place-row__go" href="{{ place_base }}{{ row.place.key }}" aria-label="{{ place_action }}: {{ row.place.name }}{% if not row.described %}, no description stored{% endif %}">{{ place_action }}</a>
+  <span class="place-row__arrow" aria-hidden="true">&rsaquo;</span>
+  {% else %}
+  <a class="place-row__main place-row__main--leaf" href="{{ place_base }}{{ row.place.key }}"{% if not row.described %} title="No description stored for scene images"{% endif %} aria-label="{{ place_action }}: {{ row.place.name }}{% if not row.described %}, no description stored{% endif %}">
+    {{ name(row) }}
+    <span class="place-node__kind">{{ row.kind_label }}</span>
+    {{ marks(row, item.here) }}
+    <span class="place-row__go" aria-hidden="true">{{ place_action }}</span>
+  </a>
+  {% endif %}
+</li>
+{%- endmacro %}
+
+{% macro groups(column) -%}
+{% for group in column.groups %}
+{% if group.head %}
+<p class="place-col__territory">
+  <span class="place-col__territory-name{% if not group.head.described %} place-col__territory-name--bare{% endif %}"{% if not group.head.described %} title="No description stored for scene images"{% endif %}>{{ group.head.place.name }}</span>
+  <a class="place-row__go" href="{{ place_base }}{{ group.head.place.key }}" aria-label="{{ place_action }}: {{ group.head.place.name }}{% if not group.head.described %}, no description stored{% endif %}">{{ place_action }}</a>
+</p>
+{% elif group.title %}
+<p class="place-col__group">{{ group.title }}</p>
+{% endif %}
+{% if group.items %}
+<ul class="place-rows">
+  {% for item in group.items %}{{ place_row(item) }}{% endfor %}
+</ul>
+{% endif %}
+{% endfor %}
+{%- endmacro %}
+
+<div id="scene-places" class="scene-places" data-q="{{ q }}">
+  {% if found is not none %}
+  {% if found %}
+  <p class="scene-places__count" role="status">{{ found | length }} place{{ "" if found | length == 1 else "s" }} found for « {{ q }} » · Enter opens the first</p>
+  <ul class="place-found">
+    {% for row in found %}
+    <li>
+      <a class="place-found__row" href="{{ place_base }}{{ row.place.key }}"{% if not row.described %} title="No description stored for scene images"{% endif %} aria-label="{{ place_action }}: {{ row.place.name }}{% if row.path %} ({{ row.path }}){% endif %}">
+        {{ name(row) }}
+        <span class="place-node__kind">{{ row.kind_label }}{% if row.path %} · {{ row.path }}{% endif %}</span>
+        {{ marks(row) }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="scene-places__count" role="status">No place found for « {{ q }} ». Accents and capitals do not matter. <a href="{{ places_url }}" hx-get="{{ places_url }}" hx-target="#scene-places" hx-swap="outerHTML" hx-push-url="true">Show all places</a></p>
+  {% endif %}
+  {% elif columns and columns.left.groups %}
+  <div class="place-cols">
+    <section class="place-col" aria-label="{{ columns.left.place.place.name if columns.left.place else "The whole world" }}">
+      <header class="place-col__head">
+        {% if columns.back is not none %}
+        <a class="btn btn--small place-col__back" {{ drill(columns.back) }}>{{ ui("back") }}Back</a>
+        <p class="place-col__trail">
+          <a href="{{ places_url }}?haut=1" hx-get="{{ places_url }}?haut=1" hx-target="#scene-places" hx-swap="outerHTML" hx-push-url="true">The whole world</a>
+          {% for place in columns.trail[:-1] %}<span aria-hidden="true">&rsaquo;</span> <a {{ drill(place.key) }}>{{ place.name }}</a>{% endfor %}
+        </p>
+        <h3 class="place-col__title">{{ columns.left.place.place.name }}</h3>
+        <a class="place-row__go" href="{{ place_base }}{{ columns.left.place.place.key }}" aria-label="{{ place_action }}: {{ columns.left.place.place.name }}">{{ place_action }}</a>
+        {% else %}
+        <h3 class="place-col__title">The whole world</h3>
+        <span class="place-col__note">Dimmed names have no stored description yet.</span>
+        {% endif %}
+      </header>
+      <div class="place-col__body">{{ groups(columns.left) }}</div>
+    </section>
+    <section class="place-col place-col--inside" aria-label="{% if columns.right %}Inside {{ columns.right.place.place.name }}{% else %}Inside the selected place{% endif %}">
+      {% if columns.right %}
+      <header class="place-col__head">
+        <p class="place-col__trail">Inside</p>
+        <h3 class="place-col__title">{{ columns.right.place.place.name }}</h3>
+        <a class="btn btn--small btn--primary place-col__here" href="{{ place_base }}{{ columns.right.place.place.key }}" aria-label="{{ place_action }}: {{ columns.right.place.place.name }}">{{ place_action }} here</a>
+      </header>
+      <div class="place-col__body">{{ groups(columns.right) }}</div>
+      {% else %}
+      <p class="place-col__hint">Pick a place on the left: what is inside it shows here.</p>
+      {% endif %}
+    </section>
+  </div>
+  {% else %}
+  {{ empty_state("No place yet", "Import the structure files first.", "map") }}
+  {% endif %}
+</div>

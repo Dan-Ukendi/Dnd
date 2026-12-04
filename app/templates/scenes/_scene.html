@@ -1,0 +1,128 @@
+{% from "components/icons.html" import ui %}
+{% from "scenes/_macros.html" import place_nav with context %}
+<div id="scene-view" class="scene-view"
+  {% if status == "pending" %}hx-get="/mj/scenes/{{ scene.id }}" hx-trigger="every 2s" hx-target="#scene-view" hx-swap="outerHTML"{% endif %}>
+  <div class="scene-view__stage">
+    {% if status == "done" %}
+    <a href="/mj/scenes/{{ scene.id }}/image" target="_blank" rel="noopener" aria-label="Open the full image in a new tab"><img class="scene-view__image" src="/mj/scenes/{{ scene.id }}/image" alt="{{ (scene.message or label) | truncate(160) }}" width="{{ scene.width }}" height="{{ scene.height }}"></a>
+    {% elif status == "pending" %}
+    <div class="scene-view__pending">{{ ui("sync", "icon spin") }}<span>Generating the image. This usually takes under a minute.{% if scene.show_when_ready %} It will go to the Display by itself.{% endif %}</span></div>
+    {% else %}
+    <div class="alert alert--error" role="alert"><strong>The image could not be generated.</strong> {{ error }}</div>
+    {% endif %}
+  </div>
+
+  <div class="scene-view__pills">
+    {% if scene.on_display %}<span class="pill pill--warn">On Display</span>{% endif %}
+    {% if is_idle %}<span class="pill pill--ok">Idle Background</span>{% endif %}
+    {% if scene.idle_star %}<span class="pill pill--ok">Idle Rotation</span>{% endif %}
+    {% if is_pinned %}<span class="pill pill--ok">Place's Look</span>{% endif %}
+    {% if status == "pending" %}<span class="pill pill--warn">Generating</span>{% elif status == "failed" %}<span class="pill pill--danger">Failed</span>{% endif %}
+  </div>
+
+  {% if status == "done" %}
+  <div class="scene-view__primary">
+    {% if scene.on_display %}
+    <form method="post" action="/mj/display/vider" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="retour" value="{{ scene.id }}">
+      <button type="submit" class="btn">Remove from Display</button>
+    </form>
+    {% else %}
+    <form method="post" action="/mj/scenes/{{ scene.id }}/afficher" data-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--primary btn--large">{{ ui("expand") }}Send to Display</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="scene-view__buttons">
+    {% if place %}
+    <a class="btn" href="/mj/scenes/nouvelle?lieu={{ place.key }}&amp;depuis={{ scene.id }}">{{ ui("quill") }}Edit and Retry</a>
+    <a class="btn" href="/mj/scenes/nouvelle?lieu={{ place.key }}">{{ ui("spark") }}New Scene Here</a>
+    {% if status == "done" %}<a class="btn" href="/mj/scenes/nouvelle?lieu={{ place.key }}&amp;suite={{ scene.id }}">{{ ui("arrow") }}Next Beat</a>{% endif %}
+    {% endif %}
+    {% if status != "pending" %}
+    <form method="post" action="/mj/scenes/{{ scene.id }}/regenerer" data-once{% if status == "done" %} data-confirm="Generate this scene again? It is a new paid image; this one is kept."{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn"{% if not place or not configured %} disabled{% endif %}>{{ ui("sync") }}Regenerate</button>
+    </form>
+    {% if not configured %}<span class="scene-actions__why">Not configured: no Gemini API key.</span>{% endif %}
+    {% endif %}
+  </div>
+
+  <details class="desk-fold scene-view__more">
+  <summary>More: pin, idle screen, title card, download, delete</summary>
+  <div class="scene-view__buttons scene-view__buttons--rare">
+    {% if status == "done" %}
+    {% if is_pinned %}
+    <form method="post" action="/mj/scenes/{{ scene.id }}/desepingler">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small">Unpin from This Place</button>
+    </form>
+    {% else %}
+    <form method="post" action="/mj/scenes/{{ scene.id }}/epingler">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small"{% if not place %} disabled{% endif %}>Pin as This Place's Look</button>
+    </form>
+    {% endif %}
+    {% if is_idle %}
+    <form method="post" action="/mj/scenes/{{ scene.id }}/fond-retirer">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small">Stop Using as Idle Background</button>
+    </form>
+    {% else %}
+    <form method="post" action="/mj/scenes/{{ scene.id }}/fond">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small">Use as Idle Background</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/mj/scenes/{{ scene.id }}/etoile">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="valeur" value="{{ '0' if scene.idle_star else '1' }}">
+      <button type="submit" class="btn btn--small">{{ ui("star") }}{% if scene.idle_star %}Remove from the Idle Rotation{% else %}Star for the Idle Rotation{% endif %}</button>
+    </form>
+    <a class="btn btn--small" href="/mj/scenes/{{ scene.id }}/image?telecharger=1">{{ ui("download") }}Download</a>
+    {% endif %}
+    <form method="post" action="/mj/scenes/{{ scene.id }}/supprimer" data-confirm="Delete this scene image?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small btn--danger">Delete</button>
+    </form>
+  </div>
+
+  {% if status == "done" %}
+  <form class="scene-title" method="post" action="/mj/scenes/{{ scene.id }}/titre">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="scene-pick">
+      <input type="hidden" name="titre" value="0">
+      <input type="checkbox" name="titre" value="1"{% if scene.show_title %} checked{% endif %}>
+      <span>Title card on the Display<span class="scene-pick__note">{% if title_lines[0] %}Shows « {{ title_lines[0] }} »{% if title_lines[1] %} over « {{ title_lines[1] }} »{% endif %}.{% else %}Nothing is written over the picture.{% endif %}</span></span>
+    </label>
+    <div class="field">
+      <label for="scene-caption">Other caption instead of the place name</label>
+      <input id="scene-caption" type="text" name="legende" maxlength="200" value="{{ scene.caption }}">
+    </div>
+    <button type="submit" class="btn btn--small">Save the Title Card</button>
+  </form>
+  {% endif %}
+  </details>
+
+  {% if place %}{{ place_nav(place, [], near) }}{% endif %}
+
+  <dl class="scene-view__facts">
+    {% if place %}<div><dt>Place</dt><dd><a href="/mj/lieux/{{ place.key }}">{{ label }}</a> · <a href="/mj/scenes/nouvelle?lieu={{ place.key }}">New scene here</a> · <a href="/mj/scenes/archives?lieu={{ place.key }}">Scenes made here</a></dd></div>{% endif %}
+    <div><dt>Message</dt><dd class="scene-view__message">{{ scene.message or "None: a plain view of the place." }}</dd></div>
+    <div><dt>Created</dt><dd>{{ scene.created_at | datetime_fr }}{% if scene.model %} · {{ scene.model }}{% endif %}</dd></div>
+    <div><dt>Characters</dt><dd>{% if people %}{{ people | join(", ") }}{% else %}None{% endif %}</dd></div>
+    <div><dt>People present</dt><dd>{% if scene.occupants %}{{ scene.occupants | map(attribute="label") | select | join(", ") or "Unnamed people" }}{% else %}None{% endif %}</dd></div>
+    {% if extras %}<div><dt>Added to this scene</dt><dd>{{ extras | join(", ") }}</dd></div>{% endif %}
+    {% if choices %}<div><dt>Framing and mood</dt><dd>{% for control, choice in choices %}{{ control }}: {{ choice }}{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>{% endif %}
+    {% if parent %}<div><dt>Next beat of</dt><dd><a href="/mj/scenes/{{ parent.id }}">{{ (parent.message or "the earlier scene of this place") | truncate(90) }}</a></dd></div>{% endif %}
+  </dl>
+
+  <details class="scene-view__prompt">
+    <summary>Exact prompt sent</summary>
+    <pre>{{ scene.prompt }}</pre>
+  </details>
+</div>

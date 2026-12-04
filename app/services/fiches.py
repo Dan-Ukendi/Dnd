@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.credits import Credit, credit_for
-from app.models import FicheSection, Npc, NpcRelation, Place, Position, StatBlock
+from app.models import FicheSection, Npc, NpcRelation, Place, PlaceVisual, Position, StatBlock
 from app.services.structures import (
     KIND_LABELS,
     Building,
@@ -80,6 +80,25 @@ class ChildPlace:
     kind_label: str
     description: Markup
     visibility: str
+    key: str = ""
+
+
+@dataclass(frozen=True)
+class PlaceSceneThumb:
+    id: int
+    message: str
+    pinned: bool
+    on_display: bool
+
+
+@dataclass(frozen=True)
+class PlaceScenes:
+    """Scene Images of a place, built for the DM only (never for a player)."""
+
+    described: bool
+    picture_id: int | None
+    strip: list[PlaceSceneThumb]
+    inside: list[tuple[str, str]]
 
 
 @dataclass(frozen=True)
@@ -102,6 +121,7 @@ class PlacePage:
     building: Building | None = None
     is_enclave: bool = False
     host_country: Link | None = None
+    scenes: PlaceScenes | None = None
 
 
 @dataclass(frozen=True)
@@ -305,6 +325,7 @@ class FicheBuilder:
                 KIND_LABELS.get(child.kind, child.kind),
                 render_text_blocks(child.description, self.context),
                 self._visibility(child.visibility),
+                child.key,
             )
             for child in world.children.get(place.id, [])
             if world.place_visible(child)
@@ -334,6 +355,29 @@ class FicheBuilder:
             building=world.building(place) if place.kind == BUILDING_KIND else None,
             is_enclave=place.is_enclave,
             host_country=self._host_country(place) if place.is_enclave else None,
+            scenes=self._place_scenes(place) if self.viewer.dm else None,
+        )
+
+    def _place_scenes(self, place: Place) -> PlaceScenes:
+        """DM only: the pinned look or latest image, earlier scenes, and the places inside."""
+        from app.services import scene_images
+
+        visual = self.db.get(PlaceVisual, place.id)
+        pinned_id = visual.reference_image_id if visual else None
+        rows = scene_images.place_scenes(self.db, place)
+        return PlaceScenes(
+            described=scene_images._described(visual),
+            picture_id=rows[0].id if rows else None,
+            strip=[
+                PlaceSceneThumb(row.id, row.message, row.id == pinned_id, row.on_display)
+                for row in rows
+            ],
+            inside=[
+                (child.key, child.name)
+                for child in sorted(
+                    self.world.children.get(place.id, []), key=scene_images.place_sort_key
+                )
+            ],
         )
 
     def _host_country(self, place: Place) -> Link | None:

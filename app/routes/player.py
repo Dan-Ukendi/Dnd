@@ -13,6 +13,7 @@ from app.routes.lore import LORE_SECTION, artefact_fiche, lore_page_context
 from app.routes.personnage import PERSON_SECTION, player_page_context
 from app.routes.structures import territory_response
 from app.sections import ADVENTURE_KEY
+from app.services import recaps
 from app.services.access import (
     accessible_article_ids,
     get_player_article,
@@ -185,6 +186,7 @@ def shared_articles(
             "articles": player_shared_articles(db, player),
             "banner": banner,
             "journals": journals,
+            "recaps": recaps.recap_cards(db, player) if section == ADVENTURE_KEY else [],
             "person_badges": player_badge_index(db, player),
         },
     )
@@ -248,6 +250,7 @@ def shared_article(
             "linked": linked,
             "own_character": own,
             "artefact_fiche": artefact_fiche(db, article, render_context, dm=False, player=player),
+            "session_recap": recaps.recap_of_article(db, wa_id, player),
             "person_badges": player_badge_index(db, player),
             "structure": build_structure(
                 db,

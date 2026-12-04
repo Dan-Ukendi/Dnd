@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb %}
+{% from "components/icons.html" import ui %}
+{% from "scenes/_macros.html" import desk_head %}
+{% block title %}Scenes{% endblock %}
+{% block main_attrs %}data-desk{% endblock %}
+
+{% block content %}
+{{ desk_head("Scenes", "Pick a place: one click opens its scene", [("Home", "/mj")]) }}
+{% if not configured %}
+<div class="alert alert--warn" role="alert">Image generation is not configured: set GEMINI_API_KEY. Images already made can still be shown.</div>
+{% endif %}
+{% include "scenes/_now.html" %}
+
+<section class="scene-home" aria-labelledby="scenes-places">
+  <h2 class="visually-hidden" id="scenes-places">Places</h2>
+  <div class="scene-home__bar">
+    <form class="scene-home__search" method="get" action="/mj/scenes" role="search">
+      <label class="visually-hidden" for="scene-search">Search places</label>
+      <input id="scene-search" type="search" data-first-result=".place-found__row" name="q" value="{{ q }}" maxlength="100" autocomplete="off" autofocus placeholder="Search a place: guilde, reception, marche noir…"
+        hx-get="/mj/scenes" hx-trigger="input changed delay:250ms, search" hx-target="#scene-places" hx-swap="outerHTML" hx-push-url="true">
+      <button type="submit" class="btn btn--small">{{ ui("search") }}Search</button>
+    </form>
+    {% if recent %}
+    <p class="scene-recent">
+      {% for place, label in recent %}
+      <a class="scene-chip-link{% if loop.first %} scene-chip-link--current{% endif %}" href="/mj/scenes/nouvelle?lieu={{ place.key }}" title="{{ label }}" aria-label="New scene: {{ label }}">{% if loop.first %}<span class="scene-chip-link__tag">Current place</span>{% endif %}{{ place.name }}</a>
+      {% endfor %}
+    </p>
+    {% endif %}
+  </div>
+  {% include "scenes/_places.html" %}
+</section>
+
+<p class="scene-home__foot">
+  <a href="/mj/scenes/archives">Archives</a>
+  <span>{{ stored_count }} image{{ "" if stored_count == 1 else "s" }} stored{% if tonight.count %} · {{ tonight.count }} image{{ "" if tonight.count == 1 else "s" }} tonight, about {{ tonight.cost }}{% endif %}</span>
+  <a href="/mj/scenes/couverture">What is described and what is missing</a>
+</p>
+{% endblock %}

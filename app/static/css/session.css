@@ -1859,3 +1859,33 @@ button.is-pending::after {
 .action-board[data-filter="free"] .tile-subgroup:not(:has([data-economy="free"])) {
   display: none;
 }
+
+/* Armor Class cases (a shield held or not): Actions page */
+.armor-cases {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius-lg);
+  background: var(--ebony-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+}
+
+.armor-cases__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.armor-cases dt {
+  color: var(--parchment-dim);
+}
+
+.armor-cases dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

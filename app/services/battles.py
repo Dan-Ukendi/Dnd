@@ -339,7 +339,10 @@ def library_size(db: Session) -> int:
 
 
 def list_maps(db: Session) -> list[BattleMap]:
-    return list(db.scalars(select(BattleMap).order_by(BattleMap.name)))
+    """The map library: the imported maps (generated ones are listed with their place)."""
+    return list(
+        db.scalars(select(BattleMap).where(BattleMap.generated.is_(False)).order_by(BattleMap.name))
+    )
 
 
 def list_battles(db: Session) -> list[Battle]:
@@ -473,6 +476,23 @@ def shown_enemy_types(counts: dict[str, int], wanted: int = 1) -> int:
         default=1,
     )
     return min(max(wanted, filled, 1), len(ENEMY_COLORS))
+
+
+def enemies_of_types(types: list[tuple[str, int, str]]) -> list[tuple[str, str]]:
+    """One name per enemy type: `Troll` alone, `Troll 1`, `Troll 2`… when the type has several."""
+    enemies: list[tuple[str, str]] = []
+    for color_key, count, name in types:
+        color = ENEMY_COLOR_BY_KEY.get(color_key)
+        if color is None:
+            raise BattleError("unknown colour")
+        if not 0 <= count <= MAX_ENEMIES_PER_COLOR:
+            raise BattleError("too many enemies")
+        base = " ".join(name.split())[: LABEL_LENGTH - 3].strip() or color.label
+        enemies.extend(
+            (color_key, base if count == 1 else f"{base} {number}")
+            for number in range(1, count + 1)
+        )
+    return enemies
 
 
 def _party_token(db: Session, battle: Battle, character: Character, taken: set[str]) -> BattleToken:

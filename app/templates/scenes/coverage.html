@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head, breadcrumb %}
+{% block title %}Scene Coverage{% endblock %}
+
+{% macro place_list(places) -%}
+<ul class="coverage-list">
+  {% for place in places %}
+  <li>
+    <a href="/mj/lieux/{{ place.key }}">{{ place.name }}</a>
+    <span class="coverage-list__meta">{{ place.kind_label }}{% if place.path %} · {{ place.path }}{% endif %} · <code>{{ place.key }}</code></span>
+    <a class="btn btn--small btn--quiet" href="/mj/scenes/nouvelle?lieu={{ place.key }}" aria-label="New scene: {{ place.name }}">New scene</a>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Scenes", "/mj/scenes"), ("Coverage", "")]) }}
+{{ page_head("Scene Coverage", eyebrow="Scene Images", lead="What the scene files describe and what they do not, for the writers of the next region.") }}
+{% include "scenes/_now.html" %}
+
+<section class="scenes-block" aria-labelledby="coverage-summary">
+  <h2 class="scenes-block__title" id="coverage-summary">{% if report.under %}{{ report.under.name }}{% else %}The Whole World{% endif %}: {{ report.described }} of {{ report.total }} places described</h2>
+  {% if report.under %}<p><a href="/mj/scenes/couverture">See the whole world</a></p>{% endif %}
+  <table class="coverage-table">
+    <thead><tr><th scope="col">Territory or city</th><th scope="col">Type</th><th scope="col">Places described</th></tr></thead>
+    <tbody>
+      {% for group in report.groups %}
+      <tr>
+        <th scope="row"><a href="/mj/scenes/couverture?sous={{ group.key }}">{{ group.name }}</a></th>
+        <td>{{ group.kind_label }}</td>
+        <td>{{ group.described }} of {{ group.total }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="scenes-block__hint">The same report from a terminal: <code>python -m app.cli scene-coverage{% if report.under %} --under {{ report.under.key }}{% endif %}</code></p>
+</section>
+
+{% for title, places, empty in (
+  ("Places without a description", report.undescribed, "Every place has a description."),
+  ("Described places without any occupant", report.no_occupants, "Every described place lists at least one occupant."),
+  ("Places above described ones without a style line", report.no_style, "Every ancestor of a described place has a style line."),
+) %}
+<section class="scenes-block" aria-labelledby="coverage-{{ loop.index }}">
+  <h2 class="scenes-block__title" id="coverage-{{ loop.index }}">{{ title }}: {{ places | length }}</h2>
+  {% if places %}{{ place_list(places) }}{% else %}<p class="muted">{{ empty }}</p>{% endif %}
+</section>
+{% endfor %}
+
+<section class="scenes-block" aria-labelledby="coverage-characters">
+  <h2 class="scenes-block__title" id="coverage-characters">Player characters with something missing: {{ report.characters | length }}</h2>
+  {% if report.characters %}
+  <ul class="coverage-list">{% for character in report.characters %}<li>{{ character.name }} <span class="coverage-list__meta">{{ character.missing | join(", ") }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">Every player character has a visual sheet and a portrait.</p>{% endif %}
+</section>
+
+<section class="scenes-block" aria-labelledby="coverage-occupants">
+  <h2 class="scenes-block__title" id="coverage-occupants">Occupants without an appearance: {{ report.occupants | length }}</h2>
+  {% if report.occupants %}
+  <ul class="coverage-list">{% for occupant in report.occupants %}<li>{{ occupant.label }} <span class="coverage-list__meta">in <a href="/mj/lieux/{{ occupant.place.key }}">{{ occupant.place.name }}</a></span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">Every occupant has an appearance.</p>{% endif %}
+</section>
+{% endblock %}

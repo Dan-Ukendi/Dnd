@@ -1,0 +1,27 @@
+{% from "components/icons.html" import emblem %}
+<div class="display__stage display__stage--{{ state.entrance }}" data-display-key="{{ state.key }}" data-mode="{{ state.mode }}" data-interval="{{ state.interval }}">
+  {% if state.slides %}
+  {% for slide in state.slides %}
+  {% set src = "/mj/scenes/" ~ slide.scene_id ~ "/image" %}
+  <figure class="display__slide{% if loop.first %} is-active{% endif %}" data-slide data-src="{{ src }}">
+    <img class="display__backdrop"{% if loop.first %} src="{{ src }}"{% endif %} alt="" aria-hidden="true">
+    <img class="display__image"{% if loop.first %} src="{{ src }}"{% endif %} alt="{{ slide.alt }}">
+    {% if slide.title %}
+    <figcaption class="display__card">
+      <span class="display__card-title">{{ slide.title }}</span>
+      {% if slide.subtitle %}<span class="display__card-sub">{{ slide.subtitle }}</span>{% endif %}
+    </figcaption>
+    {% endif %}
+  </figure>
+  {% endfor %}
+  {% if state.mode == "idle" %}<p class="display__corner">{{ APP_TITLE }}</p>{% endif %}
+  {% else %}
+  <div class="display__generic">
+    <span class="display__motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="display__emblem">{{ emblem() }}</span>
+    <h1 class="display__title">{{ APP_TITLE }}</h1>
+    <span class="display__rule" aria-hidden="true"></span>
+    <p class="display__tagline">{{ APP_TAGLINE }}</p>
+  </div>
+  {% endif %}
+</div>

@@ -7,7 +7,7 @@
   {% else %}
   <div class="battle-map battle-map--player">
     <img src="/joueur/combat/carte?fenetre={{ window.key }}&amp;v={{ battle.map.image_sha256[:12] }}" alt="Your character's surroundings">
-    <div class="battle-grid" data-battle-grid data-cols="{{ window.cols }}" data-rows="{{ window.rows }}">
+    <div class="battle-grid" data-battle-grid data-cols="{{ window.cols }}" data-rows="{{ window.rows }}"{% if battle.map.grid_overlay %} data-grid-overlay{% endif %}>
       {% for other in tokens %}
       {% set label = other.label if other.character_id else "Enemy" %}
       <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}" data-color="{{ other.color }}" data-mark="{{ token_mark(other) }}" data-ink="{{ token_ink(other.color) }}" data-col="{{ other.col - window.col }}" data-row="{{ other.row - window.row }}"{% if other.facing is not none %} data-facing="{{ other.facing }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"></span>

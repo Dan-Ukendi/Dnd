@@ -1,0 +1,90 @@
+{% from "components/icons.html" import ui %}
+{% macro press(action, label, value=None, primary=False, pressed=None, disabled=False, big=False) -%}
+<form method="post" action="{{ action }}" hx-post="{{ action }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="retour" value="/mj/display/telecommande">
+  {% if value is not none %}<input type="hidden" name="valeur" value="{{ value }}">{% endif %}
+  <button type="submit" class="btn{% if primary %} btn--primary{% endif %}{% if big %} remote__big{% endif %}"{% if pressed is not none %} aria-pressed="{{ 'true' if pressed else 'false' }}"{% endif %}{% if disabled %} disabled{% endif %}>{{ label }}</button>
+</form>
+{%- endmacro %}
+<div id="display-remote" class="remote" hx-get="/mj/display/telecommande" hx-trigger="every 5s" hx-target="#display-remote" hx-swap="outerHTML">
+  {% if notice %}<p class="alert alert--error" role="alert">{{ notice }}</p>{% endif %}
+
+  <section class="remote__now" aria-labelledby="remote-now">
+    <h2 class="remote__title" id="remote-now">{% if display.mode == "scene" %}On the Display{% elif display.mode == "reel" %}Tonight's journey is playing{% else %}The Display is idle{% endif %}</h2>
+    {% if display.mode == "scene" %}
+    <form class="remote__spot" method="post" action="/mj/display/zoom" hx-post="/mj/display/zoom">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="retour" value="/mj/display/telecommande">
+      <input type="hidden" name="x" value="50" data-spotlight-x>
+      <input type="hidden" name="y" value="50" data-spotlight-y>
+      <button type="submit" class="remote__picture" data-spotlight{% if display.focus %} data-focus="{{ display.focus_text }}"{% endif %} aria-label="Spotlight: tap a point of the picture and the Display pushes in on it">
+        <img src="/mj/scenes/{{ display.scene.id }}/vignette" alt="" width="480">
+        {% if display.focus %}<span class="remote__dot" data-spotlight-dot aria-hidden="true"></span>{% endif %}
+      </button>
+    </form>
+    <p class="remote__label"><a href="/mj/scenes/{{ display.scene.id }}">{{ display_label }}</a></p>
+    <p class="remote__hint">Tap the picture to push in on a face or a door.{% if display.focus %} The Display is pushed in.{% endif %}</p>
+    {% else %}
+    <p class="remote__hint">{% if display.mode == "idle" %}The idle background is showing.{% elif display.mode == "generic" %}The world's title screen is showing.{% else %}Every image shown tonight, in order.{% endif %}</p>
+    {% endif %}
+    <p class="scene-now__pills">
+      {% if display.curtain %}<span class="pill pill--warn">Curtain down</span>{% endif %}
+      {% if display.filter %}<span class="pill">Filter: {{ filter_label }}</span>{% endif %}
+      {% for scene, label in display_pending %}<a class="pill pill--warn" href="/mj/scenes/{{ scene.id }}">{{ ui("sync", "icon spin") }}Generating: {{ label }}</a>{% endfor %}
+    </p>
+  </section>
+
+  <section class="remote__grid" aria-label="Main controls">
+    {{ press("/mj/display/rideau", "Lift the Curtain" if display.curtain else "Curtain", value="0" if display.curtain else "1", primary=display.curtain, big=True) }}
+    {{ press("/mj/display/vider", "Blackout", big=True, disabled=display.mode not in ("scene", "reel")) }}
+    {{ press("/mj/display/precedent", "Previous", big=True) }}
+    {{ press("/mj/display/suivant", "Next", big=True) }}
+    {% if display.focus %}{{ press("/mj/display/zoom/retirer", "Pull Back", big=True, primary=True) }}{% endif %}
+  </section>
+
+  <section aria-labelledby="remote-filter">
+    <h2 class="remote__title" id="remote-filter">Mood filter</h2>
+    <div class="remote__row">
+      {% for key, label in filter_labels.items() %}{{ press("/mj/display/filtre", label, value=key, pressed=display.filter == key, disabled=display.mode != "scene") }}{% endfor %}
+    </div>
+  </section>
+
+  <section aria-labelledby="remote-entrance">
+    <h2 class="remote__title" id="remote-entrance">Entrance of the next image</h2>
+    <div class="remote__row">
+      {% for key, label in entrance_labels.items() %}{{ press("/mj/display/entree", label, value=key, pressed=display.entrance == key) }}{% endfor %}
+    </div>
+  </section>
+
+  <section aria-labelledby="remote-reel">
+    <h2 class="remote__title" id="remote-reel">Tonight's journey</h2>
+    <p class="remote__hint">{{ reel_count }} image{{ "" if reel_count == 1 else "s" }} shown tonight.</p>
+    <div class="remote__row">
+      {% if display.mode == "reel" %}{{ press("/mj/display/parcours", "Stop the Journey", value="0", primary=True) }}
+      {% else %}{{ press("/mj/display/parcours", "Play Tonight's Journey", value="1", disabled=not reel_count) }}{% endif %}
+    </div>
+  </section>
+
+  <section aria-labelledby="remote-latest">
+    <h2 class="remote__title" id="remote-latest">Latest images</h2>
+    {% if latest %}
+    <ul class="remote__strip">
+      {% for card in latest %}
+      <li>
+        <form method="post" action="/mj/scenes/{{ card.scene.id }}/afficher" hx-post="/mj/scenes/{{ card.scene.id }}/afficher">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="retour" value="/mj/display/telecommande">
+          <button type="submit" class="remote__thumb"{% if display.scene and display.scene.id == card.scene.id and display.mode == "scene" %} aria-current="true"{% endif %} aria-label="Show on the Display: {{ card.label }}">
+            <img src="/mj/scenes/{{ card.scene.id }}/vignette" alt="" loading="lazy" width="480">
+            <span>{{ card.label }}</span>
+          </button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No image yet.</p>
+    {% endif %}
+  </section>
+</div>

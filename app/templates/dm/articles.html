@@ -2,6 +2,7 @@
 {% from "components/icons.html" import ui %}
 {% from "components/ui.html" import page_head, breadcrumb, skeleton_cards, map_banner %}
 {% from "components/journal.html" import journal_shelf %}
+{% from "recap/_shelf.html" import recap_shelf %}
 {% set section_key = request.query_params.get("section", "") %}
 {% set section = SECTIONS_BY_KEY.get(section_key) %}
 {% block title %}{{ section.label if section else "Archives" }}{% endblock %}
@@ -14,6 +15,10 @@
 {{ page_head("All Archives", eyebrow="Archives", lead="Every article synced from World Anvil, across all sections.") }}
 {% endif %}
 {% if banner %}{{ map_banner(banner) }}{% endif %}
+{% if section and section.key == ADVENTURE_KEY %}
+{% if recaps %}{{ recap_shelf(recaps, "Session Recaps", True, "Replay a session scene by scene with Display; each recap reaches the players of its characters once you reveal it.") }}{% endif %}
+<p class="recap-shelf__manage"><a href="/mj/aventure/sessions">All Session Recaps · New Session</a></p>
+{% endif %}
 {% if journals %}{{ journal_shelf(journals, "/mj/journal", "Character Journals", "Each journal is visible only to its player and to you.", True) }}{% endif %}
 
 {% include "dm/_article_search.html" %}

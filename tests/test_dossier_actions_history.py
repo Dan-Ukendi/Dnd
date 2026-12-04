@@ -21,6 +21,7 @@ from app.models import (
     CharacterEvent,
     CharacterEventPerson,
     CharacterProfile,
+    Npc,
     Role,
     WaArticle,
     utcnow,
@@ -36,6 +37,7 @@ from tests.factories import login, make_article, make_character, make_user
 
 SOURCES = Path(__file__).resolve().parent.parent / "source" / "dossiers"
 PRESENT = 829
+DM_REQUESTED = {"Le troll de la route secrète"}
 ZILVRA_BIRTH = 729
 ZILVRA_BIRTH_0023 = 808
 
@@ -413,6 +415,11 @@ def _stub_articles(db: Session, data: dict[str, Any]) -> None:
             db.commit()
         elif not wa_id and db.scalar(select(WaArticle).where(WaArticle.title == title)) is None:
             make_article(db, title)
+    for relation in data.get("relations", []):
+        key = relation.get("npc")
+        if key and db.scalar(select(Npc).where(Npc.key == key)) is None:
+            db.add(Npc(key=key, name=relation["name"]))
+            db.commit()
 
 
 @needs_sources
@@ -421,7 +428,8 @@ def test_source_notable_events_hold_no_session_events(name: str) -> None:
     events = _source(name)["history"]["events"]
     assert events
     assert [event["title"] for event in events if event.get("session")] == []
-    assert all(event.get("year") != PRESENT for event in events)
+    # Backstory only, except the campaign events the DM asked for explicitly (session 2).
+    assert all(event.get("year") != PRESENT or event["title"] in DM_REQUESTED for event in events)
 
 
 @needs_sources

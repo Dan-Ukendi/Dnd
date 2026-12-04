@@ -1,10 +1,14 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
+from sqlalchemy import select
 
 from app.deps import CurrentDm, CurrentPlayer, DbSession
-from app.models import Battle, BattleMap, BattleToken, Character, User
+from app.models import Battle, BattleMap, BattleToken, Character, Place, User
+from app.services import battle_maps as maps
+from app.services import scene_images as scenes
+from app.services.battle_maps import MapOptions, MapRequest, run_map_job
 from app.services.battles import (
     ENEMY_COLORS,
     MAX_ENEMIES_PER_COLOR,
@@ -16,6 +20,7 @@ from app.services.battles import (
     default_battle_name,
     default_enemies,
     end_battle,
+    enemies_of_types,
     enemy_counts,
     list_battles,
     list_maps,
@@ -27,12 +32,17 @@ from app.services.battles import (
     shown_enemy_types,
     visible_tokens,
 )
-from app.templating import flash, render
+from app.services.scene_images import SceneGenerationError
+from app.templating import flash, is_htmx, render
 
 dm_router = APIRouter(prefix="/mj/combat")
 player_router = APIRouter(prefix="/joueur/combat")
 
 IMAGE_CACHE = "private, max-age=3600"
+WIZARD = "/mj/combat/nouveau"
+PLACES_TARGET = "scene-places"
+MAP_TARGET = "battle-map-status"
+STALE_MESSAGE = "This map took too long and was abandoned."
 
 
 def _image_response(request: Request, data: bytes, media_type: str, etag: str) -> Response:
@@ -77,9 +87,12 @@ def dm_new_battle(request: Request, db: DbSession, dm: CurrentDm) -> Response:
     battle_map = None
     if params.get("carte", "").isdigit():
         battle_map = db.get(BattleMap, int(params["carte"]))
+    if battle_map is not None and not maps.is_ready(battle_map):
+        # Still generating, or failed: its own page says so.
+        return RedirectResponse(f"/mj/combat/cartes/{battle_map.id}", status_code=303)
     if battle_map is None:
-        context.update(step=1, maps=list_maps(db))
-    elif params.get("etape") != "noms":
+        return _choose_map(request, db, context)
+    if params.get("etape") != "noms":
         counts = enemy_counts(dict(params))
         wanted = int(params["types"]) if params.get("types", "").isdigit() else 1
         context.update(
@@ -105,22 +118,220 @@ def dm_create_battle(
     nom_combat: Annotated[str, Form(max_length=200)] = "",
     couleur: Annotated[list[str] | None, Form()] = None,
     nom: Annotated[list[str] | None, Form()] = None,
+    type_ennemi: Annotated[list[str] | None, Form()] = None,
+    nombre: Annotated[list[int] | None, Form()] = None,
+    nom_type: Annotated[list[str] | None, Form()] = None,
 ) -> Response:
     battle_map = db.get(BattleMap, carte)
     colors, labels = couleur or [], nom or []
-    if battle_map is None or len(colors) != len(labels):
+    types, numbers, names = type_ennemi or [], nombre or [], nom_type or []
+    if (
+        battle_map is None
+        or not maps.is_ready(battle_map)
+        or len(colors) != len(labels)
+        or not len(types) == len(numbers) == len(names)
+    ):
         raise HTTPException(status_code=422)
     try:
-        battle = create_battle(db, battle_map, nom_combat, list(zip(colors, labels, strict=True)))
+        enemies = list(zip(colors, labels, strict=True))
+        enemies += enemies_of_types(list(zip(types, numbers, names, strict=True)))
+        battle = create_battle(db, battle_map, nom_combat, enemies)
     except BattleError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return RedirectResponse(f"/mj/combat/{battle.id}", status_code=303)
 
 
+# --- Step 1 of the wizard: a place and its generated maps, a typed place, or the library --------
+
+
+def _map_card(battle_map: BattleMap) -> dict[str, object]:
+    status = maps.effective_status(battle_map)
+    error = battle_map.error
+    if status == "failed" and battle_map.status == "pending":
+        error = STALE_MESSAGE
+    return {"map": battle_map, "status": status, "error": error}
+
+
+def _map_forms() -> dict[str, object]:
+    reason = "" if scenes.is_configured() else SceneGenerationError("not_configured").message
+    return {
+        "formats": maps.FORMATS,
+        "default_format": maps.DEFAULT_FORMAT,
+        "configured": not reason,
+        "blocked_reason": reason,
+    }
+
+
+def _choose_map(request: Request, db: DbSession, context: dict[str, object]) -> Response:
+    params = request.query_params
+    context.update(step=1, **_map_forms())
+    if params.get("bibliotheque"):
+        context.update(mode="library", maps=list_maps(db))
+        return render(request, "battle/new.html", context)
+    if params.get("lieu"):
+        place = db.scalar(select(Place).where(Place.key == params["lieu"][:100]))
+        if place is None:
+            raise HTTPException(status_code=404)
+        cards = [_map_card(row) for row in maps.place_maps(db, place)]
+        context.update(
+            mode="place",
+            place=place,
+            place_label=scenes.place_label(db, place),
+            cards=cards,
+            pending=any(card["status"] == "pending" for card in cards),
+            choices=maps.choices_of(db, place),
+            view_control=maps.VIEW,
+            hour_control=maps.HOUR,
+        )
+        return render(request, "battle/new.html", context)
+    q = params.get("q", "").strip()[:100]
+    inside = params.get("dans", "")[:100]
+    places = {
+        "q": q,
+        "found": scenes.search_places(db, q) if q else None,
+        "columns": None if q else scenes.place_columns(db, inside, top="haut" in params),
+        "places_url": WIZARD,
+        "place_base": f"{WIZARD}?lieu=",
+        "place_action": "Battle map",
+        "map_counts": maps.map_counts(db),
+    }
+    if is_htmx(request) and request.headers.get("hx-target") == PLACES_TARGET:
+        return render(request, "scenes/_places.html", places)
+    context.update(
+        mode="places",
+        recent=[(place, scenes.place_label(db, place)) for place in scenes.recent_places(db)],
+        free_cards=[_map_card(row) for row in maps.free_maps(db)],
+        **places,
+    )
+    return render(request, "battle/new.html", context)
+
+
+def _generated_map(db: DbSession, map_id: int) -> BattleMap:
+    battle_map = db.get(BattleMap, map_id)
+    if battle_map is None or not battle_map.generated:
+        raise HTTPException(status_code=404)
+    return battle_map
+
+
+def _map_home(db: DbSession, battle_map: BattleMap) -> str:
+    """Where the maps of the same place are listed."""
+    place = db.get(Place, battle_map.place_id) if battle_map.place_id is not None else None
+    return f"{WIZARD}?lieu={place.key}" if place is not None else WIZARD
+
+
+@dm_router.post("/cartes")
+def dm_generate_map(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    background: BackgroundTasks,
+    lieu: Annotated[str, Form(max_length=100)] = "",
+    note: Annotated[str, Form(max_length=maps.NOTE_LIMIT)] = "",
+    titre: Annotated[str, Form(max_length=maps.TITLE_LIMIT)] = "",
+    format: Annotated[str, Form(max_length=10)] = "",
+    vue: Annotated[str, Form(max_length=20)] = "",
+    heure: Annotated[str, Form(max_length=20)] = "",
+) -> Response:
+    place = None
+    if lieu:
+        place = db.scalar(select(Place).where(Place.key == lieu))
+        if place is None:
+            raise HTTPException(status_code=404)
+    back = f"{WIZARD}?lieu={place.key}" if place is not None else WIZARD
+    try:
+        options = MapOptions.parse({"view": vue, "hour": heure})
+        battle_map, created = maps.submit(db, MapRequest(place, note, format, options, titre))
+    except SceneGenerationError as exc:
+        flash(request, exc.message, "error")
+        return RedirectResponse(back, status_code=303)
+    if created:
+        background.add_task(run_map_job, battle_map.id)
+    return RedirectResponse(f"/mj/combat/cartes/{battle_map.id}", status_code=303)
+
+
+@dm_router.get("/cartes/{map_id}")
+def dm_map_page(request: Request, map_id: int, db: DbSession, dm: CurrentDm) -> Response:
+    battle_map = _generated_map(db, map_id)
+    card = _map_card(battle_map)
+    place = db.get(Place, battle_map.place_id) if battle_map.place_id is not None else None
+    context = {
+        **card,
+        "place": place,
+        "home": _map_home(db, battle_map),
+        "option_labels": MapOptions.parse(battle_map.options).labels(),
+        "used": maps.battles_using(db, battle_map),
+        **_map_forms(),
+    }
+    if is_htmx(request) and request.headers.get("hx-target") == MAP_TARGET:
+        headers = {}
+        if card["status"] == "done":
+            # The picture just arrived: on to the enemies.
+            headers["HX-Redirect"] = f"{WIZARD}?carte={battle_map.id}"
+        return render(request, "battle/_map_status.html", context, headers=headers)
+    return render(request, "battle/map.html", context)
+
+
+@dm_router.get("/cartes/{map_id}/image")
+def dm_map_image(request: Request, map_id: int, db: DbSession, dm: CurrentDm) -> Response:
+    battle_map = db.get(BattleMap, map_id)
+    if battle_map is None or not maps.is_ready(battle_map):
+        raise HTTPException(status_code=404)
+    return _image_response(
+        request, battle_map.image, battle_map.image_type, f'"{battle_map.image_sha256}"'
+    )
+
+
+@dm_router.post("/cartes/{map_id}/regenerer")
+def dm_regenerate_map(
+    request: Request, map_id: int, db: DbSession, dm: CurrentDm, background: BackgroundTasks
+) -> Response:
+    battle_map = _generated_map(db, map_id)
+    try:
+        fresh, created = maps.regenerate(db, battle_map)
+    except SceneGenerationError as exc:
+        flash(request, exc.message, "error")
+        return RedirectResponse(f"/mj/combat/cartes/{map_id}", status_code=303)
+    if created:
+        background.add_task(run_map_job, fresh.id)
+    return RedirectResponse(f"/mj/combat/cartes/{fresh.id}", status_code=303)
+
+
+@dm_router.post("/cartes/{map_id}/supprimer")
+def dm_delete_map(request: Request, map_id: int, db: DbSession, dm: CurrentDm) -> Response:
+    battle_map = _generated_map(db, map_id)
+    home = _map_home(db, battle_map)
+    try:
+        maps.delete_map(db, battle_map)
+    except SceneGenerationError as exc:
+        flash(request, exc.message, "error")
+        return RedirectResponse(f"/mj/combat/cartes/{map_id}", status_code=303)
+    flash(request, "Map deleted.")
+    return RedirectResponse(home, status_code=303)
+
+
+@dm_router.post("/cartes/{map_id}/grille")
+def dm_map_grid(
+    map_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    valeur: Annotated[str, Form(max_length=5)] = "",
+    retour: Annotated[str, Form(max_length=20)] = "",
+) -> Response:
+    """Show or hide the grid the boards draw over that map (DM and players alike)."""
+    battle_map = db.get(BattleMap, map_id)
+    if battle_map is None:
+        raise HTTPException(status_code=404)
+    maps.set_grid_overlay(db, battle_map, valeur == "1")
+    if retour.isdigit():
+        return RedirectResponse(f"/mj/combat/{int(retour)}", status_code=303)
+    target = f"/mj/combat/cartes/{map_id}" if battle_map.generated else WIZARD
+    return RedirectResponse(target, status_code=303)
+
+
 @dm_router.get("/cartes/{map_id}/apercu")
 def dm_map_thumbnail(request: Request, map_id: int, db: DbSession, dm: CurrentDm) -> Response:
     battle_map = db.get(BattleMap, map_id)
-    if battle_map is None:
+    if battle_map is None or not maps.is_ready(battle_map):
         raise HTTPException(status_code=404)
     if battle_map.thumbnail is None:
         return _image_response(

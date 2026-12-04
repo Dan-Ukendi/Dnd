@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% from "scenes/_macros.html" import desk_head %}
+{% block title %}{{ map.name }}{% endblock %}
+{% block main_attrs %}data-desk{% endblock %}
+{% block content %}
+{{ desk_head(map.name, "Battle map", [("Combat", "/mj/combat"), ("New Battle", "/mj/combat/nouveau")] + ([(place.name, home)] if place else [])) }}
+{% include "battle/_map_status.html" %}
+{% endblock %}

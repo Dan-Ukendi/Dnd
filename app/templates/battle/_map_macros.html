@@ -1,0 +1,43 @@
+{% from "components/icons.html" import ui %}
+{# Generated battle maps: the size select of a Generate form and the card of one map
+   (`card` = {map, status, error}; status is the EFFECTIVE one: a stale pending map is failed). #}
+
+{% macro format_select(field_id) -%}
+<label class="visually-hidden" for="{{ field_id }}">Size of the map</label>
+<select id="{{ field_id }}" name="format" class="map-free__format">
+  {% for fmt in formats %}
+  <option value="{{ fmt.key }}"{% if fmt.key == default_format %} selected{% endif %}>{{ fmt.summary }}</option>
+  {% endfor %}
+</select>
+{%- endmacro %}
+
+{% macro map_card(card) -%}
+{% set item = card.map %}
+<article class="map-card map-card--{{ card.status }}">
+  {% if card.status == "done" %}
+  <a class="map-card__media" href="/mj/combat/nouveau?carte={{ item.id }}" aria-label="Use this map: {{ item.name }}">
+    <img src="/mj/combat/cartes/{{ item.id }}/apercu?v={{ item.image_sha256[:12] }}" alt="" loading="lazy" decoding="async">
+  </a>
+  {% elif card.status == "pending" %}
+  <a class="map-card__media map-card__media--state" href="/mj/combat/cartes/{{ item.id }}">{{ ui("sync", "icon spin") }}<span>Generating…</span></a>
+  {% else %}
+  <a class="map-card__media map-card__media--state map-card__media--failed" href="/mj/combat/cartes/{{ item.id }}"><span>Failed</span></a>
+  {% endif %}
+  <div class="map-card__body">
+    <span class="map-card__name">{{ item.name }}</span>
+    <span class="muted">{{ item.cols }} × {{ item.rows }} squares</span>
+    {% if card.status == "failed" %}<span class="map-card__error">{{ card.error }}</span>{% endif %}
+    <div class="map-card__actions">
+      {% if card.status == "done" %}
+      <a class="btn btn--small btn--primary" href="/mj/combat/nouveau?carte={{ item.id }}">Use This Map</a>
+      {% elif card.status == "failed" %}
+      <form method="post" action="/mj/combat/cartes/{{ item.id }}/regenerer" data-once>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--small"{% if not configured %} disabled{% endif %}>{{ ui("sync") }}Retry</button>
+      </form>
+      {% endif %}
+      <a class="map-card__more" href="/mj/combat/cartes/{{ item.id }}" aria-label="Details of the map {{ item.name }}">Details</a>
+    </div>
+  </div>
+</article>
+{%- endmacro %}

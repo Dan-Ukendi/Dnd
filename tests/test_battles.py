@@ -154,8 +154,11 @@ def test_dm_creates_a_battle_in_three_steps(
     login(client, "maitre")
     empty = client.get("/mj/combat").text
     assert 'href="/mj/combat/nouveau"' in empty
+    # Step 1 lists the places; the imported maps are one link away, in the map library.
     step1 = client.get("/mj/combat/nouveau").text
-    assert f"/mj/combat/nouveau?carte={battle_map.id}" in step1 and "Forêt" in step1
+    assert 'href="/mj/combat/nouveau?bibliotheque=1"' in step1 and "Forêt" not in step1
+    library = client.get("/mj/combat/nouveau?bibliotheque=1").text
+    assert f"/mj/combat/nouveau?carte={battle_map.id}" in library and "Forêt" in library
     thumbnail = client.get(f"/mj/combat/cartes/{battle_map.id}/apercu")
     assert thumbnail.status_code == 200 and thumbnail.headers["content-type"] == "image/webp"
     step2 = client.get("/mj/combat/nouveau", params={"carte": battle_map.id}).text
@@ -175,15 +178,18 @@ def test_dm_creates_a_battle_in_three_steps(
         "/mj/combat/nouveau",
         params={"carte": battle_map.id, "etape": "noms", "noir": "2", "bleu": "1", "vert": "x"},
     ).text
-    assert re.findall(r'name="nom" value="([^"]+)"', step3) == ["Black 1", "Black 2", "Blue 1"]
+    assert re.findall(r'name="nom_type" value="([^"]+)"', step3) == ["Black", "Blue"]
+    assert re.findall(r'name="nombre" value="([^"]+)"', step3) == ["2", "1"]
+    assert re.findall(r'name="type_ennemi" value="([^"]+)"', step3) == ["noir", "bleu"]
     response = client.post(
         "/mj/combat",
         data={
             "csrf_token": csrf_token(client, "/mj/combat"),
             "carte": str(battle_map.id),
             "nom_combat": "Embuscade",
-            "couleur": ["noir", "noir", "bleu"],
-            "nom": ["Troll", "  ", "Dragon"],
+            "type_ennemi": ["noir", "bleu", "vert"],
+            "nombre": ["2", "1", "1"],
+            "nom_type": ["Troll", "Dragon", "  "],
         },
         follow_redirects=False,
     )
@@ -195,9 +201,10 @@ def test_dm_creates_a_battle_in_three_steps(
     assert found == [
         ("Zilvra", "#9a9a9a", "medium"),
         ("Khaetar", "#c0392b", "medium"),
-        ("Troll", "#111111", "medium"),
-        ("Black", "#111111", "medium"),
+        ("Troll 1", "#111111", "medium"),
+        ("Troll 2", "#111111", "medium"),
         ("Dragon", "#1864ab", "medium"),
+        ("Green", "#2b8a3e", "medium"),
     ]
     party = tokens(db, battle)
     assert party["Zilvra"].character.name == "Zilvra"

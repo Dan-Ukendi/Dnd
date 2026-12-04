@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "components/ui.html" import page_head, card, empty_state, breadcrumb, map_banner %}
 {% from "components/journal.html" import journal_shelf %}
+{% from "recap/_shelf.html" import recap_shelf %}
 {% set section_key = request.query_params.get("section", "") %}
 {% set section = SECTIONS_BY_KEY.get(section_key) %}
 {% block title %}{{ section.label if section else "My Archives" }}{% endblock %}
@@ -14,13 +15,14 @@
 {{ page_head("My Archives", eyebrow="Shared Archives", lead="The archive pages your DM chose to share with you.") }}
 {% endif %}
 {% if banner %}{{ map_banner(banner) }}{% endif %}
+{% if recaps %}{{ recap_shelf(recaps, "Sessions", False, "Replay a session scene by scene with Display.") }}{% endif %}
 {% if journals %}{{ journal_shelf(journals, "/joueur/journal", "My Journal", "What your character lived through, episode after episode, from their point of view alone.", journals | length > 1) }}{% endif %}
 {% set groups = (articles | in_section(section_key)) | group_by_section %}
 {% if groups %}
 {% for key, items in groups %}
 {% set group_section = SECTIONS_BY_KEY[key] %}
 <section class="section-group" data-section="{{ key }}" aria-labelledby="groupe-{{ key }}">
-  {% if not section %}<h2 class="section-group__title" id="groupe-{{ key }}"><a href="/joueur/articles?section={{ key }}">{{ group_section.label }}</a></h2>{% elif journals %}<h2 class="section-group__title" id="groupe-{{ key }}">Session Reports</h2>{% endif %}
+  {% if not section %}<h2 class="section-group__title" id="groupe-{{ key }}"><a href="/joueur/articles?section={{ key }}">{{ group_section.label }}</a></h2>{% elif journals or recaps %}<h2 class="section-group__title" id="groupe-{{ key }}">Session Reports</h2>{% endif %}
   <ul class="card-grid stagger" {% if section %}aria-label="{{ group_section.label }}"{% endif %}>
     {% for article in items | natural_order %}
     <li>{{ card(article, "/joueur/articles/" ~ article.wa_id, True, person_badges.get(article.wa_id, []) if person_badges is defined else none) }}</li>
@@ -28,7 +30,7 @@
   </ul>
 </section>
 {% endfor %}
-{% elif section and section.key == ADVENTURE_KEY and journals %}
+{% elif section and section.key == ADVENTURE_KEY and (journals or recaps) %}
 <p class="journal-shelf__lead">No session report has been shared with you yet.</p>
 {% elif section and section.key == ADVENTURE_KEY %}
 {{ empty_state("The Log Is Still Blank", "No session report has been shared with you yet.", "compass") }}

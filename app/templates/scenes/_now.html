@@ -1,0 +1,40 @@
+{% from "components/icons.html" import ui %}
+{# One slim line on every scene page: what the TV shows and the few buttons. The large picture
+   lives on the Display and on the Remote, never here. #}
+<aside id="scene-now" class="scene-now scene-now--{{ display.mode }}" aria-label="Display" hx-get="/mj/display/maintenant" hx-trigger="every 5s" hx-target="#scene-now" hx-swap="outerHTML">
+  <span class="scene-now__media">
+    {% if display.mode == "scene" %}<img src="/mj/scenes/{{ display.scene.id }}/vignette" alt="" width="480">{% else %}{{ ui("expand") }}{% endif %}
+  </span>
+  <span class="scene-now__body">
+    {% if display.mode == "scene" %}
+    <span class="scene-now__eyebrow">Now on Display</span>
+    <a class="scene-now__title" href="/mj/scenes/{{ display.scene.id }}">{{ display_label }}</a>
+    {% elif display.mode == "reel" %}
+    <span class="scene-now__eyebrow">Now on Display</span>
+    <span class="scene-now__title">Tonight's journey is playing</span>
+    {% else %}
+    <span class="scene-now__eyebrow">Display idle</span>
+    <span class="scene-now__message">{% if display.mode == "idle" %}The idle background is showing.{% else %}The world's title screen is showing.{% endif %}</span>
+    {% endif %}
+    {% if display.curtain %}<span class="pill pill--warn">Curtain down</span>{% endif %}
+    {% if display.filter %}<span class="pill">Filter: {{ filter_label }}</span>{% endif %}
+    {% if display.focus %}<span class="pill">Spotlight</span>{% endif %}
+    {% for scene, label in display_pending %}<a class="pill pill--warn" href="/mj/scenes/{{ scene.id }}">{{ ui("sync", "icon spin") }}Generating: {{ label }}</a>{% endfor %}
+    {% if notice %}<span class="scene-now__notice" role="alert">{{ notice }}</span>{% endif %}
+  </span>
+  <span class="scene-now__actions">
+    <form method="post" action="/mj/display/rideau" hx-post="/mj/display/rideau">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="valeur" value="{{ '0' if display.curtain else '1' }}">
+      <button type="submit" class="btn btn--small">{% if display.curtain %}Lift the Curtain{% else %}Curtain{% endif %}</button>
+    </form>
+    {% if display.mode in ("scene", "reel") %}
+    <form method="post" action="/mj/display/vider" hx-post="/mj/display/vider">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small">Clear</button>
+    </form>
+    {% endif %}
+    <a class="btn btn--small" href="/mj/display/telecommande">Remote</a>
+    <a class="btn btn--small btn--quiet" href="/mj/display" target="_blank" rel="noopener">{{ ui("external") }}Open Display</a>
+  </span>
+</aside>

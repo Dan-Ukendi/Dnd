@@ -28,6 +28,13 @@ from app.services.imports import (
     load_manifest,
 )
 from app.services.monsters import import_monsters, monster_files
+from app.services.recap_import import (
+    SessionFileError,
+    import_sessions,
+    load_session_file,
+    session_files,
+)
+from app.services.scene_import import SceneError, import_scenes, load_scene_file, scene_files
 from app.services.shops import ShopError, import_shops, load_shop_file, shop_files
 from app.services.structure_import import (
     StructureError,
@@ -221,6 +228,55 @@ def cmd_import_shops(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_scene_coverage(args: argparse.Namespace) -> int:
+    """What the scene files describe and what is missing (for the DM and the content writers)."""
+    from app.services import scene_images
+
+    with get_session_factory()() as db:
+        report = scene_images.coverage(db, args.under or "")
+        if report is None:
+            logger.error("Unknown place key: %s", args.under)
+            return 1
+        for line in scene_images.coverage_lines(report):
+            print(line)
+    return 0
+
+
+def cmd_import_scenes(args: argparse.Namespace) -> int:
+    files = scene_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .toml scene file found in %s", ", ".join(args.paths))
+        return 1
+    try:
+        documents = [load_scene_file(path) for path in files]
+        with get_session_factory()() as db:
+            status = _print_report(import_scenes(db, documents, dry_run=args.dry_run))
+    except SceneError as exc:
+        logger.error("%s", exc)
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
+def cmd_import_sessions(args: argparse.Namespace) -> int:
+    files = session_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .toml session file found in %s", ", ".join(args.paths))
+        return 1
+    try:
+        documents = [load_session_file(path) for path in files]
+        with get_session_factory()() as db:
+            lines = import_sessions(db, documents, dry_run=args.dry_run, replace=args.replace)
+            status = _print_report(lines)
+    except SessionFileError as exc:
+        logger.error("%s", exc)
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
 def cmd_import_monsters(args: argparse.Namespace) -> int:
     files = monster_files(Path(path) for path in args.paths)
     if not files:
@@ -336,6 +392,35 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     shops.set_defaults(handler=cmd_import_shops)
+
+    scenes = commands.add_parser(
+        "import-scenes", help="Import scene visuals, occupants and looks (TOML files)"
+    )
+    scenes.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    scenes.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    scenes.set_defaults(handler=cmd_import_scenes)
+
+    coverage = commands.add_parser(
+        "scene-coverage", help="List the places, characters and occupants without scene data"
+    )
+    coverage.add_argument("--under", help="Only this place (key) and everything under it")
+    coverage.set_defaults(handler=cmd_scene_coverage)
+
+    sessions = commands.add_parser(
+        "import-sessions", help="Import Session Recaps: scenes, loot and open threads (TOML files)"
+    )
+    sessions.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    sessions.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    sessions.add_argument(
+        "--replace",
+        action="store_true",
+        help="Also overwrite the recaps the DM edited in the app with the file",
+    )
+    sessions.set_defaults(handler=cmd_import_sessions)
 
     monsters = commands.add_parser(
         "import-monsters", help="Import Monster Manual stat blocks (JSON batch files)"

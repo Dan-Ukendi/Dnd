@@ -29,6 +29,14 @@
     <button type="submit" class="btn">End the Battle</button>
   </form>
   {% endif %}
+  {% if battle.map %}
+  <form method="post" action="/mj/combat/cartes/{{ battle.map.id }}/grille" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="retour" value="{{ battle.id }}">
+    <input type="hidden" name="valeur" value="{{ "0" if battle.map.grid_overlay else "1" }}">
+    <button type="submit" class="btn" title="The grid drawn by the app over the map, for you and for the players">{{ "Hide the Grid" if battle.map.grid_overlay else "Show the Grid" }}</button>
+  </form>
+  {% endif %}
   {% for guest in missing_guests %}
   <form method="post" action="/mj/combat/{{ battle.id }}/invites/{{ guest.id }}" class="inline-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -60,7 +68,7 @@
   {% if battle.map %}
   <div class="battle-map">
     <img src="/mj/combat/{{ battle.id }}/carte?v={{ battle.map.image_sha256[:12] }}" alt="Battle map" draggable="false">
-    <div class="battle-grid" data-battle-grid data-cols="{{ battle.cols }}" data-rows="{{ battle.rows }}">
+    <div class="battle-grid" data-battle-grid data-cols="{{ battle.cols }}" data-rows="{{ battle.rows }}"{% if battle.map.grid_overlay %} data-grid-overlay{% endif %}>
       {% for token in battle.tokens if token.placed %}
       <button type="button" class="battle-token battle-token--{{ token.size }}" data-battle-token="{{ token.id }}" data-color="{{ token.color }}" data-mark="{{ token_mark(token) }}" data-ink="{{ token_ink(token.color) }}" data-col="{{ token.col }}" data-row="{{ token.row }}"{% if token.facing is not none %} data-facing="{{ token.facing }}"{% endif %} title="{{ token.label }}" aria-label="{{ token.label }}"></button>
       {% endfor %}

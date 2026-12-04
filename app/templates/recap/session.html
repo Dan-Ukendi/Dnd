@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head, breadcrumb %}
+{% import "recap/_macros.html" as r %}
+{% block title %}{{ view.title }}{% endblock %}
+{% block main_attrs %}data-section="aventure"{% endblock %}
+{% block content %}
+{% if dm %}
+{{ breadcrumb([("Home", "/mj"), ("Adventure", "/mj/articles?section=aventure"), ("Session Recaps", "/mj/aventure/sessions"), (view.title, "")]) }}
+{% else %}
+{{ breadcrumb([("Profile", "/joueur/profil"), ("Adventure", "/joueur/articles?section=aventure"), (view.title, "")]) }}
+{% endif %}
+{{ page_head(view.title, eyebrow="Session Recap") }}
+
+<div class="recap-hero">
+  {% if view.moments %}
+  <a class="btn btn--primary recap-hero__display" href="{{ view.display_url }}" title="Replay this session" aria-label="Display: replay this session scene by scene">Display</a>
+  {% endif %}
+  {% if dm %}
+  <span class="pill {{ 'pill--ok' if view.revealed else 'pill--muted' }}">{{ "Revealed to Players" if view.revealed else "DM Only" }}</span>
+  <form method="post" action="{{ view.url }}/visibilite" class="recap-hero__form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="valeur" value="{{ 'mj' if view.revealed else 'joueurs' }}">
+    <button type="submit" class="btn">{{ "Hide from Players" if view.revealed else "Reveal to Players" }}</button>
+  </form>
+  {% endif %}
+  {% if view.report_href %}<a class="recap-hero__report" href="{{ view.report_href }}">Session report: {{ view.report_title }}</a>{% endif %}
+</div>
+
+<section class="panel recap-panel" aria-labelledby="recap-summary">
+  <h2 class="panel__title" id="recap-summary">Summary</h2>
+  {% if view.participants %}
+  <h3 class="recap-panel__label">Characters present</h3>
+  {{ r.people(view.participants, "small", "Characters present") }}
+  {% endif %}
+  {% if view.places %}<p class="recap-panel__places"><span class="recap-panel__label">Places</span> {{ view.places }}</p>{% endif %}
+  {% if view.summary %}<div class="recap-text">{{ view.summary }}</div>{% endif %}
+</section>
+
+{% if dm and view.gm_notes %}
+<section class="panel panel--gm" aria-labelledby="recap-gm">
+  <h2 class="panel__title" id="recap-gm">DM Notes</h2>
+  <div class="recap-text">{{ view.gm_notes }}</div>
+</section>
+{% endif %}
+
+{% if view.moments %}
+<section class="panel" id="scenes" aria-labelledby="recap-scenes">
+  <h2 class="panel__title" id="recap-scenes">Scenes of the Session</h2>
+  <ol class="recap-moments">
+    {% for moment in view.moments %}
+    <li class="recap-moment" id="scene-{{ moment.id }}">
+      {% if moment.thumb_url %}<img class="recap-moment__thumb" src="{{ moment.thumb_url }}" alt="" loading="lazy" decoding="async">{% endif %}
+      <div class="recap-moment__body">
+        <h3 class="recap-moment__title"><span class="recap-moment__step">Scene {{ moment.position }}</span> {{ moment.title }}</h3>
+        {{ r.place(moment.place) }}
+        {{ r.people(moment.people) }}
+        <div class="recap-text">{{ moment.text }}</div>
+        {% if dm and moment.gm_note %}<aside class="recap-moment__note"><strong>DM Note</strong> {{ moment.gm_note }}</aside>{% endif %}
+      </div>
+      {% if dm %}
+      <div class="recap-moment__tools">
+        <a class="btn" href="{{ moment.edit_url }}">Edit</a>
+        <form method="post" action="{{ moment.edit_url }}/deplacer">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="sens" value="haut">
+          <button type="submit" class="btn" {% if loop.first %}disabled{% endif %} aria-label="Move scene {{ moment.position }} up">Up</button>
+        </form>
+        <form method="post" action="{{ moment.edit_url }}/deplacer">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="sens" value="bas">
+          <button type="submit" class="btn" {% if loop.last %}disabled{% endif %} aria-label="Move scene {{ moment.position }} down">Down</button>
+        </form>
+        <form method="post" action="{{ moment.edit_url }}/supprimer" data-confirm="Delete the scene “{{ moment.title }}”?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn btn--danger">Delete</button>
+        </form>
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if dm %}
+  <form method="post" action="{{ view.url }}/moments" class="recap-add">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn">Add a Scene</button>
+  </form>
+  {% endif %}
+</section>
+{% elif dm %}
+<section class="panel" id="scenes" aria-labelledby="recap-scenes">
+  <h2 class="panel__title" id="recap-scenes">Scenes of the Session</h2>
+  <p class="muted">Add the scenes of the session to replay it with Display.</p>
+  <form method="post" action="{{ view.url }}/moments" class="recap-add">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--primary">Add a Scene</button>
+  </form>
+</section>
+{% endif %}
+
+{% if view.loot or view.threads or view.encounters %}
+<section class="panel" id="lines" aria-labelledby="recap-end">
+  <h2 class="panel__title" id="recap-end">After the Session</h2>
+  {{ r.line_list(view.encounters, "People Met", "encounter", dm) }}
+  {{ r.line_list(view.loot, "Loot and Rewards", "loot", dm) }}
+  {{ r.line_list(view.threads, "Open Threads", "thread", dm) }}
+</section>
+{% endif %}
+
+{% if dm %}
+<section class="panel panel--gm" id="edit" aria-labelledby="recap-edit">
+  <h2 class="panel__title" id="recap-edit">Edit the Session</h2>
+  <form method="post" action="{{ view.url }}" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field"><label for="recap-title">Title</label><input id="recap-title" type="text" name="titre" value="{{ view.title }}" maxlength="200" required></div>
+    <div class="field"><label for="recap-places">Places</label><input id="recap-places" type="text" name="lieux" value="{{ view.places }}" maxlength="2000"></div>
+    <div class="field"><label for="recap-text">Summary (players)</label><textarea id="recap-text" name="resume" rows="8" maxlength="20000">{{ view.summary_raw }}</textarea></div>
+    <div class="field field--gm"><label for="recap-notes">DM Notes</label><textarea id="recap-notes" name="notes" rows="5" maxlength="20000">{{ view.gm_notes_raw }}</textarea></div>
+    <div class="field"><label for="recap-report">World Anvil session report (exact title)</label><input id="recap-report" type="text" name="rapport" value="{{ view.report_title }}" maxlength="300"></div>
+    <div><button type="submit" class="btn btn--primary">Save</button></div>
+  </form>
+
+  <h3 class="panel__subtitle" id="recap-lines-edit">Loot, Open Threads and People Met</h3>
+  {% for line in view.encounters + view.loot + view.threads %}
+  <form method="post" action="{{ view.url }}/lignes/{{ line.id }}" class="recap-line-form" id="line-{{ line.id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <span class="pill pill--muted">{{ line_labels[line.kind] }}</span>
+    <label class="visually-hidden" for="line-text-{{ line.id }}">Text</label>
+    <input id="line-text-{{ line.id }}" type="text" name="texte" value="{{ line.raw }}" maxlength="20000" required>
+    <label class="recap-check"><input type="checkbox" name="mj" value="1" {% if line.gm_only %}checked{% endif %}> DM Only</label>
+    {% if line.kind == "thread" %}
+    <label class="recap-check"><input type="checkbox" name="resolu" value="1" {% if line.resolved %}checked{% endif %}> Resolved</label>
+    <label class="visually-hidden" for="line-note-{{ line.id }}">Resolved in</label>
+    <input id="line-note-{{ line.id }}" type="text" name="note" value="{{ line.resolved_note }}" maxlength="100" placeholder="Resolved in (Session 2)">
+    {% endif %}
+    <button type="submit" class="btn">Save</button>
+    <button type="submit" class="btn btn--danger" formaction="{{ view.url }}/lignes/{{ line.id }}/supprimer" data-confirm="Delete this line?">Delete</button>
+  </form>
+  {% endfor %}
+  <form method="post" action="{{ view.url }}/lignes" class="recap-line-form recap-line-form--new">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="visually-hidden" for="line-kind">Kind</label>
+    <select id="line-kind" name="genre">{% for key, label in line_labels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+    <label class="visually-hidden" for="line-new">Text</label>
+    <input id="line-new" type="text" name="texte" maxlength="20000" required placeholder="New line">
+    <label class="recap-check"><input type="checkbox" name="mj" value="1"> DM Only</label>
+    <button type="submit" class="btn">Add</button>
+  </form>
+
+  <h3 class="panel__subtitle">Delete</h3>
+  <form method="post" action="{{ view.url }}/supprimer" data-confirm="Delete the recap of {{ view.title }}? Its scenes and images are removed.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--danger">Delete This Recap</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

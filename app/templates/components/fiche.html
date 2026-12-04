@@ -42,6 +42,13 @@
     <div class="frieze" aria-hidden="true"></div>
   </header>
   {% if portrait %}{{ media_viewer("visionneuse-" ~ portrait.id, portrait) }}{% endif %}
+  {% if session_recap is defined and session_recap %}
+  {% set recap_base = ("/joueur" if player_mode else "/mj") ~ "/aventure/sessions/" ~ session_recap.number %}
+  <div class="recap-hero recap-hero--fiche">
+    {% if session_recap.moments %}<a class="btn btn--primary recap-hero__display" href="{{ recap_base }}/display" title="Replay this session" aria-label="Display: replay this session scene by scene">Display</a>{% endif %}
+    <a class="recap-hero__report" href="{{ recap_base }}">Session page</a>
+  </div>
+  {% endif %}
 
   <div class="fiche-layout">
     <details class="fiche-panel reveal reveal-delay-1" open data-responsive-panel>

@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     invitation_ttl_hours: int = 72
     player_initial_password: SecretStr = SecretStr("0000")
     passwordless_login: bool = False
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_image_model: str = "gemini-3-pro-image"
+    scene_image_size: str = "2K"
+    scene_aspect_ratio: str = "16:9"
+    scene_image_price: float = 0.134
 
     @field_validator("database_url", "database_url_unpooled")
     @classmethod
@@ -46,6 +51,10 @@ class Settings(BaseSettings):
     @property
     def migration_database_url(self) -> str:
         return self.database_url_unpooled or self.database_url
+
+    def is_configured(self) -> bool:
+        """True when a Gemini API key is set (Scene Images)."""
+        return bool(self.gemini_api_key.get_secret_value().strip())
 
     @property
     def world_anvil_configured(self) -> bool:

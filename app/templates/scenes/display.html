@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <title>Display · {{ APP_TITLE }}</title>
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/cinzel-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/eb-garamond-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/css/fonts.css?v={{ ASSET_VERSION }}">
+  <link rel="stylesheet" href="/static/css/tokens.css?v={{ ASSET_VERSION }}">
+  <link rel="stylesheet" href="/static/css/scenes.css?v={{ ASSET_VERSION }}">
+  <script src="/static/app.js?v={{ ASSET_VERSION }}" defer></script>
+</head>
+<body class="display-page">
+  <main class="display" data-display data-display-url="/mj/display/etat" data-curtain="{{ '1' if state.curtain else '0' }}" data-filter="{{ state.filter }}" data-focus="{{ state.focus_text }}" data-zoom="{{ zoom }}">
+    {% include "scenes/_display_stage.html" %}
+    <div class="display__veil" aria-hidden="true"></div>
+    <p class="display__lost" role="status" data-display-lost hidden>Display not connected</p>
+    <button type="button" class="display__fullscreen" data-display-fullscreen>Fullscreen</button>
+  </main>
+</body>
+</html>

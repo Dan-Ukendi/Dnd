@@ -319,7 +319,7 @@
 
 {% set play = dossier.play %}
 {% call tab_panel(prefix, "actions", "Actions") %}
-  {% if dossier.combat_stats %}{{ combat_strip(dossier.combat_stats, play) }}{% endif %}
+  {% if dossier.combat_stats %}{{ combat_strip(dossier.combat_stats, play, dossier.armor_case_cells) }}{% endif %}
   {% if play %}{% include "components/play_panel.html" %}{% endif %}
   {{ action_groups_block() }}
 {% endcall %}

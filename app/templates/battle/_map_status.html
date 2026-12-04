@@ -1,0 +1,57 @@
+{% from "components/icons.html" import ui %}
+{# One generated battle map: polled every 2 s while it is being generated; when the picture
+   arrives the poll answers with HX-Redirect to step 2 of the wizard. #}
+<div id="battle-map-status" class="map-page"
+  {% if status == "pending" %}hx-get="/mj/combat/cartes/{{ map.id }}" hx-trigger="every 2s" hx-target="#battle-map-status" hx-swap="outerHTML"{% endif %}>
+  <div class="map-page__stage">
+    {% if status == "done" %}
+    <div class="battle-map">
+      <img src="/mj/combat/cartes/{{ map.id }}/image?v={{ map.image_sha256[:12] }}" alt="Battle map: {{ map.name }}" draggable="false">
+      <div class="battle-grid" data-battle-grid data-cols="{{ map.cols }}" data-rows="{{ map.rows }}"{% if map.grid_overlay %} data-grid-overlay{% endif %}></div>
+    </div>
+    {% elif status == "pending" %}
+    <div class="scene-view__pending" role="status">{{ ui("sync", "icon spin") }}<span>Generating the map. This usually takes under a minute; the next step opens by itself.</span></div>
+    {% else %}
+    <div class="alert alert--error" role="alert"><strong>The map could not be generated.</strong> {{ error }}</div>
+    {% endif %}
+  </div>
+
+  <div class="map-page__side">
+    <p class="map-page__facts">
+      <span class="pill">{{ map.cols }} × {{ map.rows }} squares</span>
+      {% for label, value in option_labels %}<span class="pill">{{ label }}: {{ value }}</span>{% endfor %}
+      {% if status == "pending" %}<span class="pill pill--warn">Generating</span>{% elif status == "failed" %}<span class="pill pill--danger">Failed</span>{% endif %}
+      {% if used %}<span class="pill pill--ok">Used by {{ used }} battle{{ "" if used == 1 else "s" }}</span>{% endif %}
+    </p>
+    <div class="map-page__buttons">
+      {% if status == "done" %}
+      <a class="btn btn--primary btn--large" href="/mj/combat/nouveau?carte={{ map.id }}">Use This Map</a>
+      <form method="post" action="/mj/combat/cartes/{{ map.id }}/grille">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="valeur" value="{{ "0" if map.grid_overlay else "1" }}">
+        <button type="submit" class="btn">{{ "Hide the Grid" if map.grid_overlay else "Show the Grid" }}</button>
+      </form>
+      {% endif %}
+      {% if status != "pending" %}
+      <form method="post" action="/mj/combat/cartes/{{ map.id }}/regenerer" data-once{% if status == "done" %} data-confirm="Generate this map again? It is a new paid image; this one is kept."{% endif %}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn"{% if not configured %} disabled title="{{ blocked_reason }}"{% endif %}>{{ ui("sync") }}{{ "Regenerate" if status == "done" else "Retry" }}</button>
+      </form>
+      {% if not used %}
+      <form method="post" action="/mj/combat/cartes/{{ map.id }}/supprimer" data-confirm="Delete this map for good?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--danger">Delete</button>
+      </form>
+      {% endif %}
+      {% endif %}
+    </div>
+    <p class="map-page__links"><a href="{{ home }}">{% if place %}Maps of {{ place.name }}{% else %}Another place{% endif %}</a></p>
+    {% if map.note %}
+    <p class="map-page__note"><span class="muted">{{ "Note" if place else "Description" }}:</span> {{ map.note }}</p>
+    {% endif %}
+    <details class="desk-fold">
+      <summary>Exact prompt sent</summary>
+      <pre class="map-page__prompt">{{ map.prompt }}</pre>
+    </details>
+  </div>
+</div>

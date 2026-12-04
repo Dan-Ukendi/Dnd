@@ -1,0 +1,110 @@
+{% from "components/icons.html" import ui %}
+
+{# Compact page head of the scene pages: one line, so the choices stay on screen. #}
+{% macro desk_head(title, eyebrow="", trail=[("Scenes", "/mj/scenes")]) -%}
+<header class="desk-head">
+  <nav class="desk-head__trail" aria-label="Breadcrumb">{% for label, href in trail %}<a href="{{ href }}">{{ label }}</a><span aria-hidden="true">›</span>{% endfor %}</nav>
+  <h1 class="desk-head__title">{{ title }}</h1>
+  {% if eyebrow %}<p class="desk-head__eyebrow">{{ eyebrow }}</p>{% endif %}
+</header>
+{%- endmacro %}
+
+{# One-tap « Send to Display » for a finished image; `retour` = the page to come back to.
+   Inside another form (the scene desk) pass `form_id`: only the button is written, bound to a
+   small form that the page renders elsewhere (a form inside a form would close the outer one). #}
+{% macro send_button(scene_id, name, retour, primary=False, form_id="") -%}
+{% if form_id %}
+<button type="submit" form="{{ form_id }}" class="btn btn--small{% if primary %} btn--primary{% endif %}" aria-label="Send to Display: {{ name }}">{{ ui("expand") }}Send to Display</button>
+{% else %}
+<form method="post" action="/mj/scenes/{{ scene_id }}/afficher" data-once>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="retour" value="{{ retour }}">
+  <button type="submit" class="btn btn--small{% if primary %} btn--primary{% endif %}" aria-label="Send to Display: {{ name }}">{{ ui("expand") }}Send to Display</button>
+</form>
+{% endif %}
+{%- endmacro %}
+
+{# The small forms of a detached strip: one per finished image that is not on display. Render
+   them OUTSIDE any other form. #}
+{% macro send_forms(cards, retour, on_display_id=None) -%}
+{% for card in cards if card.scene.id != on_display_id %}
+<form id="scene-send-{{ card.scene.id }}" method="post" action="/mj/scenes/{{ card.scene.id }}/afficher" data-once hidden>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="retour" value="{{ retour }}">
+</form>
+{% endfor %}
+{%- endmacro %}
+
+{% macro scene_card(card, retour, on_display_id=None) -%}
+{% set scene = card.scene %}
+<li class="scene-card" id="scene-card-{{ scene.id }}">
+  <a class="scene-card__link" href="/mj/scenes/{{ scene.id }}" aria-label="Open the scene: {{ card.label }}">
+    <span class="scene-card__media">
+      {% if card.status == "done" %}
+      <img src="/mj/scenes/{{ scene.id }}/vignette" alt="" loading="lazy" width="480">
+      {% elif card.status == "pending" %}
+      <span class="scene-card__state">{{ ui("sync", "icon spin") }}Generating…</span>
+      {% else %}
+      <span class="scene-card__state scene-card__state--failed">Failed</span>
+      {% endif %}
+    </span>
+    <span class="scene-card__body">
+      <span class="scene-card__place">{{ card.label }}</span>
+      <span class="scene-card__message">{{ (scene.message or "Plain view of the place") | truncate(110) }}</span>
+      <span class="scene-card__meta">
+        {{ scene.created_at | datetime_fr }}
+        {% if on_display_id == scene.id %}<span class="pill pill--warn">On Display</span>{% endif %}
+        {% if card.pinned %}<span class="pill pill--ok">Place's Look</span>{% endif %}
+        {% if card.idle %}<span class="pill pill--ok">Idle Background</span>{% endif %}
+        {% if scene.idle_star %}<span class="pill pill--ok">Idle Rotation</span>{% endif %}
+      </span>
+    </span>
+  </a>
+  {% if card.status == "done" and on_display_id != scene.id %}
+  <div class="scene-card__actions">{{ send_button(scene.id, card.label, retour) }}</div>
+  {% endif %}
+</li>
+{%- endmacro %}
+
+{# The images already made for a place: showing one again costs nothing. #}
+{# `detached`: the strip sits inside another form; its buttons name the forms of `send_forms`. #}
+{% macro place_strip(cards, retour, on_display_id=None, detached=False) -%}
+<ul class="scene-strip">
+  {% for card in cards %}
+  <li class="scene-strip__item">
+    <a href="/mj/scenes/{{ card.scene.id }}" aria-label="Open the scene: {{ (card.scene.message or card.label) | truncate(80) }}">
+      <img src="/mj/scenes/{{ card.scene.id }}/vignette" alt="" loading="lazy" width="480">
+    </a>
+    <span class="scene-strip__meta">
+      {% if card.pinned %}<span class="pill pill--ok">Place's Look</span>{% endif %}
+      {% if on_display_id == card.scene.id %}<span class="pill pill--warn">On Display</span>
+      {% else %}{{ send_button(card.scene.id, (card.scene.message or card.label) | truncate(60), retour, form_id=("scene-send-" ~ card.scene.id) if detached else "") }}{% endif %}
+    </span>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{# Walk the place tree without going back to the picker. #}
+{% macro place_nav(place, ancestors, near) -%}
+<nav class="scene-walk" aria-label="Nearby places">
+  {% if ancestors %}
+  <p class="scene-chain">
+    {% for ancestor in ancestors %}<a href="/mj/scenes/nouvelle?lieu={{ ancestor.key }}" aria-label="New scene: {{ ancestor.name }}">{{ ancestor.name }}</a>{% endfor %}<strong>{{ place.name }}</strong>
+  </p>
+  {% endif %}
+  {% if near and (near.parent or near.siblings or near.children) %}
+  <dl class="scene-walk__groups">
+    {% if near.parent %}
+    <div><dt>Up</dt><dd><a class="scene-chip-link" href="/mj/scenes/nouvelle?lieu={{ near.parent.key }}" aria-label="New scene: {{ near.parent.name }}">{{ near.parent.name }}</a></dd></div>
+    {% endif %}
+    {% if near.children %}
+    <div><dt>Inside</dt><dd>{% for other in near.children %}<a class="scene-chip-link" href="/mj/scenes/nouvelle?lieu={{ other.key }}" aria-label="New scene: {{ other.name }}">{{ other.name }}</a>{% endfor %}</dd></div>
+    {% endif %}
+    {% if near.siblings %}
+    <div><dt>Next to it</dt><dd>{% for other in near.siblings %}<a class="scene-chip-link" href="/mj/scenes/nouvelle?lieu={{ other.key }}" aria-label="New scene: {{ other.name }}">{{ other.name }}</a>{% endfor %}</dd></div>
+    {% endif %}
+  </dl>
+  {% endif %}
+</nav>
+{%- endmacro %}

@@ -1,0 +1,20 @@
+{# Search results of « Add NPC » / « Add Monster »: one click (or Enter in the field) adds the
+   row to the scene. The list floats over the form: it never moves the layout. #}
+{% set row_kind = "npc" if kind == "pnj" else "monster" %}
+<div id="scene-{{ kind }}-results" class="desk-results">
+  {% if results %}
+  <ul class="desk-results__list">
+    {% for row in results %}
+    <li>
+      <button type="button" class="desk-result" data-extra-add="scene-extra-{{ row_kind }}-{{ row.id }}" hx-get="/mj/scenes/ajout/{{ kind }}/{{ row.id }}{% if lieu %}?lieu={{ lieu | urlencode }}{% endif %}" hx-target="#scene-extras" hx-swap="beforeend" aria-label="Add to the scene: {{ row.name }}">
+        <strong>{{ row.name }}</strong>
+        <span>{{ row.meta }}</span>
+      </button>
+    </li>
+    {% endfor %}
+    {% if more %}<li class="desk-results__more">More match: keep typing.</li>{% endif %}
+  </ul>
+  {% elif q %}
+  <p class="desk-results__list desk-hint" role="status">Nothing found for « {{ q }} ».</p>
+  {% endif %}
+</div>

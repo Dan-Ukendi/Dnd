@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head, breadcrumb %}
+{% from "components/icons.html" import ui %}
+{% block title %}Display Remote{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Scenes", "/mj/scenes"), ("Display Remote", "")]) }}
+{{ page_head("Display Remote", eyebrow="Scene Images") }}
+<p class="remote__links">
+  <a class="btn btn--small" href="/mj/scenes">Scenes</a>
+  <a class="btn btn--small btn--quiet" href="/mj/display" target="_blank" rel="noopener">{{ ui("external") }}Open Display on this screen</a>
+</p>
+{% include "scenes/_remote.html" %}
+{% endblock %}

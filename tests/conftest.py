@@ -15,6 +15,8 @@ os.environ.update(
         "WA_APPLICATION_KEY": "test-application-key",
         "WA_AUTH_TOKEN": "test-auth-token",
         "WA_WORLD_ID": "11111111-1111-1111-1111-111111111111",
+        # Scene Images: a fake key so generation is « configured »; `no_google` keeps it offline.
+        "GEMINI_API_KEY": "test-gemini-key",
     }
 )
 
@@ -30,6 +32,18 @@ from app.db import get_engine, get_session_factory, reset_engine  # noqa: E402
 from app.services import linking  # noqa: E402
 
 TABLES = (
+    "recap_lines",
+    "recap_moment_people",
+    "recap_moments",
+    "recap_participants",
+    "session_recaps",
+    "scene_showings",
+    "place_occupants",
+    "place_visuals",
+    "npc_visuals",
+    "character_visuals",
+    "scene_settings",
+    "scene_images",
     "monster_instances",
     "encounters",
     "monsters",
@@ -106,6 +120,25 @@ def clean_database(engine: Engine) -> None:
     with engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE"))
     linking.invalidate()
+
+
+@pytest.fixture(autouse=True)
+def no_google(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The suite never calls Google: a client built from the settings answers HTTP 503 offline."""
+    import httpx
+
+    from app.services import scene_images
+
+    def offline(cls: type, settings: object) -> object:
+        return cls(
+            settings.gemini_api_key.get_secret_value().strip(),
+            model=settings.gemini_image_model,
+            image_size=settings.scene_image_size,
+            aspect_ratio=settings.scene_aspect_ratio,
+            transport=httpx.MockTransport(lambda request: httpx.Response(503)),
+        )
+
+    monkeypatch.setattr(scene_images.GeminiImageClient, "from_settings", classmethod(offline))
 
 
 @pytest.fixture

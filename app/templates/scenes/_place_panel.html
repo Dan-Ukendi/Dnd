@@ -1,0 +1,38 @@
+{# DM only: Scene Images entry point on a place page (never included for a player). #}
+{% from "components/icons.html" import ui %}
+{% from "scenes/_macros.html" import send_button with context %}
+{% set scene_data = page.scenes %}
+<section class="place-scenes" aria-labelledby="place-scenes-title">
+  <h2 class="visually-hidden" id="place-scenes-title">Scene images of this place</h2>
+  {% if scene_data.picture_id %}
+  <a class="place-scenes__picture" href="/mj/scenes/{{ scene_data.picture_id }}" aria-label="Open the scene image of {{ page.name }}">
+    <img src="/mj/scenes/{{ scene_data.picture_id }}/vignette" alt="" loading="lazy" width="480">
+  </a>
+  {% endif %}
+  <div class="place-scenes__body">
+    <p class="fiche-actions">
+      <a class="btn btn--small" href="/mj/scenes/nouvelle?lieu={{ page.key }}">{{ ui("spark") }}Generate Scene</a>
+      {% if scene_data.strip %}<a class="btn btn--small btn--quiet" href="/mj/scenes/archives?lieu={{ page.key }}">Scenes made here</a>{% endif %}
+      {% if not scene_data.described %}<span class="place-row__gap">No description for scene images</span>{% endif %}
+    </p>
+    {% if scene_data.strip %}
+    <ul class="scene-strip scene-strip--small">
+      {% for thumb in scene_data.strip %}
+      <li class="scene-strip__item">
+        <a href="/mj/scenes/{{ thumb.id }}" aria-label="Open the scene: {{ (thumb.message or page.name) | truncate(80) }}"><img src="/mj/scenes/{{ thumb.id }}/vignette" alt="" loading="lazy" width="480"></a>
+        <span class="scene-strip__meta">
+          {% if thumb.pinned %}<span class="pill pill--ok">Place's Look</span>{% endif %}
+          {% if thumb.on_display %}<span class="pill pill--warn">On Display</span>
+          {% else %}{{ send_button(thumb.id, (thumb.message or page.name) | truncate(60), "/mj/lieux/" ~ page.key) }}{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if scene_data.inside %}
+    <p class="place-scenes__inside"><span class="place-scenes__label">Scene of a place inside</span>
+      {% for key, name in scene_data.inside %}<a class="scene-chip-link" href="/mj/scenes/nouvelle?lieu={{ key }}" aria-label="New scene: {{ name }}">{{ name }}</a>{% endfor %}
+    </p>
+    {% endif %}
+  </div>
+</section>

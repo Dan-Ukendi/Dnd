@@ -1,0 +1,17 @@
+{# One NPC or monster added to this scene only. Unticking it leaves it out. #}
+{% set field = "pnj" if row.kind == "npc" else "monstre" %}
+<li class="desk-extra" id="scene-extra-{{ row.kind }}-{{ row.id }}">
+  <label class="scene-chip scene-chip--name" title="{{ row.meta }}">
+    <input type="checkbox" name="{{ field }}" value="{{ row.id }}" checked>
+    <span>{{ row.name }}</span>
+  </label>
+  <input type="hidden" name="{{ field }}_id" value="{{ row.id }}">
+  {% if row.kind == "monster" %}
+  <label class="desk-extra__times" for="scene-extra-count-{{ row.id }}"><span aria-hidden="true">×</span><span class="visually-hidden">How many: {{ row.name }}</span></label>
+  <input class="desk-extra__count" id="scene-extra-count-{{ row.id }}" type="number" name="monstre_nombre" min="1" max="{{ monster_max | default(12) }}" value="{{ row.count }}" title="How many">
+  {% endif %}
+  <label class="visually-hidden" for="scene-extra-note-{{ row.kind }}-{{ row.id }}">Where and doing what: {{ row.name }}</label>
+  <input class="desk-extra__note" id="scene-extra-note-{{ row.kind }}-{{ row.id }}" type="text" name="{{ field }}_note" maxlength="200" value="{{ row.note }}" placeholder="Where, doing what (English)">
+  {% if row.warning %}<span class="desk-extra__meta">{{ row.warning }}</span>{% endif %}
+</li>
+{% if added %}<div id="scene-{{ field }}-results" class="desk-results" hx-swap-oob="true"></div>{% endif %}
