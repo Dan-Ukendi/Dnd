@@ -49,7 +49,7 @@ TEXT_FIELDS = (
 )
 INT_FIELDS = ("ac", "initiative_bonus", "initiative_score", "hp", "xp", "pb")
 NOT_IMPORTED = ("description",)
-SORTS = {"name": "Name", "cr": "Challenge Rating"}
+SORTS = {"cr": "Challenge Rating", "name": "Name"}
 
 
 class MonsterError(ValueError):
@@ -219,11 +219,11 @@ class Filters:
     habitat: str = ""
     cr_min: str = ""
     cr_max: str = ""
-    sort: str = "name"
+    sort: str = "cr"
 
     @classmethod
     def parse(cls, params: dict[str, str]) -> "Filters":
-        sort = params.get("tri", "name")
+        sort = params.get("tri", "cr")
         return cls(
             q=params.get("q", "").strip()[:100],
             type=params.get("type", "").strip()[:40],
@@ -234,7 +234,7 @@ class Filters:
             cr_max=params.get("cr_max", "").strip()[:10]
             if _cr_param(params.get("cr_max")) is not None
             else "",
-            sort=sort if sort in SORTS else "name",
+            sort=sort if sort in SORTS else "cr",
         )
 
     @property
