@@ -8,14 +8,15 @@ the text by `app/services/monster_rules.py`.
 import json
 import random
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
-from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
+from sqlalchemy.orm import Session, defer
 
 from app.models import Battle, BattleToken, Encounter, Monster, MonsterInstance
 from app.services import dice
@@ -49,7 +50,19 @@ TEXT_FIELDS = (
 )
 INT_FIELDS = ("ac", "initiative_bonus", "initiative_score", "hp", "xp", "pb")
 NOT_IMPORTED = ("description",)
-SORTS = {"cr": "Challenge Rating", "name": "Name"}
+SORTS = {
+    "cr": "Challenge Rating",
+    "name": "Name",
+    "hp": "Hit Points",
+    "ac": "Armor Class",
+    "type": "Creature Type",
+}
+MATCH_SORT = "match"
+BROWSE_PATH = "/mj/monstres"
+PAGE_SIZE = 50
+MAX_PAGE = 10_000
+MAX_LEVEL = 20
+MAX_TOKENS = 8
 
 
 class MonsterError(ValueError):
@@ -154,6 +167,13 @@ def prepare_monster(raw: object) -> dict[str, Any]:
         "proficiency_bonus": data["pb"],
         "habitats": rules.habitats(data.get("habitat", "")),
         "treasure": data.get("treasure", "")[:200],
+        "sizes": rules.sizes(data.get("size", "")),
+        "speed_modes": rules.speed_modes(data.get("speed", "")),
+        "is_legendary": rules.is_legendary(data),
+        "is_spellcaster": rules.is_spellcaster(data),
+        "search_text": rules.search_text(
+            name.strip(), data.get("entry", ""), data.get("creature_type", "")
+        ),
         "data": data,
     }
 
@@ -212,84 +232,402 @@ def _cr_param(value: str | None) -> float | None:
         return None
 
 
+def _values(params: Mapping[str, object], key: str) -> list[str]:
+    """Every value of a query parameter, from a multi-dict or from a plain mapping."""
+    getlist = getattr(params, "getlist", None)
+    if getlist is not None:
+        return [str(value) for value in getlist(key)]
+    value = params.get(key)
+    if value is None:
+        return []
+    return [str(item) for item in value] if isinstance(value, (list, tuple)) else [str(value)]
+
+
+def _first(params: Mapping[str, object], key: str) -> str:
+    values = _values(params, key)
+    return values[0].strip() if values else ""
+
+
+def _known(params: Mapping[str, object], key: str, known: tuple[str, ...]) -> tuple[str, ...]:
+    asked = {value.strip() for value in _values(params, key)}
+    return tuple(name for name in known if name in asked)
+
+
+def _cr_label(value: str) -> str:
+    text = rules.normalize(value).strip()[:10]
+    return text if _cr_param(text) is not None else ""
+
+
+def _level_range(level: int) -> tuple[str, str]:
+    """Challenge Ratings worth a look for a party of this level: a quarter of it to two above."""
+    low = "1/4" if level < 2 else "1/2" if level < 4 else str(level // 4)
+    return low, str(level + 2)
+
+
+def _like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def cr_tier(value: float) -> int:
+    """Colour tier of a Challenge Rating: 0-4, 5-10, 11-16, 17 and above."""
+    return 1 if value < 5 else 2 if value < 11 else 3 if value < 17 else 4
+
+
+@dataclass(frozen=True)
+class Chip:
+    label: str
+    href: str
+
+
+@dataclass(frozen=True)
+class SortLink:
+    key: str
+    label: str
+    href: str
+    current: bool
+    descending: bool
+
+
 @dataclass(frozen=True)
 class Filters:
     q: str = ""
-    type: str = ""
-    habitat: str = ""
+    types: tuple[str, ...] = ()
+    habitats: tuple[str, ...] = ()
+    sizes: tuple[str, ...] = ()
+    moves: tuple[str, ...] = ()
     cr_min: str = ""
     cr_max: str = ""
+    level: int | None = None
+    legendary: bool = False
+    lair: bool = False
+    caster: bool = False
     sort: str = "cr"
+    explicit_sort: bool = False
+    descending: bool = False
+    page: int = 1
 
     @classmethod
-    def parse(cls, params: dict[str, str]) -> "Filters":
-        sort = params.get("tri", "cr")
+    def parse(cls, params: Mapping[str, object]) -> "Filters":
+        """Read the query string; unknown or invalid values are dropped."""
+        q = " ".join(_first(params, "q").split())[:100]
+        cr_min, cr_max = _cr_label(_first(params, "cr_min")), _cr_label(_first(params, "cr_max"))
+        if cr_min and cr_max and _cr_param(cr_min) > _cr_param(cr_max):  # type: ignore[operator]
+            cr_min, cr_max = cr_max, cr_min
+        level = _first(params, "niveau")
+        sort = _first(params, "tri")
+        explicit = sort in SORTS or (sort == MATCH_SORT and bool(q))
+        if not explicit:
+            sort = MATCH_SORT if q else "cr"
+        page = _first(params, "page")
         return cls(
-            q=params.get("q", "").strip()[:100],
-            type=params.get("type", "").strip()[:40],
-            habitat=params.get("habitat", "").strip()[:40],
-            cr_min=params.get("cr_min", "").strip()[:10]
-            if _cr_param(params.get("cr_min")) is not None
-            else "",
-            cr_max=params.get("cr_max", "").strip()[:10]
-            if _cr_param(params.get("cr_max")) is not None
-            else "",
-            sort=sort if sort in SORTS else "cr",
+            q=q,
+            types=_known(params, "type", rules.CREATURE_TYPES),
+            habitats=_known(params, "habitat", rules.HABITATS),
+            sizes=_known(params, "taille", rules.SIZES),
+            moves=_known(params, "deplacement", rules.SPEED_MODES),
+            cr_min=cr_min,
+            cr_max=cr_max,
+            level=int(level) if level.isdigit() and 1 <= int(level) <= MAX_LEVEL else None,
+            legendary=_first(params, "legendaire") == "1",
+            lair=_first(params, "antre") == "1",
+            caster=_first(params, "lanceur") == "1",
+            sort=sort,
+            explicit_sort=explicit,
+            descending=_first(params, "ordre") == "desc" and sort != MATCH_SORT,
+            page=min(int(page), MAX_PAGE) if page.isdigit() and int(page) >= 1 else 1,
         )
 
     @property
+    def cr_range(self) -> tuple[str, str]:
+        """Challenge Rating bounds as printed; the party level fills the ones left empty."""
+        low, high = self.cr_min, self.cr_max
+        if self.level is not None:
+            level_low, level_high = _level_range(self.level)
+            low, high = low or level_low, high or level_high
+        return low, high
+
+    def _filter_pairs(self) -> list[tuple[str, str, str]]:
+        """(parameter, value, chip label) of every active filter, in display order."""
+        pairs: list[tuple[str, str, str]] = []
+        if self.q:
+            pairs.append(("q", self.q, f"“{self.q}”"))
+        pairs.extend(("type", name, name) for name in self.types)
+        pairs.extend(("habitat", name, name) for name in self.habitats)
+        pairs.extend(("taille", name, name) for name in self.sizes)
+        pairs.extend(("deplacement", name, name) for name in self.moves)
+        if self.level is not None:
+            low, high = _level_range(self.level)
+            pairs.append(("niveau", str(self.level), f"Party level {self.level} (CR {low}–{high})"))
+        if self.cr_min:
+            pairs.append(("cr_min", self.cr_min, f"CR {self.cr_min} or more"))
+        if self.cr_max:
+            pairs.append(("cr_max", self.cr_max, f"CR {self.cr_max} or less"))
+        if self.legendary:
+            pairs.append(("legendaire", "1", "Legendary"))
+        if self.lair:
+            pairs.append(("antre", "1", "Has a lair"))
+        if self.caster:
+            pairs.append(("lanceur", "1", "Spellcaster"))
+        return pairs
+
+    def _sort_pairs(self) -> list[tuple[str, str]]:
+        pairs = [("tri", self.sort)] if self.explicit_sort else []
+        return pairs + ([("ordre", "desc")] if self.descending else [])
+
+    @staticmethod
+    def _url(pairs: list[tuple[str, str]]) -> str:
+        return f"{BROWSE_PATH}?{urlencode(pairs)}" if pairs else BROWSE_PATH
+
+    @property
     def active(self) -> bool:
-        return bool(self.q or self.type or self.habitat or self.cr_min or self.cr_max)
+        return bool(self._filter_pairs())
+
+    @property
+    def facet_count(self) -> int:
+        """Active filters other than the name search."""
+        return sum(1 for key, _, _ in self._filter_pairs() if key != "q")
+
+    @property
+    def clear_url(self) -> str:
+        return self._url(self._sort_pairs())
+
+    @property
+    def chips(self) -> list[Chip]:
+        """One removable chip per active filter: its link is this page without that filter."""
+        pairs = self._filter_pairs()
+        sort = self._sort_pairs()
+        chips = []
+        for index, (key, _, label) in enumerate(pairs):
+            kept = [(k, v) for i, (k, v, _) in enumerate(pairs) if i != index]
+            drops_sort = key == "q" and self.sort == MATCH_SORT
+            chips.append(Chip(label, self._url(kept if drops_sort else kept + sort)))
+        return chips
+
+    @property
+    def sort_links(self) -> list[SortLink]:
+        """A link per sort; the current one flips its direction."""
+        filters = [(key, value) for key, value, _ in self._filter_pairs()]
+        labels = ({MATCH_SORT: "Best match"} if self.q else {}) | SORTS
+        links = []
+        for key, label in labels.items():
+            current = key == self.sort
+            flip = current and not self.descending and key != MATCH_SORT
+            pairs = [*filters, ("tri", key)] + ([("ordre", "desc")] if flip else [])
+            links.append(
+                SortLink(key, label, self._url(pairs), current, current and self.descending)
+            )
+        return links
+
+    def page_url(self, page: int) -> str:
+        filters = [(key, value) for key, value, _ in self._filter_pairs()]
+        return self._url([*filters, *self._sort_pairs(), ("page", str(page))])
 
 
-def browse(db: Session, filters: Filters) -> list[Monster]:
-    query = select(Monster)
-    if filters.q:
-        pattern = f"%{filters.q}%"
-        query = query.where(or_(Monster.name.ilike(pattern), Monster.entry.ilike(pattern)))
-    if filters.type:
-        query = query.where(Monster.creature_types.contains([filters.type]))
-    if filters.habitat:
-        query = query.where(Monster.habitats.contains([filters.habitat]))
-    low, high = _cr_param(filters.cr_min), _cr_param(filters.cr_max)
+def _conditions(filters: Filters) -> list[Any]:
+    """Facets are ANDed together; the values picked inside one facet are ORed."""
+    conditions: list[Any] = []
+    for token in rules.fold(filters.q).split()[:MAX_TOKENS]:
+        conditions.append(Monster.search_text.like(f"%{_like(token)}%", escape="\\"))
+    for column, names in (
+        (Monster.creature_types, filters.types),
+        (Monster.habitats, filters.habitats),
+        (Monster.sizes, filters.sizes),
+        (Monster.speed_modes, filters.moves),
+    ):
+        if names:
+            conditions.append(or_(*(column.contains([name]) for name in names)))
+    low, high = (_cr_param(bound) for bound in filters.cr_range)
     if low is not None:
-        query = query.where(Monster.cr_value >= low)
+        conditions.append(Monster.cr_value >= low)
     if high is not None:
-        query = query.where(Monster.cr_value <= high)
+        conditions.append(Monster.cr_value <= high)
+    if filters.legendary:
+        conditions.append(Monster.is_legendary.is_(True))
+    if filters.lair:
+        conditions.append(Monster.xp_lair.is_not(None))
+    if filters.caster:
+        conditions.append(Monster.is_spellcaster.is_(True))
+    return conditions
+
+
+def _match_rank(q: str) -> ColumnElement[int]:
+    """Exact name first, then names starting with the search, then names holding every word."""
+    folded = rules.fold(q)
+    whole = _like(folded)
+    name = func.split_part(Monster.search_text, "\n", 1)
+    in_name = and_(
+        *(name.like(f"%{_like(token)}%", escape="\\") for token in folded.split()[:MAX_TOKENS])
+    )
+    return case(
+        (name == folded, 0),
+        (name.like(f"{whole}%", escape="\\"), 1),
+        (in_name, 2),
+        else_=3,
+    )
+
+
+def _ordering(filters: Filters) -> list[Any]:
+    name = Monster.search_text
+    if filters.sort == MATCH_SORT:
+        return [_match_rank(filters.q), Monster.cr_value, name, Monster.id]
+    column = {
+        "cr": Monster.cr_value,
+        "hp": Monster.hit_points,
+        "ac": Monster.armor_class,
+        "type": func.lower(Monster.creature_type),
+        "name": name,
+    }[filters.sort]
+    first = column.desc() if filters.descending else column.asc()
+    return [first, name, Monster.id] if filters.sort != "name" else [first, Monster.id]
+
+
+@dataclass(frozen=True)
+class Group:
+    label: str
+    count: int
+
+
+@dataclass(frozen=True)
+class Row:
+    monster: Monster
+    tier: int
+    group: Group | None = None
+
+    @property
+    def ctype(self) -> str:
+        types = self.monster.creature_types or []
+        return types[0] if types else ""
+
+
+@dataclass(frozen=True)
+class Results:
+    rows: list[Row]
+    matching: int
+    page: int
+    pages: int
+    next_url: str | None
+
+    @property
+    def shown(self) -> int:
+        return min(self.page * PAGE_SIZE, self.matching)
+
+
+def _group_key(filters: Filters) -> ColumnElement[str] | None:
     if filters.sort == "cr":
-        query = query.order_by(Monster.cr_value, func.lower(Monster.name))
-    else:
-        query = query.order_by(func.lower(Monster.name))
-    return list(db.scalars(query))
+        return Monster.cr
+    if filters.sort == "name":
+        return func.upper(func.left(Monster.search_text, 1))
+    return None
+
+
+def _group_of(filters: Filters, monster: Monster) -> str:
+    return monster.cr if filters.sort == "cr" else (monster.search_text or monster.name)[:1].upper()
+
+
+def browse(db: Session, filters: Filters) -> Results:
+    """One page of the catalogue (without the stat block text). A page past the end is the
+    last one. Sorted by Challenge Rating or by name, a row that opens a group carries it."""
+    conditions = _conditions(filters)
+    matching = db.scalar(select(func.count()).select_from(Monster).where(*conditions)) or 0
+    pages = max(1, -(-matching // PAGE_SIZE))
+    page = min(filters.page, pages)
+    start = (page - 1) * PAGE_SIZE
+    lead = 1 if start else 0
+    found = list(
+        db.scalars(
+            select(Monster)
+            .options(defer(Monster.data))
+            .where(*conditions)
+            .order_by(*_ordering(filters))
+            .offset(start - lead)
+            .limit(PAGE_SIZE + lead)
+        )
+    )
+    previous = found.pop(0) if lead and found else None
+    group_key = _group_key(filters)
+    counts: dict[str, int] = {}
+    if group_key is not None and found:
+        counts = {
+            key: count
+            for key, count in db.execute(
+                select(group_key, func.count()).where(*conditions).group_by(group_key)
+            )
+        }
+    rows = []
+    last = _group_of(filters, previous) if previous is not None and counts else None
+    for monster in found:
+        group = None
+        if counts:
+            key = _group_of(filters, monster)
+            if key != last:
+                label = f"Challenge {key}" if filters.sort == "cr" else key
+                group = Group(label, counts.get(key, 0))
+            last = key
+        rows.append(Row(monster, cr_tier(monster.cr_value), group))
+    next_url = filters.page_url(page + 1) if page < pages else None
+    return Results(rows, matching, page, pages, next_url)
+
+
+@dataclass(frozen=True)
+class Option:
+    value: str
+    count: int
 
 
 @dataclass(frozen=True)
 class FilterOptions:
-    types: list[str]
-    habitats: list[str]
+    types: list[Option]
+    habitats: list[Option]
+    sizes: list[Option]
+    moves: list[Option]
     crs: list[str]
     total: int
 
 
+_options_cache: tuple[tuple[int, Any], FilterOptions] | None = None
+
+
+def _counted(counts: dict[str, int], known: tuple[str, ...]) -> list[Option]:
+    extra = sorted(name for name in counts if name not in known)
+    return [Option(name, counts[name]) for name in (*known, *extra) if counts.get(name)]
+
+
 def filter_options(db: Session) -> FilterOptions:
-    rows = db.execute(
-        select(Monster.creature_types, Monster.habitats, Monster.cr, Monster.cr_value)
-    )
-    types: set[str] = set()
-    places: set[str] = set()
+    """Values the catalogue holds for each facet, with their number of stat blocks. Kept in
+    memory until the table changes (row count or latest update)."""
+    global _options_cache
+    signature = tuple(db.execute(select(func.count(), func.max(Monster.updated_at))).one())
+    if _options_cache is not None and _options_cache[0] == signature:
+        return _options_cache[1]
+    facets: tuple[dict[str, int], ...] = ({}, {}, {}, {})
     crs: dict[str, float] = {}
+    rows = db.execute(
+        select(
+            Monster.creature_types,
+            Monster.habitats,
+            Monster.sizes,
+            Monster.speed_modes,
+            Monster.cr,
+            Monster.cr_value,
+        )
+    )
     total = 0
-    for creature_types, habitats, cr, value in rows:
+    for *lists, cr, value in rows:
         total += 1
-        types.update(creature_types or [])
-        places.update(habitats or [])
         crs[cr] = value
-    return FilterOptions(
-        sorted(types),
-        sorted(places),
+        for counts, names in zip(facets, lists, strict=True):
+            for name in names or []:
+                counts[name] = counts.get(name, 0) + 1
+    options = FilterOptions(
+        _counted(facets[0], rules.CREATURE_TYPES),
+        _counted(facets[1], rules.HABITATS),
+        _counted(facets[2], rules.SIZES),
+        _counted(facets[3], rules.SPEED_MODES),
         sorted(crs, key=lambda cr: crs[cr]),
         total,
     )
+    _options_cache = (signature, options)
+    return options
 
 
 def get_monster(db: Session, key: str) -> Monster | None:

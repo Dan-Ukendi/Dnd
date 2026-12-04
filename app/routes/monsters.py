@@ -13,6 +13,12 @@ from app.templating import flash, is_htmx, render
 dm_router = APIRouter(prefix="/mj")
 
 PLAY_TARGET = "encounter-play"
+QUICK_TARGET = "monster-quick"
+BROWSE_PARTIALS = {
+    "monster-browse": "monsters/_browse.html",
+    "monster-results": "monsters/_results.html",
+    "monster-more": "monsters/_rows.html",
+}
 Name = Annotated[str, Form(max_length=200)]
 Selected = Annotated[str, Form(max_length=12)]
 Amount = Annotated[int, Form(ge=0, le=monster_rules.MAX_AMOUNT)]
@@ -26,14 +32,21 @@ HP_OPERATIONS = {
 
 @dm_router.get("/monstres")
 def monster_list(request: Request, db: DbSession, dm: CurrentDm) -> Response:
-    filters = monster_rules.Filters.parse(dict(request.query_params))
+    """The catalogue page; an HTMX request for one of its parts gets that part alone."""
+    filters = monster_rules.Filters.parse(request.query_params)
     context = {
         "filters": filters,
         "options": monster_rules.filter_options(db),
-        "monsters": monster_rules.browse(db, filters),
-        "sorts": monster_rules.SORTS,
+        "results": monster_rules.browse(db, filters),
     }
-    return render(request, "monsters/list.html", context)
+    headers = {"Vary": "HX-Request, HX-Target"}
+    partial = BROWSE_PARTIALS.get(request.headers.get("hx-target", ""))
+    if is_htmx(request) and partial:
+        return render(request, partial, context, headers=headers)
+    encounters = monster_rules.list_encounters(db)
+    context["encounters"] = encounters
+    context["quick_selected"] = encounters[0].id if encounters else None
+    return render(request, "monsters/list.html", context, headers=headers)
 
 
 @dm_router.get("/monstres/{key}")
@@ -59,10 +72,12 @@ def monster_to_encounter(
     nom: Name = "",
     nombre: Count = 1,
 ) -> Response:
-    """Add copies of this monster to an encounter, or to a new one (`rencontre` empty)."""
+    """Add copies of this monster to an encounter, or to a new one (`rencontre` empty). From
+    the catalogue's quick add (HTMX) the answer is the quick-add bar, not a redirect."""
     monster = monster_rules.get_monster(db, key)
     if monster is None:
         raise HTTPException(status_code=404)
+    quick = is_htmx(request) and request.headers.get("hx-target") == QUICK_TARGET
     try:
         if rencontre.isdigit():
             encounter = _encounter(db, int(rencontre))
@@ -73,11 +88,29 @@ def monster_to_encounter(
         added = monster_rules.add_monsters(db, encounter, monster, nombre)
     except monster_rules.MonsterError as exc:
         db.rollback()
+        if quick:
+            selected = int(rencontre) if rencontre.isdigit() else None
+            return _quick_bar(request, db, selected, str(exc), error=True)
         flash(request, str(exc), "error")
         return RedirectResponse(f"/mj/monstres/{key}", status_code=303)
     db.commit()
-    flash(request, f"Added {len(added)} × {monster.name} to {encounter.name}.", "success")
+    message = f"Added {len(added)} × {monster.name} to {encounter.name}."
+    if quick:
+        return _quick_bar(request, db, encounter.id, message)
+    flash(request, message, "success")
     return RedirectResponse(f"/mj/rencontres/{encounter.id}?creature={added[0].id}", 303)
+
+
+def _quick_bar(
+    request: Request, db: DbSession, selected: int | None, message: str, *, error: bool = False
+) -> Response:
+    context = {
+        "encounters": monster_rules.list_encounters(db),
+        "quick_selected": selected,
+        "quick_message": message,
+        "quick_error": error,
+    }
+    return render(request, "monsters/_quick.html", context)
 
 
 def _encounter(db: DbSession, encounter_id: int) -> Encounter:

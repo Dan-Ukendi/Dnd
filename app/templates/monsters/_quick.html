@@ -1,0 +1,11 @@
+<label class="mquick__label" for="monster-quick-encounter">Quick add to</label>
+<select id="monster-quick-encounter" name="rencontre">
+  {% for encounter in encounters %}<option value="{{ encounter.id }}"{% if quick_selected == encounter.id %} selected{% endif %}>{{ encounter.name }}</option>{% endfor %}
+  <option value="">New encounter</option>
+</select>
+{% if quick_message %}
+<p class="mquick__message{% if quick_error %} mquick__message--error{% endif %}" role="status">
+  {{ quick_message }}
+  {% if quick_selected and not quick_error %}<a href="/mj/rencontres/{{ quick_selected }}">Open</a>{% endif %}
+</p>
+{% endif %}

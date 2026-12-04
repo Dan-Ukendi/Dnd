@@ -1,0 +1,25 @@
+{% from "components/ui.html" import empty_state %}
+<div class="mresults__head">
+  <p class="mbrowse__count" role="status">{{ results.matching }} of {{ options.total }} stat blocks</p>
+  <nav class="msort" aria-label="Sort order">
+    <span class="msort__label">Sort by</span>
+    {% for link in filters.sort_links %}
+    <a class="msort__link" href="{{ link.href }}" hx-get="{{ link.href }}"{% if link.current %} aria-current="true"{% endif %}>{{ link.label }}{% if link.current and link.key != "match" %}<span aria-hidden="true"> {{ "↓" if link.descending else "↑" }}</span><span class="visually-hidden">, {{ "descending" if link.descending else "ascending" }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+</div>
+{% if filters.active %}
+<ul class="chips mchips" aria-label="Active filters">
+  {% for chip in filters.chips %}
+  <li><a class="mchip" href="{{ chip.href }}" hx-get="{{ chip.href }}"><span class="visually-hidden">Remove filter </span>{{ chip.label }}<span aria-hidden="true"> ×</span></a></li>
+  {% endfor %}
+  <li><a class="mchip mchip--clear" href="{{ filters.clear_url }}" hx-get="{{ filters.clear_url }}">Clear all</a></li>
+</ul>
+{% endif %}
+{% if results.rows %}
+<ul class="mlist">
+  {% include "monsters/_rows.html" %}
+</ul>
+{% else %}
+{{ empty_state("No monster matches", "Change or clear the filters.", "search") }}
+{% endif %}

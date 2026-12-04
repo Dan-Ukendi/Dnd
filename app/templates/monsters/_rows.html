@@ -1,0 +1,25 @@
+{% from "components/icons.html" import ui %}
+{% for row in results.rows %}
+{% set monster = row.monster %}
+{% if row.group %}
+<li class="mlist__group"><h2>{{ row.group.label }} <span>{{ row.group.count }} creature{{ "s" if row.group.count != 1 }}</span></h2></li>
+{% endif %}
+<li class="mrow"{% if row.ctype %} data-ctype="{{ row.ctype }}"{% endif %}>
+  <span class="mrow__cr" data-tier="{{ row.tier }}"><span class="visually-hidden">Challenge </span>{{ monster.cr }}</span>
+  <a class="mrow__name" href="/mj/monstres/{{ monster.key }}">{{ monster.name }}</a>
+  <span class="mrow__meta">{{ monster.size }}{% if monster.habitats %}<span class="mrow__habitat"> · {{ monster.habitats | join(", ") }}</span>{% endif %}</span>
+  <span class="pill mrow__type">{{ monster.creature_type }}</span>
+  <span class="mrow__stat mrow__stat--ac">{{ ui("shield") }}<span class="visually-hidden">Armor Class</span> {{ monster.armor_class }}</span>
+  <span class="mrow__stat mrow__stat--hp">{{ monster.hit_points }} <abbr title="Hit Points">HP</abbr></span>
+  <form class="mrow__add" method="post" action="/mj/monstres/{{ monster.key }}/rencontre"
+    hx-post="/mj/monstres/{{ monster.key }}/rencontre" hx-target="#monster-quick" hx-swap="innerHTML" hx-push-url="false" hx-include="#monster-quick-encounter">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="mrow__plus" aria-label="Add {{ monster.name }} to the encounter" title="Add to the encounter">+</button>
+  </form>
+</li>
+{% endfor %}
+{% if results.next_url %}
+<li class="mlist__more" id="monster-more">
+  <a class="btn" href="{{ results.next_url }}" hx-get="{{ results.next_url }}" hx-target="#monster-more" hx-swap="outerHTML" hx-push-url="false">Load more ({{ results.matching - results.shown }} left)</a>
+</li>
+{% endif %}

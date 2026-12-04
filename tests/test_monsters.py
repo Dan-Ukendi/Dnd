@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.cli import main as cli_main
@@ -449,6 +451,454 @@ def test_dm_browse_and_stat_block(db: Session, client: TestClient, library: dict
     assert "must not be imported" not in client.get("/mj/monstres/murkfen-lurker").text
     assert bare_numbers(html) == []
     assert client.get("/mj/monstres/no-such-thing").status_code == 404
+
+
+# Browse: filters, search, sorts, pages ------------------------------------------------------
+
+EMISSARY = _monster(
+    "seraphin-emissaire",
+    "Séraphin Émissaire",
+    size="Medium or Small",
+    creature_type="Celestial",
+    habitat="Urban",
+    hp=20,
+    ac=17,
+    cr="1/2",
+    speed="30 ft., Fly 60 ft. (hover)",
+)
+PIT_GNAWER = _monster(
+    "pit-gnawer",
+    "Pit Gnawer",
+    size="Small",
+    creature_type="Fiend (Demon)",
+    habitat="Underdark",
+    hp=60,
+    ac=12,
+    cr="5",
+    speed="30 ft., Climb 30 ft.",
+)
+GNAWER = _monster(
+    "gnawer",
+    "Gnawer",
+    size="Tiny",
+    creature_type="Beast",
+    habitat="Forest",
+    hp=1,
+    ac=10,
+    cr="0",
+    speed="20 ft., Burrow 5 ft.",
+)
+OOZE = _monster(
+    "half-formed-ooze",
+    "Half_Formed 50% Ooze",
+    entry="Oozes",
+    size="Medium",
+    creature_type="Ooze",
+    habitat="Underdark, Swamp",
+    hp=30,
+    ac=8,
+    cr="1",
+    speed="20 ft.",
+)
+
+
+@pytest.fixture
+def bestiary(db: Session, tmp_path: Path) -> dict[str, Monster]:
+    batch = _batch(
+        tmp_path, "b01.json", LURKER, SOVEREIGN, MITES, EMISSARY, PIT_GNAWER, GNAWER, OOZE
+    )
+    monsters.import_monsters(db, [batch])
+    return {monster.key: monster for monster in db.scalars(select(Monster))}
+
+
+def _keys(db: Session, **params: object) -> list[str]:
+    results = monsters.browse(db, monsters.Filters.parse(params))
+    return [row.monster.key for row in results.rows]
+
+
+def test_derived_browse_values() -> None:
+    assert rules.sizes("Medium or Small") == ["Small", "Medium"]
+    assert rules.sizes("Gargantuan") == ["Gargantuan"]
+    assert rules.sizes("") == []
+    assert rules.speed_modes("30 ft., Fly 60 ft. (hover), Swim 30 ft.") == ["Fly", "Swim"]
+    assert rules.speed_modes("30 ft.") == []
+    assert rules.fold("  Séraphin   ÉMISSAIRE ") == "seraphin emissaire"
+    assert rules.is_spellcaster(SOVEREIGN) and not rules.is_spellcaster(LURKER)
+    assert rules.is_legendary(SOVEREIGN) and not rules.is_legendary(LURKER)
+    assert [monsters.cr_tier(value) for value in (0, 4, 5, 10, 11, 16, 17, 30)] == [
+        1,
+        1,
+        2,
+        2,
+        3,
+        3,
+        4,
+        4,
+    ]
+
+
+def test_import_derives_browse_columns(bestiary: dict[str, Monster]) -> None:
+    sovereign = bestiary["glimmerwing-sovereign"]
+    assert (sovereign.sizes, sovereign.speed_modes) == (["Huge"], ["Swim"])
+    assert sovereign.is_legendary and sovereign.is_spellcaster
+    assert (
+        sovereign.search_text == "glimmerwing sovereign\nglimmerwing sovereign\ndragon (chromatic)"
+    )
+    emissary = bestiary["seraphin-emissaire"]
+    assert (emissary.sizes, emissary.speed_modes) == (["Small", "Medium"], ["Fly"])
+    assert not emissary.is_legendary and not emissary.is_spellcaster
+    assert emissary.search_text.startswith("seraphin emissaire\n")
+
+
+def test_migration_backfills_browse_columns(db: Session) -> None:
+    config = Config("alembic.ini")
+    config.attributes["configure_logger"] = False
+    derived = ("sizes", "speed_modes", "is_legendary", "is_spellcaster", "search_text")
+    insert = text(
+        "INSERT INTO monsters (key, name, entry, size, creature_type, cr, cr_value, data) "
+        "VALUES (:key, :name, :entry, :size, :creature_type, :cr, :cr_value, "
+        "CAST(:data AS jsonb))"
+    )
+    expected = {}
+    db.rollback()
+    command.downgrade(config, "0035")
+    try:
+        for raw in (SOVEREIGN, EMISSARY, GNAWER):
+            values = monsters.prepare_monster(copy.deepcopy(raw))
+            expected[values["key"]] = tuple(values[column] for column in derived)
+            stored = {
+                column: values[column]
+                for column in ("key", "name", "entry", "size", "creature_type", "cr", "cr_value")
+            }
+            db.execute(insert, {**stored, "data": json.dumps(values["data"])})
+        db.commit()
+    finally:
+        db.rollback()
+        command.upgrade(config, "head")
+    rows = {monster.key: monster for monster in db.scalars(select(Monster))}
+    assert {
+        key: tuple(getattr(monster, column) for column in derived) for key, monster in rows.items()
+    } == expected
+    assert rows["glimmerwing-sovereign"].is_legendary and rows["seraphin-emissaire"].sizes == [
+        "Small",
+        "Medium",
+    ]
+
+
+def test_filters_parse_drops_what_it_does_not_know() -> None:
+    filters = monsters.Filters.parse(
+        {
+            "type": ["Beast", "Gazebo", "Fiend"],
+            "habitat": "Moon",
+            "taille": ["Huge", "Colossal"],
+            "deplacement": "Teleport",
+            "cr_min": "5",
+            "cr_max": "1/2",
+            "niveau": "40",
+            "tri": "weight",
+            "ordre": "sideways",
+            "page": "-3",
+            "legendaire": "yes",
+            "surprise": "1",
+        }
+    )
+    assert filters.types == ("Beast", "Fiend")
+    assert (filters.habitats, filters.sizes, filters.moves) == ((), ("Huge",), ())
+    assert (filters.cr_min, filters.cr_max) == ("1/2", "5")
+    assert (filters.level, filters.sort, filters.descending, filters.page) == (None, "cr", False, 1)
+    assert not filters.legendary
+    invalid = monsters.Filters.parse({"cr_min": "CR 3", "cr_max": "lots"})
+    assert (invalid.cr_min, invalid.cr_max, invalid.active) == ("", "", False)
+    assert monsters.Filters.parse({"q": "x", "tri": "match"}).sort == "match"
+    assert monsters.Filters.parse({"tri": "match"}).sort == "cr"
+    assert monsters.Filters.parse({"q": "x"}).sort == "match"
+    assert monsters.Filters.parse({"q": "x", "tri": "name"}).sort == "name"
+
+
+def test_facets_are_ored_inside_and_anded_across(db: Session, bestiary: dict) -> None:
+    assert _keys(db, type=["Beast", "Dragon"]) == [
+        "gnawer",
+        "swarm-of-pebble-mites",
+        "glimmerwing-sovereign",
+    ]
+    assert _keys(db, type=["Beast", "Dragon"], habitat="Planar") == [
+        "swarm-of-pebble-mites",
+        "glimmerwing-sovereign",
+    ]
+    assert _keys(db, habitat=["Urban", "Forest"]) == ["gnawer", "seraphin-emissaire"]
+    assert _keys(db, taille="Small") == ["seraphin-emissaire", "pit-gnawer"]
+    assert _keys(db, taille=["Tiny", "Huge"]) == ["gnawer", "glimmerwing-sovereign"]
+    assert _keys(db, deplacement=["Fly", "Burrow"]) == ["gnawer", "seraphin-emissaire"]
+    assert _keys(db, legendaire="1") == ["glimmerwing-sovereign"]
+    assert _keys(db, antre="1") == ["glimmerwing-sovereign"]
+    assert _keys(db, lanceur="1") == ["glimmerwing-sovereign"]
+    assert _keys(db, lanceur="1", type="Beast") == []
+    assert len(_keys(db, type="Gazebo", surprise="1")) == len(bestiary)
+
+
+def test_challenge_rating_bounds_and_party_level(db: Session, bestiary: dict) -> None:
+    assert _keys(db, cr_min="1/8", cr_max="1/2") == ["swarm-of-pebble-mites", "seraphin-emissaire"]
+    assert _keys(db, cr_min="1/2", cr_max="1/8") == ["swarm-of-pebble-mites", "seraphin-emissaire"]
+    assert _keys(db, cr_max="1/8") == ["gnawer", "swarm-of-pebble-mites"]
+    assert len(_keys(db, cr_min="many")) == len(bestiary)
+    assert _keys(db, niveau="3") == [
+        "seraphin-emissaire",
+        "half-formed-ooze",
+        "murkfen-lurker",
+        "pit-gnawer",
+    ]
+    assert _keys(db, niveau="3", cr_max="1") == ["seraphin-emissaire", "half-formed-ooze"]
+    assert monsters.Filters.parse({"niveau": "1"}).cr_range == ("1/4", "3")
+    assert monsters.Filters.parse({"niveau": "12"}).cr_range == ("3", "14")
+
+
+def test_name_search(db: Session, bestiary: dict) -> None:
+    assert _keys(db, q="SERAPHIN") == ["seraphin-emissaire"]
+    assert _keys(db, q="émissaire séraphin") == ["seraphin-emissaire"]
+    assert _keys(db, q="emis sera") == ["seraphin-emissaire"]
+    assert _keys(db, q="seraphin lurker") == []
+    assert _keys(db, q="demon") == ["pit-gnawer"]
+    assert _keys(db, q="oozes") == ["half-formed-ooze"]
+    assert _keys(db, q="gnawer") == ["gnawer", "pit-gnawer"]
+    assert _keys(db, q="gnaw") == ["gnawer", "pit-gnawer"]
+    assert _keys(db, q="pit") == ["pit-gnawer"]
+    assert _keys(db, q="gnawer", tri="cr", ordre="desc") == ["pit-gnawer", "gnawer"]
+    assert _keys(db, q="%") == ["half-formed-ooze"]
+    assert _keys(db, q="_") == ["half-formed-ooze"]
+    assert _keys(db, q="50%") == ["half-formed-ooze"]
+    assert _keys(db, q="\\") == []
+
+
+def test_sorts_and_directions(db: Session, bestiary: dict) -> None:
+    by_cr = [
+        "gnawer",
+        "swarm-of-pebble-mites",
+        "seraphin-emissaire",
+        "half-formed-ooze",
+        "murkfen-lurker",
+        "pit-gnawer",
+        "glimmerwing-sovereign",
+    ]
+    by_name = [
+        "glimmerwing-sovereign",
+        "gnawer",
+        "half-formed-ooze",
+        "murkfen-lurker",
+        "pit-gnawer",
+        "seraphin-emissaire",
+        "swarm-of-pebble-mites",
+    ]
+    assert _keys(db) == _keys(db, tri="cr") == by_cr
+    assert _keys(db, tri="cr", ordre="desc") == by_cr[::-1]
+    assert _keys(db, tri="name") == by_name
+    assert _keys(db, tri="name", ordre="desc") == by_name[::-1]
+    assert _keys(db, tri="hp")[:2] == ["gnawer", "swarm-of-pebble-mites"]
+    assert _keys(db, tri="hp", ordre="desc")[:2] == ["glimmerwing-sovereign", "pit-gnawer"]
+    assert _keys(db, tri="ac")[:2] == ["half-formed-ooze", "gnawer"]
+    assert _keys(db, tri="ac", ordre="desc")[0] == "seraphin-emissaire"
+    assert _keys(db, tri="type")[:3] == ["gnawer", "seraphin-emissaire", "glimmerwing-sovereign"]
+    assert _keys(db, tri="type", ordre="desc")[0] == "swarm-of-pebble-mites"
+    assert _keys(db, tri="hp", type="Monstrosity") == ["murkfen-lurker"]
+
+
+def test_pages_and_groups(db: Session, bestiary: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(monsters, "PAGE_SIZE", 3)
+    db.expunge_all()
+    first = monsters.browse(db, monsters.Filters.parse({"type": ["Beast", "Fiend", "Ooze"]}))
+    assert (first.matching, first.page, first.pages, first.shown) == (4, 1, 2, 3)
+    assert first.next_url == "/mj/monstres?type=Beast&type=Fiend&type=Ooze&page=2"
+    assert [row.group.label if row.group else None for row in first.rows] == [
+        "Challenge 0",
+        "Challenge 1/8",
+        "Challenge 1",
+    ]
+    second = monsters.browse(db, monsters.Filters.parse({"page": "2", "tri": "name"}))
+    assert [row.monster.key for row in second.rows] == [
+        "murkfen-lurker",
+        "pit-gnawer",
+        "seraphin-emissaire",
+    ]
+    assert [(row.group.label, row.group.count) if row.group else None for row in second.rows] == [
+        ("M", 1),
+        ("P", 1),
+        ("S", 2),
+    ]
+    assert second.next_url == "/mj/monstres?tri=name&page=3"
+    last = monsters.browse(db, monsters.Filters.parse({"page": "3", "tri": "name"}))
+    assert [row.monster.key for row in last.rows] == ["swarm-of-pebble-mites"]
+    assert last.rows[0].group is None and last.next_url is None and last.shown == 7
+    beyond = monsters.browse(db, monsters.Filters.parse({"page": "99", "tri": "name"}))
+    assert (beyond.page, [row.monster.key for row in beyond.rows]) == (3, ["swarm-of-pebble-mites"])
+    ungrouped = monsters.browse(db, monsters.Filters.parse({"tri": "hp"}))
+    assert all(row.group is None for row in ungrouped.rows)
+    empty = monsters.browse(db, monsters.Filters.parse({"q": "nothing here", "page": "4"}))
+    assert (empty.rows, empty.matching, empty.page, empty.next_url) == ([], 0, 1, None)
+    assert "data" not in first.rows[0].monster.__dict__
+
+
+def test_chips_and_sort_links() -> None:
+    filters = monsters.Filters.parse(
+        {
+            "q": "gnaw",
+            "type": ["Beast", "Fiend"],
+            "taille": "Small",
+            "cr_min": "1/2",
+            "legendaire": "1",
+            "tri": "hp",
+            "ordre": "desc",
+            "page": "2",
+        }
+    )
+    chips = {chip.label: chip.href for chip in filters.chips}
+    assert list(chips) == ["“gnaw”", "Beast", "Fiend", "Small", "CR 1/2 or more", "Legendary"]
+    base = "/mj/monstres?"
+    tail = "&tri=hp&ordre=desc"
+    assert chips["Beast"] == (
+        f"{base}q=gnaw&type=Fiend&taille=Small&cr_min=1%2F2&legendaire=1{tail}"
+    )
+    assert chips["“gnaw”"] == (
+        f"{base}type=Beast&type=Fiend&taille=Small&cr_min=1%2F2&legendaire=1{tail}"
+    )
+    assert (
+        chips["Legendary"] == f"{base}q=gnaw&type=Beast&type=Fiend&taille=Small&cr_min=1%2F2{tail}"
+    )
+    assert filters.clear_url == "/mj/monstres?tri=hp&ordre=desc"
+    assert filters.facet_count == 5
+    links = {link.key: link for link in filters.sort_links}
+    assert list(links) == ["match", "cr", "name", "hp", "ac", "type"]
+    assert links["hp"].current and links["hp"].descending
+    assert links["hp"].href.endswith("legendaire=1&tri=hp")
+    assert links["name"].href.endswith("legendaire=1&tri=name") and "page" not in links["name"].href
+    ascending = monsters.Filters.parse({"tri": "ac"})
+    assert {link.key: link.href for link in ascending.sort_links}["ac"] == (
+        "/mj/monstres?tri=ac&ordre=desc"
+    )
+    assert "match" not in {link.key for link in ascending.sort_links}
+    matched = monsters.Filters.parse({"q": "gnaw", "tri": "match", "type": "Beast"})
+    assert [chip.href for chip in matched.chips] == [
+        "/mj/monstres?type=Beast",
+        "/mj/monstres?q=gnaw&tri=match",
+    ]
+    level = monsters.Filters.parse({"niveau": "5"})
+    assert [chip.label for chip in level.chips] == ["Party level 5 (CR 1–7)"]
+    assert monsters.Filters.parse({}).chips == []
+
+
+def test_filter_options_follow_the_catalogue(db: Session, tmp_path: Path) -> None:
+    monsters.import_monsters(db, [_batch(tmp_path, "b01.json", LURKER, MITES)])
+    options = monsters.filter_options(db)
+    assert [(option.value, option.count) for option in options.types] == [
+        ("Beast", 1),
+        ("Monstrosity", 1),
+    ]
+    assert (options.crs, options.total) == (["1/8", "3"], 2)
+    assert monsters.filter_options(db) is options
+    monsters.import_monsters(db, [_batch(tmp_path, "b02.json", GNAWER, EMISSARY)])
+    refreshed = monsters.filter_options(db)
+    assert [(option.value, option.count) for option in refreshed.types] == [
+        ("Beast", 2),
+        ("Celestial", 1),
+        ("Monstrosity", 1),
+    ]
+    assert [option.value for option in refreshed.sizes] == ["Tiny", "Small", "Medium", "Large"]
+    assert [option.value for option in refreshed.moves] == ["Burrow", "Fly", "Swim"]
+    assert refreshed.crs == ["0", "1/8", "1/2", "3"]
+
+
+def test_browse_page_and_its_htmx_parts(
+    db: Session, client: TestClient, bestiary: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _dm(db, client)
+    page = client.get("/mj/monstres?type=Beast&type=Dragon&habitat=Planar&surprise=1")
+    assert page.status_code == 200
+    assert "HX-Request" in page.headers["vary"]
+    html = page.text
+    assert "<h1" in html and 'id="monster-browse"' in html and 'id="monster-quick"' in html
+    assert "2 of 7 stat blocks" in html
+    assert "Swarm of Pebble Mites" in html and "Glimmerwing Sovereign" in html
+    assert 'href="/mj/monstres/murkfen-lurker"' not in html
+    assert 'href="/mj/monstres?type=Dragon&amp;habitat=Planar"' in html
+    assert 'href="/mj/monstres?type=Beast&amp;habitat=Planar"' in html
+    assert 'href="/mj/monstres?type=Beast&amp;type=Dragon"' in html
+    assert 'name="type" value="Beast" checked' in html
+    assert 'name="type" value="Fiend" checked' not in html
+    assert 'data-tier="3"' in html and 'data-ctype="Dragon"' in html
+    assert "Challenge 15" in html and "1 creature<" in html
+    assert 'action="/mj/monstres/glimmerwing-sovereign/rencontre"' in html
+
+    def part(target: str, url: str) -> str:
+        response = client.get(url, headers={"HX-Request": "true", "HX-Target": target})
+        assert response.status_code == 200
+        return response.text
+
+    results = part("monster-results", "/mj/monstres?q=gnaw")
+    assert "<h1" not in results and '<form class="mfilters"' not in results
+    assert "2 of 7 stat blocks" in results
+    assert results.index("/mj/monstres/gnawer") < results.index("/mj/monstres/pit-gnawer")
+    assert "Best match" in results and "No monster matches" not in results
+    browse = part("monster-browse", "/mj/monstres?taille=Tiny")
+    assert "<h1" not in browse and '<form class="mfilters"' in browse
+    assert 'name="taille" value="Tiny" checked' in browse and 'id="monster-results"' in browse
+    assert "No monster matches" in part("monster-results", "/mj/monstres?q=zzz")
+    restored = client.get("/mj/monstres?q=gnaw", headers={"HX-Request": "true"})
+    assert "<h1" in restored.text
+
+    monkeypatch.setattr(monsters, "PAGE_SIZE", 3)
+    first = client.get("/mj/monstres").text
+    assert 'id="monster-more"' in first and "/mj/monstres?page=2" in first
+    assert "Load more (4 left)" in first
+    more = part("monster-more", "/mj/monstres?page=2")
+    assert "<h1" not in more and "mfilters" not in more and "<ul" not in more
+    assert more.count('class="mrow"') == 3 and "/mj/monstres?page=3" in more
+    assert "Half_Formed 50% Ooze" in more and '/mj/monstres/gnawer"' not in more
+    end = part("monster-more", "/mj/monstres?page=3")
+    assert end.count('class="mrow"') == 1 and 'id="monster-more"' not in end
+
+
+def test_quick_add_from_the_catalogue(db: Session, client: TestClient, bestiary: dict) -> None:
+    token = _dm(db, client)
+    quick = {"HX-Request": "true", "HX-Target": "monster-quick"}
+    data = {"csrf_token": token, "rencontre": ""}
+    created = client.post("/mj/monstres/gnawer/rencontre", data=data, headers=quick)
+    assert created.status_code == 200
+    assert "Added 1 × Gnawer to Encounter 1." in created.text and "<h1" not in created.text
+    encounter = db.scalars(select(Encounter)).one()
+    assert f'<option value="{encounter.id}" selected>' in created.text
+    assert f'href="/mj/rencontres/{encounter.id}"' in created.text
+    data["rencontre"] = str(encounter.id)
+    again = client.post("/mj/monstres/pit-gnawer/rencontre", data=data, headers=quick)
+    assert "Added 1 × Pit Gnawer to Encounter 1." in again.text
+    db.expire_all()
+    assert [instance.label for instance in db.scalars(select(Encounter)).one().instances] == [
+        "Gnawer 1",
+        "Pit Gnawer 1",
+    ]
+    assert f'<option value="{encounter.id}" selected>' in client.get("/mj/monstres").text
+    plain = client.post("/mj/monstres/gnawer/rencontre", data=data, follow_redirects=False)
+    assert plain.status_code == 303
+    assert plain.headers["location"].startswith(f"/mj/rencontres/{encounter.id}?creature=")
+    assert client.post("/mj/monstres/nobody/rencontre", data=data, headers=quick).status_code == 404
+
+
+def test_browse_parts_stay_closed_to_players(
+    db: Session, client: TestClient, library: dict
+) -> None:
+    part = {"HX-Request": "true", "HX-Target": "monster-results"}
+    visitor = client.get("/mj/monstres?q=lurker", headers=part, follow_redirects=False)
+    assert visitor.status_code != 200 and "Murkfen" not in visitor.text
+    make_user(db, "zilvra")
+    login(client, "zilvra")
+    token = csrf_token(client, "/joueur/boutique")
+    for target in ("monster-results", "monster-browse", "monster-more"):
+        headers = {"HX-Request": "true", "HX-Target": target}
+        response = client.get("/mj/monstres?page=2&type=Beast", headers=headers)
+        assert response.status_code == 404 and "Murkfen" not in response.text
+    quick = {"HX-Request": "true", "HX-Target": "monster-quick"}
+    refused = client.post(
+        "/mj/monstres/murkfen-lurker/rencontre", data={"csrf_token": token}, headers=quick
+    )
+    assert refused.status_code == 404
+    assert db.query(Encounter).count() == 0
 
 
 def test_players_and_visitors_never_reach_monster_pages(

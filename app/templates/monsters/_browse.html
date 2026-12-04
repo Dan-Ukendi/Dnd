@@ -1,0 +1,90 @@
+{% from "components/icons.html" import ui %}
+{% macro check(name, value, label, checked, count=None, ctype="") -%}
+<label class="mcheck"{% if ctype %} data-ctype="{{ ctype }}"{% endif %}>
+  <input type="checkbox" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}>
+  <span>{{ label }}{% if count is not none %} <small>{{ count }}</small>{% endif %}</span>
+</label>
+{%- endmacro %}
+{% set facet_count = filters.facet_count %}
+<form class="mfilters" method="get" action="/mj/monstres" role="search" data-prune-empty
+  hx-get="/mj/monstres" hx-target="#monster-results" hx-swap="innerHTML" hx-push-url="true"
+  hx-trigger="input delay:300ms, submit" hx-sync="this:replace">
+  {% if filters.explicit_sort %}<input type="hidden" name="tri" value="{{ filters.sort }}">{% endif %}
+  {% if filters.descending %}<input type="hidden" name="ordre" value="desc">{% endif %}
+  <div class="mfilters__main">
+    <div class="search-field">
+      {{ ui("search") }}
+      <label class="visually-hidden" for="monster-q">Search monsters by name or type</label>
+      <input id="monster-q" type="search" name="q" value="{{ filters.q }}" maxlength="100" placeholder="Goblin, Dragon, Demon…" autocomplete="off" data-search-shortcut>
+    </div>
+    <button type="submit" class="btn btn--primary">Search</button>
+  </div>
+  <details class="mfilters__panel" data-filters-panel>
+    <summary>{{ ui("filter") }}<span>Filters</span>{% if facet_count %}<span class="mfilters__badge">{{ facet_count }}</span>{% endif %}{{ ui("chevron") }}</summary>
+    <div class="mfilters__facets">
+      <fieldset class="mfacet mfacet--wide">
+        <legend>Creature Type</legend>
+        <div class="mfacet__options">
+          {% for option in options.types %}{{ check("type", option.value, option.value, option.value in filters.types, option.count, option.value) }}{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset class="mfacet mfacet--wide">
+        <legend>Habitat</legend>
+        <div class="mfacet__options">
+          {% for option in options.habitats %}{{ check("habitat", option.value, option.value, option.value in filters.habitats, option.count) }}{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset class="mfacet">
+        <legend>Size</legend>
+        <div class="mfacet__options">
+          {% for option in options.sizes %}{{ check("taille", option.value, option.value, option.value in filters.sizes, option.count) }}{% endfor %}
+        </div>
+      </fieldset>
+      {% if options.moves %}
+      <fieldset class="mfacet">
+        <legend>Movement</legend>
+        <div class="mfacet__options">
+          {% for option in options.moves %}{{ check("deplacement", option.value, option.value, option.value in filters.moves, option.count) }}{% endfor %}
+        </div>
+      </fieldset>
+      {% endif %}
+      <fieldset class="mfacet">
+        <legend>Traits</legend>
+        <div class="mfacet__options">
+          {{ check("legendaire", "1", "Legendary", filters.legendary) }}
+          {{ check("antre", "1", "Has a lair", filters.lair) }}
+          {{ check("lanceur", "1", "Spellcaster", filters.caster) }}
+        </div>
+      </fieldset>
+      <fieldset class="mfacet">
+        <legend>Challenge Rating</legend>
+        <div class="mfacet__range">
+          <div class="field">
+            <label for="monster-cr-min">From</label>
+            <select id="monster-cr-min" name="cr_min">
+              <option value="">Any</option>
+              {% for cr in options.crs %}<option value="{{ cr }}"{% if filters.cr_min == cr %} selected{% endif %}>{{ cr }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="monster-cr-max">To</label>
+            <select id="monster-cr-max" name="cr_max">
+              <option value="">Any</option>
+              {% for cr in options.crs %}<option value="{{ cr }}"{% if filters.cr_max == cr %} selected{% endif %}>{{ cr }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="monster-level">Party level</label>
+            <select id="monster-level" name="niveau">
+              <option value="">Any</option>
+              {% for level in range(1, 21) %}<option value="{{ level }}"{% if filters.level == level %} selected{% endif %}>{{ level }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+      </fieldset>
+    </div>
+  </details>
+</form>
+<section id="monster-results" class="mresults" aria-label="Results" hx-target="#monster-browse" hx-swap="innerHTML" hx-push-url="true">
+  {% include "monsters/_results.html" %}
+</section>

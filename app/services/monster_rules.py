@@ -7,6 +7,7 @@ Uses. Dashes may be a hyphen, an en dash, an em dash or a minus sign: all are ac
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -63,6 +64,8 @@ HABITATS = (
     "Underwater",
     "Urban",
 )
+SIZES = ("Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan")
+SPEED_MODES = ("Burrow", "Climb", "Fly", "Swim")
 SECTIONS = (
     ("traits", "Traits"),
     ("actions", "Actions"),
@@ -175,6 +178,47 @@ def habitats(text: str) -> list[str]:
             if item not in found:
                 found.append(item)
     return found
+
+
+def sizes(text: str) -> list[str]:
+    """Sizes of a size line, smallest first: `Medium or Small` -> [Small, Medium]."""
+    words = {word.capitalize() for word in re.findall(r"[A-Za-z]+", text or "")}
+    return [size for size in SIZES if size in words]
+
+
+def speed_modes(text: str) -> list[str]:
+    """Special movement of a Speed line: `30 ft., Fly 60 ft. (hover)` -> [Fly]."""
+    words = {word.capitalize() for word in re.findall(r"[A-Za-z]+", text or "")}
+    return [mode for mode in SPEED_MODES if mode in words]
+
+
+def is_legendary(data: dict) -> bool:
+    return bool(data.get("legendary_actions")) or bool(
+        str(data.get("legendary_intro") or "").strip()
+    )
+
+
+def is_spellcaster(data: dict) -> bool:
+    """True when an entry of the stat block is named Spellcasting (any limit in parentheses)."""
+    return any(
+        isinstance(item, dict)
+        and str(item.get("name", "")).strip().lower().startswith("spellcasting")
+        for section, _ in SECTIONS
+        for item in data.get(section) or []
+    )
+
+
+def fold(text: str | None) -> str:
+    """Lowercase text without accents, with single spaces: the form names are searched in."""
+    plain = unicodedata.normalize("NFKD", normalize(text))
+    return " ".join(
+        "".join(char for char in plain if not unicodedata.combining(char)).lower().split()
+    )
+
+
+def search_text(name: str, entry: str, creature_type: str) -> str:
+    """Folded name, entry and type line, one per line (the name always first)."""
+    return "\n".join(fold(part) for part in (name, entry, creature_type))
 
 
 @dataclass(frozen=True)

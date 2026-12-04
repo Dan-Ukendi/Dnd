@@ -39,6 +39,11 @@
   --danger: #e3989b;
   --danger-wash: rgba(122, 31, 36, 0.32);
 
+  --cr-1: #9cc79a;
+  --cr-2: #e6c27a;
+  --cr-3: #e7ae84;
+  --cr-4: #e3989b;
+
   --font-display: "Cinzel", "Trajan Pro", "Times New Roman", serif;
   --font-body: "EB Garamond", "Garamond", "Georgia", serif;
   --font-ui: "Inter", "Segoe UI", system-ui, sans-serif;
@@ -99,4 +104,45 @@
 [data-section="aventure"] {
   --accent: var(--section-aventure);
   --accent-text: var(--section-aventure-text);
+}
+
+[data-ctype="Dragon"] {
+  --accent: #a8673a;
+  --accent-text: #e7ae84;
+}
+
+[data-ctype="Fiend"] {
+  --accent: #7a1f24;
+  --accent-text: #e3989b;
+}
+
+[data-ctype="Undead"] {
+  --accent: #6b6f8a;
+  --accent-text: #b9bedb;
+}
+
+[data-ctype="Celestial"] {
+  --accent: #c9a24b;
+  --accent-text: #e3c47a;
+}
+
+[data-ctype="Beast"],
+[data-ctype="Plant"] {
+  --accent: #5c7f55;
+  --accent-text: #9cc79a;
+}
+
+[data-ctype="Fey"] {
+  --accent: #7d5a8c;
+  --accent-text: #d3b1e0;
+}
+
+[data-ctype="Aberration"] {
+  --accent: #4a5a8a;
+  --accent-text: #b0bce4;
+}
+
+[data-ctype="Elemental"] {
+  --accent: #4f7a70;
+  --accent-text: #9fc7bc;
 }

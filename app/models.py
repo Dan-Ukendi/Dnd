@@ -1354,12 +1354,19 @@ class Monster(Base):
     """A Monster Manual stat block (2024 layout), imported by `import-monsters`.
 
     `data` is the transcribed object as printed (without its `description`); the other columns
-    are copies for lists, filters and sorting. To Hit, damage, saves and limited uses are derived
+    are copies for lists, filters and sorting (`search_text` is the folded name, entry and type
+    line the browse search reads). To Hit, damage, saves and limited uses are derived
     from the text by `app/services/monster_rules.py`, never stored.
     """
 
     __tablename__ = "monsters"
-    __table_args__ = (CheckConstraint("cr_value >= 0", name="ck_monsters_cr_value"),)
+    __table_args__ = (
+        CheckConstraint("cr_value >= 0", name="ck_monsters_cr_value"),
+        Index("ix_monsters_creature_types", "creature_types", postgresql_using="gin"),
+        Index("ix_monsters_habitats", "habitats", postgresql_using="gin"),
+        Index("ix_monsters_sizes", "sizes", postgresql_using="gin"),
+        Index("ix_monsters_speed_modes", "speed_modes", postgresql_using="gin"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     key: Mapped[str] = mapped_column(String(120), unique=True)
@@ -1380,6 +1387,11 @@ class Monster(Base):
     proficiency_bonus: Mapped[int] = mapped_column(Integer, default=2, server_default="2")
     habitats: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     treasure: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    sizes: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    speed_modes: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    is_legendary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    is_spellcaster: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    search_text: Mapped[str] = mapped_column(Text, default="", server_default="")
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     source: Mapped[str] = mapped_column(String(200), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(

@@ -515,6 +515,9 @@ document.addEventListener("htmx:afterSwap", (event) => {
   }
   applyGeometry(target);
   initStructures(target);
+  if (target.id === "monster-browse") {
+    syncFilterPanels();
+  }
   if (target.hasAttribute("data-territory")) {
     const heading = target.querySelector("[data-territory-focus]");
     if (heading) {
@@ -542,6 +545,35 @@ document.addEventListener("htmx:historyRestore", () => {
   document.querySelectorAll("[data-tree]").forEach((tree) => tree.removeAttribute("data-ready"));
   document.querySelectorAll("[data-tabs]").forEach((container) => container.removeAttribute("data-tabs-ready"));
   initPage();
+});
+
+document.addEventListener("htmx:configRequest", (event) => {
+  const source = event.detail ? event.detail.elt : null;
+  if (!(source instanceof Element) || !source.hasAttribute("data-prune-empty")) {
+    return;
+  }
+  const parameters = event.detail.parameters;
+  Array.from(parameters.keys()).forEach((name) => {
+    if (parameters.getAll(name).every((value) => value === "")) {
+      parameters.delete(name);
+    }
+  });
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) {
+    return;
+  }
+  const search = document.querySelector("[data-search-shortcut]");
+  if (search instanceof HTMLInputElement) {
+    event.preventDefault();
+    search.focus();
+    search.select();
+  }
 });
 
 function leaveBoostedRequest(event) {
