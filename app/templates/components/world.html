@@ -1,4 +1,4 @@
-{% from "components/ui.html" import card %}
+{% from "components/ui.html" import card, place_city_card %}
 {% set enclaves_label, enclaves_description, enclaves_empty = "Enclaves", "Independent territories inside its borders", "No enclaves" %}
 {% if world_fiche.has_children %}
 <section class="world-children" aria-labelledby="monde-rattaches">
@@ -6,7 +6,7 @@
   {% if world_fiche.children %}
   <ul class="card-grid">
     {% for relation in world_fiche.children %}
-    <li>{{ card(relation.article, relation.href, player_mode, boost=True) }}</li>
+    <li>{% if relation.place %}{{ place_city_card(relation.place, boost=True, show_country=False) }}{% else %}{{ card(relation.article, relation.href, player_mode, boost=True) }}{% endif %}</li>
     {% endfor %}
   </ul>
   {% else %}

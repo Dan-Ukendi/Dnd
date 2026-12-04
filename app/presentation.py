@@ -153,12 +153,16 @@ def _type_section(value: str) -> str:
     return TEMPLATE_SECTIONS.get(value, "lore")
 
 
-def _natural_key(article: WaArticle) -> list[tuple[int, int | str]]:
+def natural_title_key(title: str) -> list[tuple[int, int | str]]:
     return [
         (0, int(part)) if part.isdigit() else (1, part)
-        for part in re.split(r"(\d+)", _normalize(article.title))
+        for part in re.split(r"(\d+)", _normalize(title))
         if part
     ]
+
+
+def _natural_key(article: WaArticle) -> list[tuple[int, int | str]]:
+    return natural_title_key(article.title)
 
 
 def natural_order(articles: Iterable[WaArticle]) -> list[WaArticle]:

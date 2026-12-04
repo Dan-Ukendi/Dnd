@@ -1,0 +1,24 @@
+{# A place's Display text on the TV, in the style of a Session Recap screen. Reads only the
+   place's name, its parent's name, its Display text and its pinned look: never a secret. #}
+{% set board = state.place %}
+{% if board.image_url %}
+<figure class="display__slide is-active display-recap display-recap--image display-place display-recap--{{ board.size }}" data-slide data-src="{{ board.image_url }}">
+  <img class="display__backdrop" src="{{ board.image_url }}" alt="" aria-hidden="true">
+  <img class="display__image" src="{{ board.image_url }}" alt="">
+  <figcaption class="display-recap__panel">
+    {% if board.eyebrow %}<p class="display-recap__eyebrow">{{ board.eyebrow }}</p>{% endif %}
+    <h1 class="display-recap__title">{{ board.title }}</h1>
+    <div class="display-recap__text">{{ board.text }}</div>
+  </figcaption>
+</figure>
+{% else %}
+<div class="display__slide is-active display-recap display-recap--plain display-place display-recap--{{ board.size }}" data-slide>
+  <span class="display__motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  <div class="display-recap__sheet">
+    {% if board.eyebrow %}<p class="display-recap__eyebrow">{{ board.eyebrow }}</p>{% endif %}
+    <h1 class="display-recap__title">{{ board.title }}</h1>
+    <span class="display__rule" aria-hidden="true"></span>
+    <div class="display-recap__text">{{ board.text }}</div>
+  </div>
+</div>
+{% endif %}

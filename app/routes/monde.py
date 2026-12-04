@@ -21,12 +21,20 @@ CATEGORY_ERRORS = {
 
 
 def page_context(
-    articles: list[WaArticle], base: str, slug: str, query: str, *, dm: bool
+    articles: list[WaArticle],
+    base: str,
+    slug: str,
+    query: str,
+    *,
+    dm: bool,
+    cities: list[service.PlaceCity] | None = None,
 ) -> dict[str, Any]:
+    """`cities` = the app-only city places the viewer may reach (`service.place_cities`)."""
     if slug and slug not in service.CATEGORY_BY_SLUG:
         raise HTTPException(status_code=404)
     category = service.CATEGORY_BY_SLUG.get(slug)
-    tiles = service.tiles(articles, base, player_mode=not dm)
+    cities = cities or []
+    tiles = service.tiles(articles, base, player_mode=not dm, cities=cities)
     context: dict[str, Any] = {
         "dm": dm,
         "base": base,
@@ -36,10 +44,14 @@ def page_context(
         "section_href": f"{base}/articles?section={WORLD_SECTION}",
     }
     if category is not None:
-        members = service.categorised(articles, category)
-        context["entries"] = [
-            article for article in members if service.matches_name(article, query)
-        ]
+        members = service.merged(
+            [
+                service.Relation(article, f"{base}/articles/{article.wa_id}")
+                for article in service.categorised(articles, category)
+            ],
+            cities if category == service.CITY else (),
+        )
+        context["entries"] = [entry for entry in members if service.matches_name(entry, query)]
         context["category_total"] = len(members)
         context["slug"] = service.SLUGS[category]
     return context

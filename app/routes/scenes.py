@@ -989,3 +989,35 @@ def display_recap_stop(
 ) -> Response:
     scenes.stop_recap(db)
     return _recap_answer(request, db, "Session Recap stopped on the Display.", "success", retour)
+
+
+# --- A place's Display text played on the Display -------------------------------------------------
+
+
+@dm_router.post("/display/lieu")
+def display_place(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    cle: Annotated[str, Form(max_length=80)],
+    retour: Retour = "",
+) -> Response:
+    """Show the Display text of the place `cle` on the TV (unknown key = 404)."""
+    place = _place(db, cle)
+    message, level = f"On the Display: {place.name}.", "success"
+    try:
+        scenes.show_place(db, place)
+    except SceneGenerationError as exc:
+        db.rollback()
+        message, level = exc.message, "error"
+    return _display_answer(request, db, message, level, retour, f"/mj/lieux/{place.key}")
+
+
+@dm_router.post("/display/lieu/arreter")
+def display_place_stop(
+    request: Request, db: DbSession, dm: CurrentDm, retour: Retour = ""
+) -> Response:
+    scenes.stop_place(db)
+    return _display_answer(
+        request, db, "Place text removed from the Display.", "success", retour, "/mj/scenes"
+    )

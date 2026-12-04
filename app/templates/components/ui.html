@@ -40,6 +40,29 @@
 </a>
 {%- endmacro %}
 
+{# A city kept only as an app place (world.PlaceCity): same look as a World Anvil city card. #}
+{% macro place_city_card(city, boost=False, show_country=True) -%}
+{% set section = SECTIONS_BY_KEY["monde"] %}
+<a class="card" href="{{ city.href }}" data-section="monde" data-place-city="{{ city.key }}"{% if boost %}{{ city.href | boost }}{% endif %}>
+  <div class="card__media">
+    {% if city.image %}
+    <img src="{{ city.image }}" alt="" loading="lazy" decoding="async">
+    {% else %}
+    <div class="placeholder" aria-hidden="true">{{ section_icon("monde") }}</div>
+    {% endif %}
+  </div>
+  <div class="card__body">
+    <h3 class="card__title">{{ city.name }}</h3>
+    <p class="card__subtitle">{{ city.description | truncate(180) if city.description else "City" }}</p>
+    <div class="card__meta">
+      <span class="pill">{{ section.label }}</span>
+      <span class="pill pill--muted">City</span>
+      {% if show_country and city.country %}<span class="pill pill--muted">{{ city.country }}</span>{% endif %}
+    </div>
+  </div>
+</a>
+{%- endmacro %}
+
 {% macro person_card(entry, player_mode=False) -%}
 {% if entry.article %}
 {{ card(entry.article, entry.href, player_mode, entry.badges) }}

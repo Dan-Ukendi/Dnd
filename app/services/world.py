@@ -11,13 +11,16 @@ from app.models import (
     WORLD_CATEGORIES,
     BuildingType,
     Place,
+    PlaceVisual,
+    SceneImage,
     WaArticle,
     WorldCategory,
 )
-from app.presentation import article_image, natural_order
+from app.presentation import article_image, natural_order, natural_title_key
 from app.sections import WORLD_KEY, section_key
 from app.services.artefact_split import fold
-from app.services.structures import BUILDING_TYPE_LABELS, Viewer
+from app.services.structures import BUILDING_TYPE_LABELS, Viewer, _World
+from app.worldanvil.bbcode import RenderContext
 
 COUNTRY, CITY, BUILDING = WORLD_CATEGORIES
 CATEGORY_LABELS = {COUNTRY: "Country", CITY: "City", BUILDING: "Building"}
@@ -138,9 +141,34 @@ class Tile:
 
 
 @dataclass(frozen=True)
+class PlaceCity:
+    """A city kept only as an app place (kind `ville`, no World Anvil article)."""
+
+    key: str
+    name: str
+    description: str
+    href: str
+    country: str
+    country_id: str | None
+    image: str | None
+
+
+@dataclass(frozen=True)
 class Relation:
-    article: WaArticle
+    article: WaArticle | None
     href: str | None
+    place: PlaceCity | None = None
+
+    @property
+    def title(self) -> str:
+        if self.article is not None:
+            return self.article.title
+        return self.place.name if self.place is not None else ""
+
+
+def merged(articles: list[Relation], places: Iterable[PlaceCity]) -> list[Relation]:
+    entries = [*articles, *(Relation(None, place.href, place) for place in places)]
+    return sorted(entries, key=lambda entry: natural_title_key(entry.title))
 
 
 @dataclass(frozen=True)
@@ -289,7 +317,10 @@ def world_fiche(db: Session, article: WaArticle, viewer: Viewer) -> WorldFiche |
     if category == BUILDING:
         fiche.city = graph.relation(graph.ancestor(article.wa_id, CITY))
     if category == COUNTRY:
-        fiche.cities = graph.children(article.wa_id, CITY, COUNTRY)
+        fiche.cities = merged(
+            graph.children(article.wa_id, CITY, COUNTRY),
+            (city for city in place_cities(db, viewer) if city.country_id == article.wa_id),
+        )
         fiche.enclaves = graph.enclaves(article.wa_id)
     if category == CITY:
         fiche.buildings = graph.children(article.wa_id, BUILDING, CITY)
@@ -304,23 +335,104 @@ def categorised(articles: Iterable[WaArticle], category: str) -> list[WaArticle]
     )
 
 
-def matches_name(article: WaArticle, query: str) -> bool:
+def matches_name(article: WaArticle | Relation, query: str) -> bool:
     return not query or fold(query) in fold(article.title)
 
 
-def tiles(articles: list[WaArticle], base: str, *, player_mode: bool) -> list[Tile]:
+def _country_of(
+    world: _World, place: Place, countries: dict[str, WaArticle]
+) -> tuple[str, str | None]:
+    """Nearest ancestor holding a country article, else the territory root.
+
+    An enclave on the way stops the walk: its cities are not the host country's cities.
+    """
+    seen = {place.id}
+    current = world.places.get(place.parent_id) if place.parent_id else None
+    root: Place | None = None
+    while current is not None and current.id not in seen:
+        seen.add(current.id)
+        country = countries.get(current.wa_article_id or "")
+        if country is not None:
+            return country.title, country.wa_id
+        if current.is_enclave:
+            return current.name, None
+        root = current
+        current = world.places.get(current.parent_id) if current.parent_id else None
+    return (root.name, None) if root is not None else ("", None)
+
+
+def _pinned_looks(db: Session, place_ids: list[int]) -> dict[int, str]:
+    if not place_ids:
+        return {}
+    rows = db.execute(
+        select(PlaceVisual.place_id, SceneImage.id)
+        .join(SceneImage, SceneImage.id == PlaceVisual.reference_image_id)
+        .where(PlaceVisual.place_id.in_(place_ids), SceneImage.status == "done")
+    )
+    return {place_id: f"/mj/scenes/{scene_id}/vignette" for place_id, scene_id in rows}
+
+
+def place_cities(db: Session, viewer: Viewer) -> list[PlaceCity]:
+    """Cities kept only as app places, as the viewer may reach them (never opens anything)."""
+    context = RenderContext(
+        lambda _title: None, lambda _title: None, lambda _id: None, player_mode=not viewer.dm
+    )
+    world = _World(db, viewer, context)
+    candidates = [
+        place
+        for place in world.places.values()
+        if place.kind == CITY and place.wa_article_id is None and world.place_reachable(place)
+    ]
+    if not candidates:
+        return []
+    countries = {
+        article.wa_id: article for article in dm_articles(db) if article.world_category == COUNTRY
+    }
+    images = _pinned_looks(db, [place.id for place in candidates]) if viewer.dm else {}
+    found = []
+    for place in candidates:
+        href = world.place_href(place)
+        if href is None:
+            continue
+        country, country_id = _country_of(world, place, countries)
+        found.append(
+            PlaceCity(
+                place.key,
+                place.name,
+                place.description,
+                href,
+                country,
+                country_id,
+                images.get(place.id),
+            )
+        )
+    return sorted(found, key=lambda city: natural_title_key(city.name))
+
+
+def tiles(
+    articles: list[WaArticle],
+    base: str,
+    *,
+    player_mode: bool,
+    cities: Iterable[PlaceCity] = (),
+) -> list[Tile]:
+    cities = list(cities)
     result = []
     for category in WORLD_CATEGORIES:
         members = categorised(articles, category)
         images = [
             image for image in (article_image(article, player_mode) for article in members) if image
         ]
+        count = len(members)
+        if category == CITY:
+            images += [city.image for city in cities if city.image]
+            count += len(cities)
         result.append(
             Tile(
                 category,
                 TILE_LABELS[category],
                 DESCRIPTIONS[category],
-                len(members),
+                count,
                 images[:MAX_PREVIEWS],
                 f"{base}/articles?section={WORLD_KEY}&categorie={SLUGS[category]}",
                 EMPTY_LABELS[category],

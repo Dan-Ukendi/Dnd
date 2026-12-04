@@ -366,7 +366,8 @@ def screen_render_context(db: Session) -> RenderContext:
     )
 
 
-def _size_of(length: int) -> str:
+def screen_size(length: int) -> str:
+    """Size class of a TV screen's text (also used by a place's Display text)."""
     return next((size for limit, size in SCREEN_SIZES if length <= limit), "xxl")
 
 
@@ -443,7 +444,7 @@ def recap_screen(db: Session, recap: SessionRecap, index: int) -> RecapScreen:
             for person in (reader.person(row) for row in moment.people if _shown(row))
         ]
         screen.text = render_text_blocks(moment.text, context)
-        screen.size = _size_of(len(moment.text) + 40 * len(screen.people))
+        screen.size = screen_size(len(moment.text) + 40 * len(screen.people))
         screen.image_url, screen.thumb_url = _image_urls(base, moment)
         if index + 1 < len(moments):
             screen.next_image_url = _image_urls(base, moments[index + 1])[0]
@@ -464,7 +465,7 @@ def recap_screen(db: Session, recap: SessionRecap, index: int) -> RecapScreen:
             (screen.loot if line.kind == "loot" else screen.threads).append(item)
         screen.title = "Loot and Open Threads" if screen.loot or screen.threads else "The End"
         # Two columns side by side: the longer one decides the size of the type.
-        screen.size = _size_of(
+        screen.size = screen_size(
             max(
                 sum(len(line.text.striptags()) + 30 for line in column)
                 for column in (screen.loot, screen.threads)

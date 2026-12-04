@@ -1,9 +1,9 @@
-{% from "components/ui.html" import card, empty_state %}
+{% from "components/ui.html" import card, place_city_card, empty_state %}
 <section id="monde-results" class="results" aria-live="polite">
   {% if entries %}
   <ul class="card-grid stagger">
-    {% for article in entries %}
-    <li>{{ card(article, base ~ "/articles/" ~ article.wa_id, not dm) }}</li>
+    {% for entry in entries %}
+    <li>{% if entry.place %}{{ place_city_card(entry.place) }}{% else %}{{ card(entry.article, entry.href, not dm) }}{% endif %}</li>
     {% endfor %}
   </ul>
   {% elif q %}

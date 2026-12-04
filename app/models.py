@@ -894,6 +894,8 @@ class Place(Base):
     )
     source_anchor: Mapped[str] = mapped_column(String(300), default="", server_default="")
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # 0043: short, secret-free text to read aloud or show on the TV Display (TOML key `display`).
+    display_text: Mapped[str] = mapped_column(Text, default="", server_default="")
     gm_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
     visibility: Mapped[str] = mapped_column(String(10), default="mj", server_default="mj")
     is_enclave: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
@@ -1652,6 +1654,10 @@ class SceneSettings(Base):
         )
     )
     display_recap_index: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # 0043: a place whose Display text the TV shows (NULL = none).
+    display_place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL", name="fk_scene_settings_display_place_id")
+    )
 
 
 RECAP_LINE_KINDS = ("loot", "thread", "encounter")

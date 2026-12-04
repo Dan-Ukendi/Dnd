@@ -52,6 +52,7 @@ PLACE_KEYS = frozenset(
         "source_id",
         "anchor",
         "description",
+        "display",
         "gm_notes",
         "visibility",
         "enclave",
@@ -197,6 +198,7 @@ PLACE_COLUMNS = (
     "source_article_id",
     "source_anchor",
     "description",
+    "display_text",
     "gm_notes",
     "visibility",
     "is_enclave",
@@ -468,6 +470,7 @@ def _prepare_place(entry: _Entry, articles: _Articles) -> None:
             "owner_id": articles.resolve(entry, "owner"),
             "location": _text(entry.data, "location") or "",
             "description": _text(entry.data, "description") or "",
+            "display_text": _text(entry.data, "display") or "",
             "is_enclave": entry.data.get("enclave") is True,
         }
     )

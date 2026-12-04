@@ -20,6 +20,29 @@
     {{ facts_panel(facts) }}
     <div class="fiche-main reveal reveal-delay-2">
       {% if dm and page.scenes %}{% include "scenes/_place_panel.html" %}{% endif %}
+      {% if dm and page.read_aloud %}
+      <section class="fiche-section" id="lecture" aria-labelledby="lecture-titre">
+        <h2 class="fiche-section__title" id="lecture-titre">Read Aloud</h2>
+        <div class="prose">{{ page.read_aloud }}</div>
+        <div class="fiche-actions">
+          {% if page.read_aloud_on_display %}
+          <span class="pill pill--warn">On the Display</span>
+          <form method="post" action="/mj/display/lieu/arreter">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="retour" value="/mj/lieux/{{ page.key }}">
+            <button type="submit" class="btn btn--small">Remove from the Display</button>
+          </form>
+          {% else %}
+          <form method="post" action="/mj/display/lieu">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="cle" value="{{ page.key }}">
+            <input type="hidden" name="retour" value="/mj/lieux/{{ page.key }}">
+            <button type="submit" class="btn btn--small btn--primary">{{ ui("expand") }}Show on the Display</button>
+          </form>
+          {% endif %}
+        </div>
+      </section>
+      {% endif %}
       {% if page.is_enclave %}<p class="fiche-summary">An independent territory: it is not part of its host country's hierarchy.</p>{% endif %}
       {% if page.description %}<div class="prose fiche-summary">{{ page.description }}</div>{% endif %}
       {{ sections(page.sections) }}

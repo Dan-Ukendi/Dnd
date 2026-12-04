@@ -2,6 +2,8 @@
 <div class="display__stage display__stage--{{ state.entrance }}" data-display-key="{{ state.key }}" data-mode="{{ state.mode }}" data-interval="{{ state.interval }}"{% if state.recap and state.recap.next_image_url %} data-preload="{{ state.recap.next_image_url }}"{% endif %}>
   {% if state.recap %}
   {% include "scenes/_display_recap.html" %}
+  {% elif state.place %}
+  {% include "scenes/_display_place.html" %}
   {% elif state.slides %}
   {% for slide in state.slides %}
   {% set src = "/mj/scenes/" ~ slide.scene_id ~ "/image" %}

@@ -5,6 +5,7 @@
   <span class="scene-now__media">
     {% if display.mode == "scene" %}<img src="/mj/scenes/{{ display.scene.id }}/vignette" alt="" width="480">
     {% elif display.recap and display.recap.thumb_url %}<img src="{{ display.recap.thumb_url }}" alt="" width="480">
+    {% elif display.place and display.place.thumb_url %}<img src="{{ display.place.thumb_url }}" alt="" width="480">
     {% else %}{{ ui("expand") }}{% endif %}
   </span>
   <span class="scene-now__body">
@@ -14,6 +15,9 @@
     {% elif display.mode == "recap" %}
     <span class="scene-now__eyebrow">Session Recap on Display</span>
     <a class="scene-now__title" href="/mj/aventure/sessions/{{ display.recap.number }}#{{ 'scene-' ~ display.recap.moment_id if display.recap.moment_id else 'lines' }}">{{ display.recap.label }}</a>
+    {% elif display.mode == "place" %}
+    <span class="scene-now__eyebrow">Place Text on Display</span>
+    <a class="scene-now__title" href="/mj/lieux/{{ display.place.place_key }}">{{ display.place.label }}</a>
     {% elif display.mode == "reel" %}
     <span class="scene-now__eyebrow">Now on Display</span>
     <span class="scene-now__title">Tonight's journey is playing</span>
@@ -43,6 +47,12 @@
       <button type="submit" class="btn btn--small btn--primary"{% if display.recap.position == display.recap.total %} disabled{% endif %}>Next</button>
     </form>
     <form method="post" action="/mj/display/recap/arreter" hx-post="/mj/display/recap/arreter">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small">Stop</button>
+    </form>
+    {% endif %}
+    {% if display.mode == "place" %}
+    <form method="post" action="/mj/display/lieu/arreter" hx-post="/mj/display/lieu/arreter">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button type="submit" class="btn btn--small">Stop</button>
     </form>

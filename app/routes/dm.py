@@ -213,7 +213,12 @@ def article_list(
 ) -> Response:
     if section == monde.WORLD_SECTION:
         context = monde.page_context(
-            world_service.dm_articles(db), "/mj", categorie, q.strip(), dm=True
+            world_service.dm_articles(db),
+            "/mj",
+            categorie,
+            q.strip(),
+            dm=True,
+            cities=world_service.place_cities(db, Viewer(dm=True)),
         )
         context["banner"] = media_service.section_banner(db, section)
         return monde.render_page(request, context)

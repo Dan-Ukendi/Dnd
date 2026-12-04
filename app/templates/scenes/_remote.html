@@ -11,7 +11,7 @@
   {% if notice %}<p class="alert alert--error" role="alert">{{ notice }}</p>{% endif %}
 
   <section class="remote__now" aria-labelledby="remote-now">
-    <h2 class="remote__title" id="remote-now">{% if display.mode == "scene" %}On the Display{% elif display.mode == "recap" %}Session Recap on the Display{% elif display.mode == "reel" %}Tonight's journey is playing{% else %}The Display is idle{% endif %}</h2>
+    <h2 class="remote__title" id="remote-now">{% if display.mode == "scene" %}On the Display{% elif display.mode == "recap" %}Session Recap on the Display{% elif display.mode == "place" %}Place Text on the Display{% elif display.mode == "reel" %}Tonight's journey is playing{% else %}The Display is idle{% endif %}</h2>
     {% if display.mode == "scene" %}
     <form class="remote__spot" method="post" action="/mj/display/zoom" hx-post="/mj/display/zoom">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -29,6 +29,10 @@
     {% if display.recap.thumb_url %}<img class="remote__recap-thumb" src="{{ display.recap.thumb_url }}" alt="" width="480">{% endif %}
     <p class="remote__label"><a href="/mj/aventure/sessions/{{ display.recap.number }}">{{ display.recap.label }}</a></p>
     <p class="remote__hint">Back and Next move the TV through the session; Stop gives the screen back.</p>
+    {% elif display.mode == "place" %}
+    {% if display.place.thumb_url %}<img class="remote__recap-thumb" src="{{ display.place.thumb_url }}" alt="" width="480">{% endif %}
+    <p class="remote__label"><a href="/mj/lieux/{{ display.place.place_key }}">{{ display.place.label }}</a></p>
+    <p class="remote__hint">The place's read-aloud text is on the TV; Stop gives the screen back.</p>
     {% else %}
     <p class="remote__hint">{% if display.mode == "idle" %}The idle background is showing.{% elif display.mode == "generic" %}The world's title screen is showing.{% else %}Every image shown tonight, in order.{% endif %}</p>
     {% endif %}
@@ -41,11 +45,13 @@
 
   <section class="remote__grid" aria-label="Main controls">
     {{ press("/mj/display/rideau", "Lift the Curtain" if display.curtain else "Curtain", value="0" if display.curtain else "1", primary=display.curtain, big=True) }}
-    {{ press("/mj/display/vider", "Blackout", big=True, disabled=display.mode not in ("scene", "reel", "recap")) }}
+    {{ press("/mj/display/vider", "Blackout", big=True, disabled=display.mode not in ("scene", "reel", "recap", "place")) }}
     {% if display.mode == "recap" %}
     {{ press("/mj/display/recap/precedent", "Back", big=True, disabled=display.recap.position == 1) }}
     {{ press("/mj/display/recap/suivant", "Next", big=True, primary=True, disabled=display.recap.position == display.recap.total) }}
     {{ press("/mj/display/recap/arreter", "Stop the Recap", big=True) }}
+    {% elif display.mode == "place" %}
+    {{ press("/mj/display/lieu/arreter", "Stop the Place Text", big=True) }}
     {% else %}
     {{ press("/mj/display/precedent", "Previous", big=True) }}
     {{ press("/mj/display/suivant", "Next", big=True) }}

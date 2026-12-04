@@ -34,7 +34,7 @@ from app.services.media import player_section_banner
 from app.services.person_tags import player_badge_index, player_view
 from app.services.session import SessionView, build_session
 from app.services.structures import Viewer, build_structure
-from app.services.world import player_articles, world_fiche
+from app.services.world import place_cities, player_articles, world_fiche
 from app.templating import flash, render
 from app.worldanvil.bbcode import render_bbcode
 
@@ -155,8 +155,16 @@ def shared_articles(
 ) -> Response:
     banner = player_section_banner(db, player, section)
     if section == monde.WORLD_SECTION:
-        articles = player_articles(db, accessible_article_ids(db, player))
-        context = monde.page_context(articles, "/joueur", categorie, q.strip(), dm=False)
+        accessible = accessible_article_ids(db, player)
+        articles = player_articles(db, accessible)
+        context = monde.page_context(
+            articles,
+            "/joueur",
+            categorie,
+            q.strip(),
+            dm=False,
+            cities=place_cities(db, Viewer(dm=False, accessible=frozenset(accessible))),
+        )
         return monde.render_page(request, {**context, "banner": banner})
     if section == PERSON_SECTION:
         return render(

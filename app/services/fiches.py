@@ -8,7 +8,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.credits import Credit, credit_for
-from app.models import FicheSection, Npc, NpcRelation, Place, PlaceVisual, Position, StatBlock
+from app.models import (
+    FicheSection,
+    Npc,
+    NpcRelation,
+    Place,
+    PlaceVisual,
+    Position,
+    SceneSettings,
+    StatBlock,
+)
 from app.services.structures import (
     KIND_LABELS,
     Building,
@@ -122,6 +131,9 @@ class PlacePage:
     is_enclave: bool = False
     host_country: Link | None = None
     scenes: PlaceScenes | None = None
+    # DM only (0043): the place's Display text to read aloud, and whether the TV shows it.
+    read_aloud: Markup | None = None
+    read_aloud_on_display: bool = False
 
 
 @dataclass(frozen=True)
@@ -356,7 +368,17 @@ class FicheBuilder:
             is_enclave=place.is_enclave,
             host_country=self._host_country(place) if place.is_enclave else None,
             scenes=self._place_scenes(place) if self.viewer.dm else None,
+            read_aloud=(
+                render_text_blocks(place.display_text, self.context)
+                if self.viewer.dm and place.display_text
+                else None
+            ),
+            read_aloud_on_display=self.viewer.dm and self._place_on_display(place),
         )
+
+    def _place_on_display(self, place: Place) -> bool:
+        settings = self.db.get(SceneSettings, 1)
+        return settings is not None and settings.display_place_id == place.id
 
     def _place_scenes(self, place: Place) -> PlaceScenes:
         """DM only: the pinned look or latest image, earlier scenes, and the places inside."""

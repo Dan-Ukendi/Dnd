@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
-from app.models import Place, Role, User, WaArticle, WorldCategory
+from app.models import Place, PlaceVisual, Role, SceneImage, User, WaArticle, WorldCategory
 from app.services import world as service
 from app.services.structures import Viewer
 from app.services.sync import sync_world
@@ -300,3 +300,85 @@ def test_migration_classifies_fiches_and_removes_status_texts(db: Session) -> No
     finally:
         db.rollback()
         command.upgrade(config, "head")
+
+
+def _app_cities(db: Session, visibility: str = "mj") -> tuple[Place, Place]:
+    root = db.scalar(select(Place).where(Place.key == "khaanat"))
+    boo = _place(db, "boo-uul", "ville", root, None, visibility=visibility)
+    boo.name = "Boo Uul"
+    boo.description = "Une ville de yourtes au bord du lac."
+    enclave = _place(db, "royaume", "territoire", root, None, visibility=visibility)
+    enclave.name = "Le Royaume"
+    enclave.is_enclave = True
+    aeloria = _place(db, "aeloria", "ville", enclave, None, visibility=visibility)
+    aeloria.name = "Aeloria"
+    db.commit()
+    return boo, aeloria
+
+
+def test_dm_sees_app_cities_in_the_tile_list_and_country(
+    client: TestClient, db: Session, world: MondeWorld
+) -> None:
+    _app_cities(db)
+    login(client, "maitre")
+    home = client.get("/mj/articles?section=monde").text
+    assert "3 articles<" in home
+    cities = client.get("/mj/articles?section=monde&categorie=villes").text
+    assert 'href="/mj/lieux/boo-uul"' in cities and 'href="/mj/lieux/aeloria"' in cities
+    assert "Boo Uul" in cities and "Une ville de yourtes au bord du lac." in cities
+    assert cities.count(f'href="/mj/articles/{world.city.wa_id}"') == 1
+    assert 'data-place-city="vallee"' not in cities
+    assert ">Le Khaanat</span>" in cities and ">Le Royaume</span>" in cities
+    assert bare_numbers(cities) == []
+    found = client.get("/mj/articles?section=monde&categorie=villes&q=boo").text
+    assert "Boo Uul" in found and "La Vallée" not in found and "Aeloria" not in found
+    fiche = client.get(f"/mj/articles/{world.nation.wa_id}").text
+    assert 'href="/mj/lieux/boo-uul"' in fiche and "La Vallée" in fiche
+    # A city of an enclave belongs to the enclave, not to the host country's cities.
+    assert 'href="/mj/lieux/aeloria"' not in fiche
+    order = [entry.title for entry in service.world_fiche(db, world.nation, Viewer(dm=True)).cities]
+    assert order == ["Boo Uul", "La Vallée"]
+
+
+def test_player_sees_no_app_city_while_dm_only(
+    client: TestClient, db: Session, world: MondeWorld
+) -> None:
+    _app_cities(db)
+    login(client, "alice")
+    home = client.get("/joueur/articles?section=monde").text
+    assert "1 article<" in home and "Boo Uul" not in home
+    cities = client.get("/joueur/articles?section=monde&categorie=villes").text
+    assert "data-place-city" not in cities and "Boo Uul" not in cities
+    fiche = client.get(f"/joueur/articles/{world.nation.wa_id}").text
+    assert "Boo Uul" not in fiche and "/lieux/boo-uul" not in fiche
+    assert client.get("/joueur/lieux/boo-uul").status_code == 404
+
+
+def test_player_sees_a_revealed_reachable_app_city_without_scene_image(
+    client: TestClient, db: Session, world: MondeWorld
+) -> None:
+    boo, _aeloria = _app_cities(db, visibility="joueurs")
+    scene = SceneImage(place_id=boo.id, place_name="Boo Uul", status="done")
+    db.add(scene)
+    db.commit()
+    db.add(PlaceVisual(place_id=boo.id, reference_image_id=scene.id))
+    db.commit()
+    login(client, "alice")
+    cities = client.get("/joueur/articles?section=monde&categorie=villes").text
+    assert 'href="/joueur/lieux/boo-uul"' in cities and "/mj/" not in cities
+    assert "/scenes/" not in cities
+    fiche = client.get(f"/joueur/articles/{world.nation.wa_id}").text
+    assert 'href="/joueur/lieux/boo-uul"' in fiche
+    assert client.get("/joueur/lieux/boo-uul").status_code == 200
+    dm = service.place_cities(db, Viewer(dm=True))
+    assert [city.image for city in dm if city.key == "boo-uul"] == [
+        f"/mj/scenes/{scene.id}/vignette"
+    ]
+
+
+def test_app_city_hidden_when_no_article_of_its_tree_is_shared(
+    db: Session, world: MondeWorld
+) -> None:
+    _app_cities(db, visibility="joueurs")
+    viewer = Viewer(dm=False, accessible=frozenset({world.city.wa_id}))
+    assert service.place_cities(db, viewer) == []
