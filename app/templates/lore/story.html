@@ -4,7 +4,7 @@
 {% from "lore/_story_form.html" import story_fields %}
 {% from "lore/_macros.html" import artefact_card, related_block %}
 {% set is_book = story.kind == "ouvrage" %}
-{% block title %}{{ (current.entry.title ~ " · " if current and parts | length > 1 else "") ~ story.title }}{% endblock %}
+{% block title %}{{ story.title }}{% endblock %}
 {% block main_attrs %}data-section="lore"{% endblock %}
 {% block content %}
 {% set crumbs = [("Home", "/mj")] if dm else [("Profile", "/joueur/profil"), ("My Archives", "/joueur/articles")] %}
@@ -32,17 +32,31 @@
   {% endif %}
 
   {% if parts %}
-  <div class="lore-reader__layout">
-    <nav class="lore-parts" id="parties" aria-label="Parts of “{{ story.title }}”">
-      <p class="lore-parts__label">{{ parts | length }} part{{ "s" if parts | length != 1 }}</p>
-      <ol class="lore-parts__list">
-        {% for part in parts %}
-        <li>
-          <a class="lore-parts__link" href="{{ part.href }}"{% if current and part.index == current.index %} aria-current="page"{% endif %}>
-            <span class="lore-parts__number">{{ part.index }}</span>
-            <span class="lore-parts__title">{{ part.entry.title }}</span>
-            {% if dm and part.entry.gm_only %}<span class="pill pill--danger">DM</span>{% endif %}
-          </a>
+  {% if parts | length > 1 %}
+  <details class="lore-contents" id="sommaire">
+    <summary class="lore-contents__summary">Contents · {{ parts | length }} parts</summary>
+    <ol class="lore-parts__list">
+      {% for part in parts %}
+      <li>
+        <a class="lore-parts__link" href="#{{ part.anchor }}">
+          <span class="lore-parts__number">{{ part.index }}</span>
+          <span class="lore-parts__title">{{ part.entry.title }}</span>
+          {% if dm and part.entry.gm_only %}<span class="pill pill--danger">DM</span>{% endif %}
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+  </details>
+  {% endif %}
+
+  <div class="lore-story">
+    {% for part in parts %}
+    {% set text = part.text %}
+    <section class="lore-part" id="{{ part.anchor }}" aria-labelledby="{{ part.anchor }}-titre">
+      <header class="lore-part__head">
+        <div class="lore-part__row">
+          <h2 class="lore-part__title" id="{{ part.anchor }}-titre">{{ part.entry.title }}</h2>
+          {% if dm and part.entry.gm_only %}<span class="pill pill--danger">DM Only</span>{% endif %}
           {% if dm %}
           <span class="lore-parts__tools">
             <form method="post" action="/mj/lore/{{ part.entry.id }}/deplacer"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="sens" value="haut"><button type="submit" class="btn btn--compact" aria-label="Move “{{ part.entry.title }}” up"{% if loop.first %} disabled{% endif %}>↑</button></form>
@@ -50,16 +64,8 @@
             <a class="btn btn--compact" href="/mj/lore/{{ part.entry.id }}">Edit</a>
           </span>
           {% endif %}
-        </li>
-        {% endfor %}
-      </ol>
-    </nav>
-
-    <section class="lore-part" aria-labelledby="partie-titre">
-      <header class="lore-part__head">
-        <p class="eyebrow">Part {{ current.index }} of {{ parts | length }}</p>
-        <h2 class="lore-part__title" id="partie-titre">{{ current.entry.title }}</h2>
-        {% if current.label %}<p class="lore-part__date">{{ current.label }}{% if current.event_href %} · <a href="{{ current.event_href }}">{{ current.event.title }}</a>{% endif %}</p>{% endif %}
+        </div>
+        {% if part.label %}<p class="lore-part__date">{{ part.label }}{% if part.event_href %} · <a href="{{ part.event_href }}">{{ part.event.title }}</a>{% endif %}</p>{% endif %}
       </header>
       {% if text.html | trim %}
       <div class="prose prose--story">{{ text.html }}</div>
@@ -67,16 +73,13 @@
       <p class="muted">The text of this part is not available.</p>
       {% endif %}
       {% if dm %}
-      {% if text.status == text_status.STORED and current.entry.source_article_id %}<p class="field__hint">Section “{{ current.entry.source_section }}” not found in the World Anvil article: showing the text stored in the app.</p>
-      {% elif text.status == text_status.MISSING %}<p class="field__hint">Section “{{ current.entry.source_section }}” not found in the World Anvil article.</p>
+      {% if text.status == text_status.STORED and part.entry.source_article_id %}<p class="field__hint">Section “{{ part.entry.source_section }}” not found in the World Anvil article: showing the text stored in the app.</p>
+      {% elif text.status == text_status.MISSING %}<p class="field__hint">Section “{{ part.entry.source_section }}” not found in the World Anvil article.</p>
       {% elif text.status == text_status.FORBIDDEN %}<p class="field__hint">DM-only section (Secrets, Leads, Session Events): never shown in a part.</p>
-      {% elif text.status == text_status.LIVE %}<p class="field__hint">Text read live from World Anvil ({{ current.entry.source.title if current.entry.source else "article" }}{% if current.entry.source_section %}, section “{{ current.entry.source_section }}”{% endif %}).</p>{% endif %}
+      {% elif text.status == text_status.LIVE %}<p class="field__hint">Text read live from World Anvil ({{ part.entry.source.title if part.entry.source else "article" }}{% if part.entry.source_section %}, section “{{ part.entry.source_section }}”{% endif %}).</p>{% endif %}
       {% endif %}
-      <nav class="lore-pager" aria-label="Previous and next parts">
-        {% if previous %}<a class="lore-pager__link" href="{{ previous.href }}" rel="prev"><span class="lore-pager__dir">← Previous</span><span class="lore-pager__title">{{ previous.entry.title }}</span></a>{% else %}<span></span>{% endif %}
-        {% if next %}<a class="lore-pager__link lore-pager__link--next" href="{{ next.href }}" rel="next"><span class="lore-pager__dir">Next →</span><span class="lore-pager__title">{{ next.entry.title }}</span></a>{% endif %}
-      </nav>
     </section>
+    {% endfor %}
   </div>
   {% else %}
   {{ empty_state("No Parts", "This tale has no visible part yet.", "quill") }}

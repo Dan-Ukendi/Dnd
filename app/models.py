@@ -880,6 +880,21 @@ PLACE_KINDS = (
 )
 STRUCTURE_VISIBILITIES = ("mj", "joueurs")
 HOUSEHOLD_ROLES = ("owner", "resident", "employee")
+# 0047: the menu category of an app organisation, in menu order ('' = none, « Other »).
+ORGANISATION_CATEGORIES = (
+    "government",
+    "noble",
+    "religious",
+    "military",
+    "trade",
+    "scholarly",
+    "secret",
+    "criminal",
+)
+# 0049: the tab of a place / NPC / role / organisation page that shows a section ('' = default).
+SECTION_TABS = ("about", "intrigue")
+# 0048: how a group of people is built.
+PERSON_GROUP_KINDS = ("arc", "place", "organisation", "backstory", "city", "history")
 
 
 class Organisation(Base):
@@ -894,12 +909,19 @@ class Organisation(Base):
     __table_args__ = (
         CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_organisations_parent"),
         CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_organisations_visibility"),
+        CheckConstraint(
+            "category IN ('', 'government', 'noble', 'religious', 'military', 'trade', "
+            "'scholarly', 'secret', 'criminal')",
+            name="ck_organisations_category",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     key: Mapped[str] = mapped_column(String(80), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # 0047: menu category (`ORGANISATION_CATEGORIES`, '' = none).
+    category: Mapped[str] = mapped_column(String(20), default="", server_default="")
     tagline: Mapped[str] = mapped_column(String(200), default="", server_default="")
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     parent_id: Mapped[int | None] = mapped_column(
@@ -1176,6 +1198,7 @@ class FicheSection(Base):
             name="ck_fiche_sections_owner",
         ),
         CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_fiche_sections_visibility"),
+        CheckConstraint("tab IN ('', 'about', 'intrigue')", name="ck_fiche_sections_tab"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1194,6 +1217,8 @@ class FicheSection(Base):
     title: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text, default="", server_default="")
     visibility: Mapped[str] = mapped_column(String(10), default="joueurs", server_default="joueurs")
+    # 0049: the page tab that shows it (`SECTION_TABS`, '' = default); independent of visibility.
+    tab: Mapped[str] = mapped_column(String(12), default="", server_default="")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
@@ -1917,3 +1942,109 @@ class RecapLine(Base):
     resolved_note: Mapped[str] = mapped_column(String(100), default="", server_default="")
 
     recap: Mapped[SessionRecap] = relationship(back_populates="lines")
+
+
+class PersonGroup(Base):
+    """A DM-only group of people (0048): an arc, a place, an organisation, a backstory...
+
+    Members are listed in `person_group_members`; a group with `derive` also takes the people
+    of its source (place, organisation, character's relations of `relation_categories`, session)
+    at render time, minus the members marked `excluded`.
+    """
+
+    __tablename__ = "person_groups"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('arc', 'place', 'organisation', 'backstory', 'city', 'history')",
+            name="ck_person_groups_kind",
+        ),
+        CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_person_groups_visibility"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(20))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL"), index=True
+    )
+    organisation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organisations.id", ondelete="SET NULL"), index=True
+    )
+    wa_organisation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("wa_articles.wa_id", ondelete="SET NULL"), index=True
+    )
+    character_id: Mapped[int | None] = mapped_column(
+        ForeignKey("characters.id", ondelete="SET NULL"), index=True
+    )
+    session_number: Mapped[int | None] = mapped_column(Integer)
+    derive: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    relation_categories: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    visibility: Mapped[str] = mapped_column(String(10), default="mj", server_default="mj")
+    source_file: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
+    )
+
+    members: Mapped[list["PersonGroupMember"]] = relationship(
+        back_populates="group",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="PersonGroupMember.position",
+    )
+
+
+class PersonGroupMember(Base):
+    """One person of a group: an app NPC or a World Anvil person article (exactly one)."""
+
+    __tablename__ = "person_group_members"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(npc_id, wa_article_id) = 1", name="ck_person_group_members_target"
+        ),
+        UniqueConstraint("group_id", "npc_id", name="uq_person_group_members_npc"),
+        UniqueConstraint("group_id", "wa_article_id", name="uq_person_group_members_article"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    group_id: Mapped[int] = mapped_column(
+        ForeignKey("person_groups.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    npc_id: Mapped[int | None] = mapped_column(
+        ForeignKey("npcs.id", ondelete="CASCADE"), index=True
+    )
+    wa_article_id: Mapped[str | None] = mapped_column(
+        ForeignKey("wa_articles.wa_id", ondelete="CASCADE"), index=True
+    )
+    note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    excluded: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+    group: Mapped[PersonGroup] = relationship(back_populates="members")
+    npc: Mapped["Npc | None"] = relationship()
+    article: Mapped["WaArticle | None"] = relationship()
+
+
+class PlaceMap(Base):
+    """The interactive map of a place (0050): one per place, its content as JSON."""
+
+    __tablename__ = "place_maps"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    place_id: Mapped[int] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"), unique=True)
+    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    source_file: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
+    )
+
+    place: Mapped[Place] = relationship()

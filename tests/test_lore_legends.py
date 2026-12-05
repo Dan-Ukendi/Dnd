@@ -407,18 +407,23 @@ def test_malvaar_group_holds_the_joug_legend_with_seven_parts_and_navigation(
     assert first.status_code == 200
     titles = re.findall(r'class="lore-parts__title">([^<]+)<', first.text)
     assert [title.replace("&#39;", "'") for title in titles] == JOUG_PARTS
-    assert "Récit du sorcier." in first.text
-    assert f'href="{base}/parties/2" rel="next"' in first.text
-    assert 'rel="prev"' not in first.text
+    ids = re.findall(r'<section class="lore-part" id="(partie-\d+)"', first.text)
+    assert ids == [f"partie-{n}" for n in range(1, 8)]
+    for text in ("Récit du sorcier.", "Récit de la chute.", "elle chante."):
+        assert text in first.text
+    assert first.text.index("Récit du sorcier.") < first.text.index("Récit de la chute.")
+    assert first.text.index("Récit de la chute.") < first.text.index("elle chante.")
     assert "523 B.E. – 485 B.E." in first.text
-    middle = client.get(f"{base}/parties/4")
-    assert "Récit de la chute." in middle.text
-    assert f'href="{base}/parties/3" rel="prev"' in middle.text
-    assert f'href="{base}/parties/5" rel="next"' in middle.text
-    last = client.get(f"{base}/parties/7")
-    assert "elle chante." in last.text
-    assert 'rel="next"' not in last.text
+    assert "lore-pager" not in first.text
+    assert "Part 1 of" not in first.text
+    contents = re.search(r'<details class="lore-contents"[^>]*>', first.text)
+    assert contents and "open" not in contents.group(0)
+    assert "Contents · 7 parts" in first.text
+    moved = client.get(f"{base}/parties/4", follow_redirects=False)
+    assert moved.status_code == 303
+    assert moved.headers["location"] == f"{base}#partie-4"
     assert client.get(f"{base}/parties/8").status_code == 404
+    assert client.get(f"{base}/parties/0").status_code == 404
     assert client.get(f"/mj/lore/ouvrages/{world.joug.id}").status_code == 404
 
 
@@ -569,6 +574,7 @@ def test_gm_only_content_and_dm_notes_never_reach_players(
     assert story.status_code == 200
     titles = re.findall(r'class="lore-parts__title">([^<]+)<', story.text)
     assert len(titles) == 6
+    assert story.text.count('<section class="lore-part"') == 6
     assert "Le règne du Dompteur" not in story.text
     assert "Undated" in story.text
     assert "523" not in story.text
@@ -580,9 +586,12 @@ def test_gm_only_content_and_dm_notes_never_reach_players(
     ):
         assert text not in story.text, text
     assert client.get(f"/joueur/lore/recits/{world.joug.id}/parties/7").status_code == 404
+    old = client.get(f"/joueur/lore/recits/{world.joug.id}/parties/2", follow_redirects=False)
+    assert old.status_code == 303
+    assert old.headers["location"] == f"/joueur/lore/recits/{world.joug.id}#partie-2"
     assert client.get(f"/joueur/lore/{secret_part.id}").status_code == 404
     redirect = client.get(f"/joueur/lore/{_parts(db, world.joug)[0].id}", follow_redirects=False)
-    assert redirect.headers["location"] == f"/joueur/lore/recits/{world.joug.id}/parties/1"
+    assert redirect.headers["location"] == f"/joueur/lore/recits/{world.joug.id}#partie-1"
     assert "Related Artifact" in story.text
     assert "Related Book" not in story.text
     assert client.get(f"/joueur/lore/ouvrages/{world.feuillets.id}").status_code == 404
@@ -781,7 +790,7 @@ def test_dm_reorders_and_adds_parts(client: TestClient, world: World, db: Sessio
     assert response.status_code == 303
     added = _parts(db, world.joug)[-1]
     assert (added.title, added.gm_only, added.position) == ("On dit aussi", True, 7)
-    page = client.get(f"/mj/lore/recits/{world.joug.id}/parties/8")
+    page = client.get(f"/mj/lore/recits/{world.joug.id}")
     assert "On dit aussi bien des choses." in page.text
 
 

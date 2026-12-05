@@ -2252,12 +2252,13 @@ def search_places(db: Session, query: str) -> list[PlaceRow]:
 def place_tree(db: Session, open_key: str = "", *, top: bool = False) -> list[PlaceNode]:
     """Every place as a nested dropdown tree: the territories, then what each one holds.
 
-    Children follow `place_sort_key`; the territory of the party comes first. What is unfolded
-    when the page opens: with `open_key` (a place key, `?dans=`), the way down to that place and
-    the place itself, which is `selected`; else, unless `top`, the way down to the place of the
-    latest scene (marked `here`), or when nobody has been anywhere the way to the first city
-    that holds places. `top` (or an unknown key) unfolds nothing.
+    Children follow `place_sort_key`; the territory of the party comes first and the place of
+    the latest scene is marked `here`. Every node starts CLOSED (DM rule, 2026-12-05: only the
+    user opens menus); the one exception is a link that targets a place, `open_key` (`?dans=`):
+    the way down to that place and the place itself, which is `selected`, are unfolded. `top`
+    (`?haut=1`, kept for old links) and an unknown key unfold nothing either.
     """
+    del top  # every tree starts folded now; `?haut=1` keeps working as a no-op
     tree = _Tree(db)
     latest = _latest_place_id(db)
     current = tree.places.get(latest) if latest is not None else None
@@ -2267,22 +2268,6 @@ def place_tree(db: Session, open_key: str = "", *, top: bool = False) -> list[Pl
     unfolded: set[int] = set()
     if selected is not None:
         unfolded = {selected.id, *(place.id for place in tree.ancestors(selected))}
-    elif not top and not open_key:
-        if current is not None:
-            unfolded = {place.id for place in tree.ancestors(current)}
-        else:
-            # Nobody has been anywhere yet: the first place that holds others, with its territory.
-            first = next(
-                (
-                    child
-                    for root in tree.children.get(None, [])
-                    for child in tree.children.get(root.id, [])
-                    if tree.children.get(child.id)
-                ),
-                None,
-            )
-            if first is not None:
-                unfolded = {first.id, *(place.id for place in tree.ancestors(first))}
 
     def node(place: Place, seen: frozenset[int]) -> PlaceNode:
         inside = [child for child in tree.children.get(place.id, []) if child.id not in seen]

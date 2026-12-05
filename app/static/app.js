@@ -13,6 +13,11 @@ document.addEventListener("focusin", (event) => {
 
 const desktop = window.matchMedia("(min-width: 64rem)");
 
+// `details.fiche-panel[data-responsive-panel]`: a static, always readable panel from 64rem (its
+// summary does not fold it, and session.css shows its content before this script runs), a fold
+// that starts CLOSED on phones (DM rule 2026-12-05). Works whether or not the markup writes
+// `open`; templates should NOT write it (no flash of an open panel on phones). A `#hash` aimed
+// inside still opens it (revealHashTarget runs after this).
 function syncPanels(root = document) {
   root.querySelectorAll("details[data-responsive-panel]").forEach((panel) => {
     panel.open = desktop.matches;
@@ -169,23 +174,45 @@ function initTabContainer(container) {
 
 initTabs();
 
+// The one allowed way a fold opens without a click (DM rule 2026-12-05: every fold starts
+// closed): a `#hash` that targets something. Contract: `#<tab key>` selects that tab (and its
+// parent tabs); `#<id>` of an element selects the tab that holds it, opens every `<details>`
+// that holds it, opens it too when it is itself a `<details>`, then scrolls it into view. A
+// hash that matches nothing changes nothing.
+function openDetailsAround(target) {
+  let details = target instanceof HTMLDetailsElement ? target : target.parentElement?.closest("details");
+  while (details) {
+    details.open = true;
+    details = details.parentElement ? details.parentElement.closest("details") : null;
+  }
+}
+
 function revealHashTarget() {
   const tab = tabFromHash();
   if (tab) {
     revealTab(tab);
     return;
   }
-  const key = window.location.hash.slice(1);
+  let key = window.location.hash.slice(1);
+  try {
+    key = decodeURIComponent(key);
+  } catch (error) {
+    // A malformed escape: use the hash as written.
+  }
   const target = key ? document.getElementById(key) : null;
-  const panel = target ? target.closest('[role="tabpanel"]') : null;
-  const owner = panel ? document.querySelector(`[data-tabs] [role="tab"][aria-controls="${CSS.escape(panel.id)}"]`) : null;
-  if (!owner) {
+  if (!target) {
     return;
   }
-  revealTab(owner);
-  if (target instanceof HTMLDetailsElement) {
-    target.open = true;
+  const panel = target.closest('[role="tabpanel"]');
+  const owner = panel ? document.querySelector(`[data-tabs] [role="tab"][aria-controls="${CSS.escape(panel.id)}"]`) : null;
+  if (owner) {
+    revealTab(owner);
   }
+  const folded = target instanceof HTMLDetailsElement || Boolean(target.parentElement?.closest("details"));
+  if (!owner && !folded) {
+    return; // the browser already scrolled to a plain anchor
+  }
+  openDetailsAround(target);
   target.scrollIntoView({ block: "start" });
 }
 
@@ -450,9 +477,11 @@ function initFrise(root = document) {
 
 const filtersDesktop = window.matchMedia("(min-width: 64rem)");
 
+// Filter panels (chronology, monsters): static from 64rem, a fold that starts CLOSED on phones,
+// even when filters are set (DM rule 2026-12-05: the summary says « N active » instead).
 function syncFilterPanels() {
   document.querySelectorAll("details[data-filters-panel]").forEach((panel) => {
-    panel.open = filtersDesktop.matches || panel.hasAttribute("data-active");
+    panel.open = filtersDesktop.matches;
   });
 }
 
@@ -1600,52 +1629,14 @@ document.addEventListener("click", (event) => {
   }
 });
 
-// Spell sub-groups (Cantrips, Level 1…, Rituals): the open ones are remembered for the session.
-const SUBGROUP_KEY = "valhar-spell-groups";
-
-function storedSubgroups() {
-  try {
-    const value = JSON.parse(window.sessionStorage.getItem(SUBGROUP_KEY) || "null");
-    return Array.isArray(value) ? value : null;
-  } catch (error) {
-    return null;
-  }
+// Spell sub-groups (Cantrips, Level 1…, Rituals) start CLOSED on every page load (DM rule,
+// 2026-12-05: only the user opens menus); no open state is remembered or reopened. The key
+// the app used to keep before that rule is dropped once.
+try {
+  window.sessionStorage.removeItem("valhar-spell-groups");
+} catch (error) {
+  // Storage unavailable (private mode): nothing was stored.
 }
-
-function restoreSubgroups() {
-  const open = storedSubgroups();
-  if (!open) {
-    return;
-  }
-  document.querySelectorAll("details[data-subgroup]").forEach((details) => {
-    details.open = open.includes(details.dataset.subgroup);
-  });
-}
-
-restoreSubgroups();
-
-document.addEventListener(
-  "toggle",
-  (event) => {
-    const details = event.target;
-    if (!(details instanceof HTMLDetailsElement) || !details.hasAttribute("data-subgroup")) {
-      return;
-    }
-    const board = details.closest("[data-action-board]");
-    if (board && board.dataset.filter && board.dataset.filter !== "all") {
-      return;
-    }
-    const open = [...document.querySelectorAll("details[data-subgroup][open]")].map(
-      (item) => item.dataset.subgroup,
-    );
-    try {
-      window.sessionStorage.setItem(SUBGROUP_KEY, JSON.stringify(open));
-    } catch (error) {
-      // Storage unavailable (private mode): the default open state applies.
-    }
-  },
-  true,
-);
 
 // Shop (player Shop tab and DM shop page). Three views, driven by the URL hash so the phone's
 // Back gesture works: the home (showcase + section tiles), one section (#shop-s<id>) or everything
@@ -2230,6 +2221,35 @@ document.addEventListener("htmx:afterSwap", (event) => {
   }
 });
 
+// Folds that start closed but hold values (scene desk « Other caption », « Right now »): the
+// summary's `[data-fold-value]` says what is set inside (« · set », « · Wounded, note »), since a
+// value hidden in a closed fold still goes into the paid generation. Ticked boxes give their
+// label; a filled text field gives its `data-fold-name`. The server writes the first state.
+function foldValue(details) {
+  const parts = [];
+  details.querySelectorAll("input").forEach((input) => {
+    if (input.type === "checkbox" && input.checked) {
+      const text = input.closest("label")?.textContent.trim();
+      if (text) {
+        parts.push(text);
+      }
+    } else if (input.dataset.foldName && input.value.trim()) {
+      parts.push(input.dataset.foldName);
+    }
+  });
+  return parts.length ? ` · ${parts.join(", ")}` : "";
+}
+
+["input", "change"].forEach((type) => {
+  document.addEventListener(type, (event) => {
+    const details = event.target instanceof Element ? event.target.closest("details[data-fold-summary]") : null;
+    const value = details ? details.querySelector(":scope > summary [data-fold-value]") : null;
+    if (value) {
+      value.textContent = foldValue(details);
+    }
+  });
+});
+
 // Scenes home: Enter in the search field opens the first place found, once the results on the
 // page are those of what is typed (else it waits for them). Type, Enter, type the message,
 // Ctrl + Enter: a scene without the mouse.
@@ -2242,12 +2262,12 @@ document.addEventListener("htmx:afterSwap", (event) => {
     }
     return places.querySelector(field.dataset.firstResult);
   };
-  // The place asked for (`?dans=`), else the current place, is scrolled into view inside the
-  // tree's own box (the page itself does not move). Runs at load and after a swap of
-  // `#scene-places` only (see the afterSettle listener below), never on a timer.
+  // Only the place asked for (`?dans=`) is scrolled into view inside the tree's own box (the
+  // page itself does not move); the current place alone never moves anything (every node
+  // starts closed, DM rule 2026-12-05). Runs at load and after a swap of `#scene-places` only
+  // (see the afterSettle listener below), never on a timer.
   const showSelected = () => {
-    const selected = document.querySelector("#scene-places .place-tree__node--selected");
-    const node = selected || document.querySelector("#scene-places .place-tree__node--here");
+    const node = document.querySelector("#scene-places .place-tree__node--selected");
     const body = node ? node.closest(".place-tree__body") : null;
     const row = node ? node.querySelector(":scope > summary") || node : null;
     // A row inside a folded branch has no box: never move the tree for it.
@@ -2255,11 +2275,8 @@ document.addEventListener("htmx:afterSwap", (event) => {
       return;
     }
     if (body.scrollHeight <= body.clientHeight) {
-      // Phones: the tree flows in the page (no box of its own). Only a place asked for by
-      // `?dans=` brings the page to it; the current place alone never moves the page.
-      if (selected) {
-        row.scrollIntoView({ block: "center" });
-      }
+      // Phones: the tree flows in the page (no box of its own): bring the page to it.
+      row.scrollIntoView({ block: "center" });
       return;
     }
     const top = row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;

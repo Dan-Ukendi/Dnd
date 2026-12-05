@@ -10,11 +10,13 @@
 {% set total = visible_articles | length + extra_people | length %}
 {% set org_groups = organisation_groups if organisation_groups is defined else [] %}
 {% set org_total = organisation_cards | length if org_groups else 0 %}
+{# Organisation section without a search: the articles are filed inside the category folds. #}
+{% set org_menu = org_groups and not q %}
 <section id="article-results" class="results" aria-live="polite">
   <p class="result-count">{% if org_total %}{{ org_total }} organization{{ "s" if org_total != 1 }} · {% endif %}{{ total }} article{{ "s" if total != 1 }}{% if found_places %} · {{ found_places | length }} place{{ "s" if found_places | length != 1 }}{% endif %}{% if q %} for “{{ q }}”{% endif %}</p>
-  {% if org_groups %}{% include "fiches/_organisation_groups.html" %}{% endif %}
-  {% if total and org_groups %}<h2 class="section-group__title" id="resultats-articles">World Anvil Articles</h2>{% endif %}
-  {% if total %}
+  {% if org_groups %}{% set org_articles = visible_articles %}{% include "fiches/_organisation_groups.html" %}{% endif %}
+  {% if total and org_groups and not org_menu %}<h2 class="section-group__title" id="resultats-articles">World Anvil Articles</h2>{% endif %}
+  {% if total and not org_menu %}
   <ul class="card-grid stagger">
     {% for article in visible_articles %}
     <li>{{ card(article, "/mj/articles/" ~ article.wa_id, False, person_badges.get(article.wa_id, []) if person_badges is defined else none) }}</li>
@@ -23,7 +25,7 @@
     <li>{{ person_card(entry) }}</li>
     {% endfor %}
   </ul>
-  {% elif found_places or (organisation_cards is defined and organisation_cards) %}
+  {% elif found_places or org_menu or (organisation_cards is defined and organisation_cards) %}
   {% elif q or selected_type %}
   {{ empty_state("Nothing in the Archives", "No article matches this search. Try another word or remove the filter.", "search") }}
   {% elif tag %}

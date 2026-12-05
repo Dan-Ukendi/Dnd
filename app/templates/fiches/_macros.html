@@ -35,7 +35,7 @@
 
 {% macro facts_panel(facts) -%}
 {% if facts %}
-<details class="fiche-panel reveal reveal-delay-1" open data-responsive-panel>
+<details class="fiche-panel reveal reveal-delay-1" data-responsive-panel>
   <summary>Key Facts {{ ui("chevron") }}</summary>
   <div class="fiche-panel__body">
     <dl class="facts">
@@ -56,6 +56,77 @@
   <div class="prose">{{ section.html }}</div>
 </section>
 {% endfor %}
+{%- endmacro %}
+
+{% macro count_label(n, one, many) -%}
+{{ n }} {{ one if n == 1 else many }}
+{%- endmacro %}
+
+{# A fold of a place page tab: CLOSED on load (DM rule 2026-12-05); a `#id` link opens it. #}
+{% macro fold(id, title, icon="scroll", count="", gm=False, meta="") -%}
+<details class="place-card place-fold"{% if id %} id="{{ id }}"{% endif %}>
+  <summary>
+    <span class="place-card__glyph" aria-hidden="true">{{ ui(icon) }}</span>
+    <span class="place-card__identity">
+      <span class="place-card__name">{{ title }}</span>
+      {% if meta %}<span class="place-card__meta">{{ meta }}</span>{% endif %}
+    </span>
+    <span class="place-card__pills">{% if gm %}<span class="pill pill--muted">DM Only</span>{% endif %}{% if count %}<span class="place-card__count">{{ count }}</span>{% endif %}</span>
+    {{ ui("chevron", "icon place-card__chevron") }}
+  </summary>
+  <div class="place-card__body place-fold__body">
+{{ caller() }}
+  </div>
+</details>
+{%- endmacro %}
+
+{% macro section_folds(items, icon="scroll") -%}
+{% for section in items %}
+{% call fold(section.anchor, section.title, icon, gm=section.visibility == "mj") %}<div class="prose">{{ section.html }}</div>{% endcall %}
+{% endfor %}
+{%- endmacro %}
+
+{# The places inside a place, nested: a place with something inside or a description is a
+   closed fold (name links to its page); a bare place is one row. #}
+{% macro child_tree(children, dm, label) -%}
+<ul class="place-list place-list--nested place-fold-list" aria-label="{{ label }}">
+  {% for child in children %}
+  <li>
+    {% if child.children or child.description %}
+    <details class="place-card place-fold" id="lieu-{{ child.key }}" data-place="{{ child.key }}">
+      <summary>
+        <span class="place-card__glyph" aria-hidden="true">{{ ui("map") }}</span>
+        <span class="place-card__identity">
+          {% if child.href %}<a class="place-card__name place-card__name--link" href="{{ child.href }}"{{ child.href | boost }}>{{ child.name }}</a>{% else %}<span class="place-card__name">{{ child.name }}</span>{% endif %}
+          <span class="place-card__meta">{{ child.kind_label }}</span>
+        </span>
+        <span class="place-card__pills">{{ gm_pill(child.visibility) }}{% if child.children %}<span class="place-card__count">{{ count_label(child.children | length, "place", "places") }}</span>{% endif %}</span>
+        {{ ui("chevron", "icon place-card__chevron") }}
+      </summary>
+      <div class="place-card__body place-fold__body">
+        {% if child.description %}<div class="prose place-excerpt">{{ child.description }}</div>{% endif %}
+        {% if child.href or (dm and child.key) %}
+        <div class="place-card__actions">
+          {% if child.href %}<a class="btn btn--compact" href="{{ child.href }}"{{ child.href | boost }}>Place Page</a>{% endif %}
+          {% if dm and child.key %}<a class="btn btn--compact" href="/mj/scenes/nouvelle?lieu={{ child.key }}" aria-label="New scene: {{ child.name }}">Scene</a>{% endif %}
+        </div>
+        {% endif %}
+        {% if child.children %}{{ child_tree(child.children, dm, "Places of " ~ child.name) }}{% endif %}
+      </div>
+    </details>
+    {% else %}
+    <div class="place-card place-fold place-fold--leaf" data-place="{{ child.key }}">
+      <span class="place-card__glyph" aria-hidden="true">{{ ui("map") }}</span>
+      <span class="place-card__identity">
+        {% if child.href %}<a class="place-card__name place-card__name--link" href="{{ child.href }}"{{ child.href | boost }}>{{ child.name }}</a>{% else %}<span class="place-card__name">{{ child.name }}</span>{% endif %}
+        <span class="place-card__meta">{{ child.kind_label }}</span>
+      </span>
+      <span class="place-card__pills">{{ gm_pill(child.visibility) }}{% if dm and child.key %}<a class="fiche-place__scene" href="/mj/scenes/nouvelle?lieu={{ child.key }}" aria-label="New scene: {{ child.name }}">Scene</a>{% endif %}</span>
+    </div>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
 {%- endmacro %}
 
 {% macro gm_notes(html, label="DM Notes") -%}

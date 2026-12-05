@@ -201,6 +201,8 @@ def shared_articles(
         "fiches/player_organisations.html" if organisation_cards else "player/articles.html",
         {
             "organisation_cards": organisation_cards,
+            # Revealed organisations only, filed by category (no World Anvil article here).
+            "organisation_groups": organisation_service.category_groups(organisation_cards),
             "articles": articles,
             "banner": banner,
             "journals": journals,

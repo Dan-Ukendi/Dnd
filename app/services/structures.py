@@ -1,3 +1,5 @@
+import re
+import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -55,6 +57,107 @@ HOUSEHOLD_GROUPS = (
     ("employee", "Staff", "Staff"),
     ("", "People Present", "People Present"),
 )
+
+# Place page tabs (DM, 2026-12-05). A fiche section goes to ONE tab: its stored `tab`
+# (`fiche_sections.tab`: '' | about | intrigue) wins; else its title decides through the folded
+# title lists below; anything else stays in Description. The Intrigue tab and every section
+# that lands in it NEVER reach a player, whatever the section's visibility.
+TAB_DESCRIPTION = "description"
+TAB_INHABITANTS = "habitants"
+TAB_WITHIN = "quartiers"
+TAB_ABOUT = "a-propos"
+TAB_INTRIGUE = "intrigue"
+STORED_TABS = {"about": TAB_ABOUT, "intrigue": TAB_INTRIGUE}
+INTRIGUE_TITLES = frozenset(
+    {
+        "hooks",
+        "secrets",
+        "secret",
+        "secret (mj)",
+        "accroches",
+        "pistes pour la suite",
+        "the central tension",
+        "the illegal network",
+        "what the players seek there",
+        "campaign threads",
+        "points of friction and hooks",
+        "fixed reference points",
+    }
+)
+INTRIGUE_TITLE_RE = re.compile(r"^evenements de la session \d+$")
+ABOUT_TITLES = frozenset(
+    {
+        "function",
+        "le fonctionnement",
+        "economie",
+        "economy",
+        "la cour et la loi",
+        "les regles",
+        "les rites",
+        "les activites",
+        "activities",
+        "les marchandises",
+        "role dans le royaume",
+        "role dans la republique",
+        "role dans la cite",
+        "role dans le khaanat",
+        "relations",
+        "histoire",
+        "histoire recente",
+        "history of the place",
+        "the city's nuances",
+        "politics",
+        "local laws and customs",
+        "everyday magic",
+        "organisation du marche",
+        "les regles du marche",
+        "la traque des voleurs",
+        "la securite",
+        "l'acces",
+        "les services du temple",
+        "les debats",
+    }
+)
+INHABITANT_TITLES = frozenset(
+    {
+        "people",
+        "qui travaille ici",
+        "qui vit ici",
+        "inhabitants",
+        "qui veille ici",
+        "qui siege ici",
+        "qui etudie ici",
+        "les gardiens",
+        "demographics",
+        "the elders",
+        "the young",
+        "those in between",
+    }
+)
+WITHIN_TITLES = frozenset({"places within", "the seven monastery-fortresses"})
+
+
+def fold_title(title: str) -> str:
+    """A section title as the tab lists spell it: no accents, lower case, single spaces."""
+    text = unicodedata.normalize("NFKD", title.replace("’", "'"))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return " ".join(text.lower().split())
+
+
+def section_tab(title: str, stored: str = "") -> str:
+    """The place page tab of a fiche section (see the lists above)."""
+    if stored in STORED_TABS:
+        return STORED_TABS[stored]
+    folded = fold_title(title)
+    if folded in INTRIGUE_TITLES or INTRIGUE_TITLE_RE.match(folded):
+        return TAB_INTRIGUE
+    if folded in ABOUT_TITLES:
+        return TAB_ABOUT
+    if folded in INHABITANT_TITLES:
+        return TAB_INHABITANTS
+    if folded in WITHIN_TITLES:
+        return TAB_WITHIN
+    return TAB_DESCRIPTION
 
 
 @dataclass(frozen=True)
@@ -521,7 +624,8 @@ class _World:
                 row.visibility if self.viewer.dm else "",
             )
             for row in self._sections.get(place.id, [])
-            if self.viewer.dm or row.visibility == "joueurs"
+            if self.viewer.dm
+            or (row.visibility == "joueurs" and section_tab(row.title, row.tab) != TAB_INTRIGUE)
         ]
 
     def default_building_type(self, place: Place) -> str | None:

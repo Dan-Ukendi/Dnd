@@ -643,7 +643,8 @@ def test_spellcasters_get_spells_first_in_collapsible_levels(
     subgroups = re.findall(
         r'<details class="tile-subgroup" data-subgroup="([\w-]+)"( open)?>', page
     )
-    assert subgroups == [("level-0", " open"), ("level-1", "")]
+    # every sub-group starts closed (DM rule 2026-12-05: no « first one open »)
+    assert subgroups == [("level-0", ""), ("level-1", "")]
     assert "1 spell</span>" in page
     assert len(re.findall(r'<li class="tile-cell" id="tile-\d+"', page)) == len(LILITH["actions"])
 

@@ -27,6 +27,7 @@ from app.services.imports import (
     import_media,
     load_manifest,
 )
+from app.services.map_import import MapFileError, import_maps, load_map_file, map_files
 from app.services.monsters import import_monsters, monster_files
 from app.services.recap_import import (
     SessionFileError,
@@ -259,6 +260,23 @@ def cmd_import_scenes(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_import_maps(args: argparse.Namespace) -> int:
+    files = map_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .toml map file found in %s", ", ".join(args.paths))
+        return 1
+    try:
+        documents = [load_map_file(path) for path in files]
+        with get_session_factory()() as db:
+            status = _print_report(import_maps(db, documents, dry_run=args.dry_run))
+    except MapFileError as exc:
+        logger.error("%s", exc)
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
 def cmd_import_sessions(args: argparse.Namespace) -> int:
     files = session_files(Path(path) for path in args.paths)
     if not files:
@@ -336,6 +354,30 @@ def cmd_import_lore(args: argparse.Namespace) -> int:
         with get_session_factory()() as db:
             status = _print_report(import_lore(db, documents, dry_run=args.dry_run))
     except LoreFileError as exc:
+        logger.error("%s", exc)
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
+def cmd_import_groups(args: argparse.Namespace) -> int:
+    from app.services.group_import import (
+        GroupFileError,
+        group_files,
+        import_groups,
+        load_group_file,
+    )
+
+    files = group_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .toml group file found in %s", ", ".join(args.paths))
+        return 1
+    try:
+        documents = [load_group_file(path) for path in files]
+        with get_session_factory()() as db:
+            status = _print_report(import_groups(db, documents, dry_run=args.dry_run))
+    except GroupFileError as exc:
         logger.error("%s", exc)
         return 1
     if args.dry_run:
@@ -421,6 +463,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scenes.set_defaults(handler=cmd_import_scenes)
 
+    maps = commands.add_parser("import-maps", help="Import City Maps of places (TOML files)")
+    maps.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    maps.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    maps.set_defaults(handler=cmd_import_maps)
+
     coverage = commands.add_parser(
         "scene-coverage", help="List the places, characters and occupants without scene data"
     )
@@ -469,6 +518,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     lore.set_defaults(handler=cmd_import_lore)
+
+    groups = commands.add_parser(
+        "import-groups", help="Import the DM's people groups of the Characters section (TOML)"
+    )
+    groups.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    groups.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    groups.set_defaults(handler=cmd_import_groups)
     return parser
 
 

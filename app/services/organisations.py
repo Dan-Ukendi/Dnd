@@ -39,6 +39,7 @@ class OrganisationCard:
     group: str = ""
     city: str = ""
     lineage: tuple[str, ...] = ()
+    category: str = ""
 
     @property
     def initial(self) -> str:
@@ -55,6 +56,41 @@ class OrganisationGroup:
 
 OTHER_GROUP = "Other Organizations"
 
+# Menu categories (0047), in menu order; '' = « Other Organizations », always last.
+CATEGORY_LABELS = {
+    "government": "Governments and Courts",
+    "noble": "Noble Houses and Clans",
+    "religious": "Religious Orders",
+    "military": "Military and Security",
+    "trade": "Guilds and Trade",
+    "scholarly": "Schools and Magic",
+    "secret": "Secret Societies",
+    "criminal": "Criminal Networks",
+    "": OTHER_GROUP,
+}
+
+# World Anvil organization articles have no category column (the app never writes to WA):
+# the menu reads this table; an article not listed here falls under « Other Organizations ».
+ARTICLE_ORGANISATION_CATEGORIES = {
+    "728e5961-427c-4c8f-b6d2-5bf866b17d33": "noble",  # Maison Akkadien
+    "4823ad33-0958-4d53-9beb-8eaeb7e91a15": "noble",  # Maison Vhaelor
+    "a504fbca-1143-49f2-b161-bf04ac846b75": "religious",  # Clergé d'Arès
+    "894b5396-e358-408f-a7d3-b52baae6dc5e": "trade",  # La Guilde des Aventuriers
+    "c08747b8-2c6d-4617-b44e-f55ffba196f2": "criminal",  # Shönö
+}
+
+
+@dataclass(frozen=True)
+class CategoryGroup:
+    """One menu category: its app cards and the World Anvil articles filed under it."""
+
+    key: str
+    label: str
+    cards: list[OrganisationCard]
+    article_ids: frozenset[str]
+    # The « Other » group also takes every article not listed in the mapping.
+    takes_unmapped: bool = False
+
 
 @dataclass(frozen=True)
 class OrganisationPage:
@@ -67,6 +103,7 @@ class OrganisationPage:
     children: list[Link]
     seat: Link | None
     article: Link | None
+    category: str
     sections: list[SectionView]
     gm_notes: Markup
     visibility: str
@@ -147,6 +184,7 @@ def section_entries(
                 group=group,
                 city=city,
                 lineage=_lineage(world, organisation),
+                category=organisation.category if organisation.category in CATEGORY_LABELS else "",
             )
         )
     return sorted(cards, key=lambda card: card.name.casefold())
@@ -212,6 +250,40 @@ def group_cards(cards: list[OrganisationCard]) -> list[OrganisationGroup]:
         )
         for label, items in ordered
     ]
+
+
+def _card_order(card: OrganisationCard) -> tuple:
+    return (
+        card.group == "",
+        natural_title_key(card.group),
+        natural_title_key(card.city) if card.city else [],
+        [natural_title_key(name) for name in card.lineage or (card.name,)],
+    )
+
+
+def category_groups(
+    cards: list[OrganisationCard], articles: list[WaArticle] | None = None
+) -> list[CategoryGroup]:
+    """The landing menu: one group per category in menu order, « Other Organizations » last,
+    empty groups left out. Inside a group the cards follow the territory, the city, then a
+    parent right before its children."""
+    articles = articles or []
+    mapped = {
+        article.wa_id: ARTICLE_ORGANISATION_CATEGORIES[article.wa_id]
+        for article in articles
+        if article.wa_id in ARTICLE_ORGANISATION_CATEGORIES
+    }
+    groups = []
+    for key, label in CATEGORY_LABELS.items():
+        own = sorted((card for card in cards if card.category == key), key=_card_order)
+        ids = frozenset(wa_id for wa_id, category in mapped.items() if category == key)
+        other = key == ""
+        has_articles = bool(ids) or (
+            other and any(article.wa_id not in mapped for article in articles)
+        )
+        if own or has_articles:
+            groups.append(CategoryGroup(key, label, own, ids, other))
+    return groups
 
 
 def article_organisation_keys(db: Session) -> dict[str, str]:
@@ -292,6 +364,11 @@ def build_page(
         children=children,
         seat=builder._place_link(seat),
         article=world.link(organisation.wa_article_id) if viewer.dm else None,
+        category=(
+            CATEGORY_LABELS[organisation.category]
+            if organisation.category in CATEGORY_LABELS and organisation.category
+            else ""
+        ),
         sections=builder._sections("organisation_id", organisation.id),
         gm_notes=builder._gm(organisation.gm_notes),
         visibility=builder._visibility(organisation.visibility),

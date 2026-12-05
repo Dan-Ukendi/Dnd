@@ -718,10 +718,27 @@ LANDING: dict[str, Any] = {
         {"key": "autre-pays", "name": "Another Land", "kind": "territoire"},
     ],
     "organisations": [
-        {"key": "zz-ordre", "name": "Zeta Order", "kind": "Order", "place": "fort-a"},
-        {"key": "aa-bras", "name": "Alpha Arm", "parent": "zz-ordre"},
-        {"key": "mm-clan", "name": "Mid Clan", "kind": "Clan", "place": "enclave-test"},
-        {"key": "nn-faction", "name": "North Faction", "place": "autre-pays"},
+        {
+            "key": "zz-ordre",
+            "name": "Zeta Order",
+            "kind": "Order",
+            "place": "fort-a",
+            "category": "military",
+        },
+        {"key": "aa-bras", "name": "Alpha Arm", "parent": "zz-ordre", "category": "military"},
+        {
+            "key": "mm-clan",
+            "name": "Mid Clan",
+            "kind": "Clan",
+            "place": "enclave-test",
+            "category": "noble",
+        },
+        {
+            "key": "nn-faction",
+            "name": "North Faction",
+            "place": "autre-pays",
+            "category": "secret",
+        },
         {"key": "ss-sans-lieu", "name": "Seatless Society"},
     ],
     "positions": [
@@ -762,35 +779,82 @@ def test_group_cards_by_territory_with_the_parent_before_its_children(db: Sessio
     assert [group.label for group in shown] == [service.OTHER_GROUP]
 
 
-def test_the_section_landing_shows_the_groups_first(
-    client: TestClient, db: Session, dm: None
+def test_the_section_landing_is_a_menu_of_closed_categories(
+    client: TestClient, db: Session, dm: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    make_article(db, "Plain Guild", template_type="organization")
+    plain = make_article(db, "Plain Guild", template_type="organization")
+    noble = make_article(db, "Mapped House", template_type="organization")
+    monkeypatch.setitem(service.ARTICLE_ORGANISATION_CATEGORIES, noble.wa_id, "noble")
     run_import(db, [("landing.toml", copy.deepcopy(LANDING))])
     login(client, "maitre")
     page = client.get("/mj/articles?section=organisation").text
-    assert "5 organizations · 1 article" in page
-    headings = [
-        "Another Land</h2>",
-        "Enclave du Test</h2>",
-        "Le Pays du Test</h2>",
-        "Other Organizations</h2>",
-        "World Anvil Articles</h2>",
+    assert "5 organizations · 2 articles" in page
+    labels = [
+        "Noble Houses and Clans",
+        "Military and Security",
+        "Secret Societies",
+        "Other Organizations",
     ]
-    positions = [page.find(heading) for heading in headings]
+    positions = [
+        page.find(f'<span class="orga-category__label">{label}</span>') for label in labels
+    ]
     assert -1 not in positions and positions == sorted(positions)
+    # empty categories are left out, every fold starts closed
+    assert "Governments and Courts" not in page and "Criminal Networks" not in page
+    assert page.count('<details class="orga-category"') == 4 and "<details open" not in page
+    assert 'class="orga-category" id="organisations-military"' in page
+    # counts: military 2 cards, noble 1 card + the mapped article, other 1 card + 1 article
+    assert page.count("2 organizations</span>") == 3 and page.count("1 organization</span>") == 1
+    # inside a group: parent before its child; the mapped article sits in its category,
+    # the unmapped one in « Other », and each shows once
     assert page.find('data-app-organisation="zz-ordre"') < page.find(
         'data-app-organisation="aa-bras"'
     )
-    assert page.find('data-app-organisation="aa-bras"') < page.find("Plain Guild</h3>")
+    assert page.find("Mapped House</h3>") < page.find("Military and Security")
+    assert page.find("Other Organizations") < page.find("Plain Guild</h3>")
+    assert page.count("Plain Guild</h3>") == 1 and page.count("Mapped House</h3>") == 1
+    assert page.find("Seatless Society") > page.find("Other Organizations")
+    assert 'id="organisation-results"' not in page and "World Anvil Articles" not in page
     assert "Part of Zeta Order" in page and "Alphaville" in page and "2 members" in page
-    assert 'id="organisation-results"' not in page  # no second, flat list below
     assert page.count('data-app-organisation="zz-ordre"') == 1
+    assert 'data-disclosure-all="open"' in page
     assert bare_numbers(page) == []
+    assert plain.title in page
+
+
+def test_a_search_in_the_section_is_flat(client: TestClient, db: Session, dm: None) -> None:
+    run_import(db, [("landing.toml", copy.deepcopy(LANDING))])
+    login(client, "maitre")
     found = client.get(
         "/mj/articles?section=organisation&q=alpha",
         headers={"HX-Request": "true", "HX-Target": "article-results"},
     ).text
-    assert 'data-app-organisation="aa-bras"' in found and "Le Pays du Test</h2>" in found
+    assert 'data-app-organisation="aa-bras"' in found
     assert 'data-app-organisation="zz-ordre"' not in found
-    assert "World Anvil Articles" not in found  # no article matches: no second heading
+    assert "<details" not in found and "orga-category" not in found
+
+
+def test_the_fiche_states_its_category(client: TestClient, db: Session, dm: None) -> None:
+    run_import(db, [("landing.toml", copy.deepcopy(LANDING))])
+    login(client, "maitre")
+    page = client.get("/mj/organisations/mm-clan").text
+    assert "Category" in page and "Noble Houses and Clans" in page
+    assert "Category" not in client.get("/mj/organisations/ss-sans-lieu").text
+
+
+def test_players_see_the_categories_of_revealed_organisations_only(
+    client: TestClient, db: Session, dm: None
+) -> None:
+    run_import(db, [("landing.toml", copy.deepcopy(LANDING))])
+    db.execute(
+        update(Organisation).where(Organisation.key == "mm-clan").values(visibility="joueurs")
+    )
+    db.commit()
+    login(client, "alice")
+    page = client.get("/joueur/articles?section=organisation").text
+    assert 'href="/joueur/organisations/mm-clan"' in page
+    assert "Noble Houses and Clans" in page
+    for hidden in ("Military and Security", "Secret Societies", "zz-ordre", "Zeta Order"):
+        assert hidden not in page
+    assert "<details open" not in page and "DM Only" not in page
+    assert "1 organization</span>" in page and "5 organizations" not in page

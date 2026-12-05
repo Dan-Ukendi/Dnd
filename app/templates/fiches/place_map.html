@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb %}
+{% from "components/structure_macros.html" import disclosure_toolbar %}
+{% block title %}{{ map.title }}{% endblock %}
+{% block main_attrs %}data-section="monde" data-desk{% endblock %}
+
+{% macro child_line(child) -%}
+<a href="{{ child.href }}">{{ child.name }}</a>{% if child.people %}<span class="citymap-place__people"> · {{ child.people | join(", ") }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro node_item(node) -%}
+<li class="citymap-place{% if not node.stated %} citymap-place--suggested{% endif %}{% if node.secret %} citymap-place--secret{% endif %}" data-citymap-place="{{ node.key }}">
+  <div class="citymap-place__head">
+    <a class="citymap-place__name" href="{{ node.href }}">{{ node.name }}</a>
+    <span class="pill">{{ node.kind_label }}</span>
+    {% if not node.stated %}<span class="pill pill--muted">Position not stated in the lore</span>{% endif %}
+    {% if node.secret %}<span class="pill pill--warn">Secret</span>{% endif %}
+  </div>
+  {% if node.location %}<p class="citymap-place__line">Where: {{ node.location }}</p>{% endif %}
+  {% if node.people %}<p class="citymap-place__line">People: {{ node.people | join(", ") }}</p>{% endif %}
+  {% if node.note %}<p class="citymap-place__line citymap-place__note">Map note: {{ node.note }}</p>{% endif %}
+  {% if node.layout == "rings" and node.rings %}
+  <div class="citymap-rings">
+    <svg class="citymap-rings__svg" viewBox="0 0 {{ map.ring_size }} {{ map.ring_size }}" role="img" aria-label="Rings of {{ node.name }}, from the outside to the heart">
+      {% for ring in node.rings %}
+      <circle class="citymap-rings__ring" cx="{{ map.ring_size / 2 }}" cy="{{ map.ring_size / 2 }}" r="{{ ring.radius }}"></circle>
+      {% endfor %}
+      {% for ring in node.rings %}
+      <a href="{{ ring.child.href }}"><title>{{ ring.child.name }}{% if ring.child.people %}. People: {{ ring.child.people | join(", ") }}{% endif %}</title><text class="citymap-rings__text" x="{{ map.ring_size / 2 }}" y="{{ ring.text_y }}" text-anchor="middle">{{ ring.child.name }}</text></a>
+      {% endfor %}
+      {% if node.centre %}
+      <a href="{{ node.centre.href }}"><title>{{ node.centre.name }}</title><circle class="citymap-rings__centre" cx="{{ map.ring_size / 2 }}" cy="{{ map.ring_size / 2 }}" r="7"></circle><text class="citymap-rings__text" x="{{ map.ring_size / 2 }}" y="{{ map.ring_size / 2 + 24 }}" text-anchor="middle">{{ node.centre.name }}</text></a>
+      {% endif %}
+    </svg>
+    <ol class="citymap-sub">
+      {% for child in node.children %}<li>{{ child_line(child) }}</li>{% endfor %}
+    </ol>
+  </div>
+  {% elif node.layout == "sequence" and node.children %}
+  <ol class="citymap-seq" aria-label="In order, from the way in">
+    {% for child in node.children %}<li>{{ child_line(child) }}</li>{% endfor %}
+  </ol>
+  {% elif node.children %}
+  <ul class="citymap-sub">
+    {% for child in node.children %}<li>{{ child_line(child) }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if node.texts %}<p class="citymap-place__line citymap-place__texts">Also here, without a page: {{ node.texts | join(", ") }}</p>{% endif %}
+  {% if node.nested %}
+  <ul class="citymap-places citymap-places--nested">
+    {% for inner in node.nested %}{{ node_item(inner) }}{% endfor %}
+  </ul>
+  {% endif %}
+</li>
+{%- endmacro %}
+
+{% block content %}
+<div class="fiche-page citymap" data-section="monde">
+  {{ breadcrumb(map.crumbs) }}
+  <header class="citymap__head">
+    <div>
+      <div class="eyebrow">City Map</div>
+      <h1 class="citymap__title">{{ map.title }}</h1>
+      <p class="citymap__hint">Schematic, not to scale. Seen from the west: north on the left, south on the right. Hover a place for where it stands and who is there; click it to open its page.</p>
+    </div>
+    <div class="citymap__actions">
+      <a class="btn btn--small" href="/mj/lieux/{{ map.place.key }}">Place Page</a>
+      {% if map.has_secrets %}
+      {% if map.secrets %}
+      <a class="btn btn--small" href="/mj/lieux/{{ map.place.key }}/plan" data-citymap-secrets="hide">Hide Secrets</a>
+      {% else %}
+      <a class="btn btn--small" href="/mj/lieux/{{ map.place.key }}/plan?secrets=1" data-citymap-secrets="show">Show Secrets</a>
+      {% endif %}
+      {% endif %}
+    </div>
+  </header>
+  {% if map.secrets %}<p class="citymap__warning">Secrets shown: places and galleries absent from every map in the city. Do not show this screen to the players.</p>{% endif %}
+
+  <figure class="citymap__figure">
+    <div class="citymap__scroll">
+      <svg class="citymap__svg" viewBox="0 0 {{ map.width }} {{ map.height }}" role="img" aria-labelledby="citymap-title citymap-desc">
+        <title id="citymap-title">{{ map.title }}</title>
+        <desc id="citymap-desc">{{ map.summary }}</desc>
+        <defs>
+          <clipPath id="citymap-mountain"><polygon points="{{ map.outline }}"></polygon></clipPath>
+        </defs>
+        <rect class="citymap__sky" x="0" y="0" width="{{ map.width }}" height="{{ map.height }}"></rect>
+        <polygon class="citymap__mountain" points="{{ map.outline }}"></polygon>
+        <g clip-path="url(#citymap-mountain)">
+          {% for tier in map.tiers if not tier.interior %}
+          <rect class="citymap__band{% if tier.odd %} citymap__band--odd{% endif %}" x="{{ tier.left }}" y="{{ tier.top }}" width="{{ tier.width }}" height="{{ tier.height }}"></rect>
+          {% endfor %}
+        </g>
+        <polygon class="citymap__ridge" points="{{ map.outline }}"></polygon>
+
+        <g class="citymap__axis" aria-hidden="true">
+          <line x1="{{ map.plot_left - 45 }}" y1="{{ map.plot_top }}" x2="{{ map.plot_left - 45 }}" y2="{{ map.plot_bottom }}"></line>
+          {% for tick in map.ticks %}
+          <line x1="{{ map.plot_left - 51 }}" y1="{{ tick.y }}" x2="{{ map.plot_left - 39 }}" y2="{{ tick.y }}"></line>
+          <text x="{{ map.plot_left - 56 }}" y="{{ tick.y + 4 }}" text-anchor="end">{{ tick.label }}</text>
+          {% endfor %}
+          <text class="citymap__axis-title" x="{{ map.plot_left - 45 }}" y="{{ map.plot_top - 22 }}" text-anchor="middle">Altitude</text>
+        </g>
+
+        {% for tier in map.tiers %}
+        {% if tier.interior %}
+        <g class="citymap__interior">
+          <rect x="{{ tier.left }}" y="{{ tier.top }}" width="{{ tier.width }}" height="{{ tier.height }}" rx="18"></rect>
+          {% if tier.href %}<a href="{{ tier.href }}">{% endif %}<text class="citymap__interior-name" x="{{ tier.left + 12 }}" y="{{ tier.top + 18 }}">{{ tier.name }} · {{ tier.altitude }}</text>{% if tier.href %}</a>{% endif %}
+        </g>
+        {% else %}
+        <g class="citymap__tier-label">
+          <line x1="{{ map.plot_right }}" y1="{{ tier.label_y }}" x2="{{ map.plot_right + 18 }}" y2="{{ tier.label_y }}"></line>
+          {% if tier.href %}<a href="{{ tier.href }}">{% endif %}<text x="{{ map.plot_right + 24 }}" y="{{ tier.label_y - 2 }}" class="citymap__tier-name">{{ tier.name }}</text>{% if tier.href %}</a>{% endif %}
+          <text x="{{ map.plot_right + 24 }}" y="{{ tier.label_y + 14 }}" class="citymap__tier-altitude">{{ tier.altitude }}</text>
+        </g>
+        {% endif %}
+        {% endfor %}
+
+        <g class="citymap__links">
+          {% for link in map.links %}
+          <path class="citymap__link citymap__link--{{ link.kind }}{% if not link.stated %} citymap__link--suggested{% endif %}{% if link.dashed %} citymap__link--dashed{% endif %}{% if link.secret %} citymap__link--secret{% endif %}" d="{{ link.d }}"><title>{{ link.tooltip }}</title></path>
+          {% endfor %}
+        </g>
+
+        <g class="citymap__notes">
+          {% for text in map.texts %}
+          <text class="citymap__note{% if text.secret %} citymap__note--secret{% endif %}" x="{{ text.x }}" y="{{ text.y }}">{{ text.text }}</text>
+          {% endfor %}
+        </g>
+
+        <g class="citymap__nodes">
+          {% for node in map.nodes %}
+          <a class="citymap__node{% if not node.stated %} citymap__node--suggested{% endif %}{% if node.secret %} citymap__node--secret{% endif %}" href="{{ node.href }}" data-citymap-node="{{ node.key }}">
+            <title>{{ node.tooltip }}</title>
+            <circle cx="{{ node.x }}" cy="{{ node.y }}" r="6"></circle>
+            <text x="{{ node.label_x }}" y="{{ node.label_y }}" text-anchor="{{ node.anchor }}">{{ node.label }}</text>
+          </a>
+          {% endfor %}
+        </g>
+      </svg>
+    </div>
+    <figcaption class="citymap__legend">
+      <ul class="citymap-legend">
+        <li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="citymap-legend__stated" cx="20" cy="8" r="5"></circle></svg>Place, position stated in the lore</li>
+        {% if map.has_suggested %}<li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="citymap-legend__suggested" cx="20" cy="8" r="5"></circle></svg>Position not stated in the lore (a suggestion)</li>{% endif %}
+        {% for kind, label in map.legend_links %}
+        <li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><path class="citymap__link citymap__link--{{ kind }}" d="{% if kind == 'ladder' %}M2 8 L8 3 L14 13 L20 3 L26 13 L32 3 L38 8{% else %}M2 8 L38 8{% endif %}"></path></svg>{{ label }}</li>
+        {% endfor %}
+        {% if map.has_suggested %}<li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><path class="citymap__link citymap__link--path citymap__link--suggested" d="M2 8 L38 8"></path></svg>Link not stated in the lore</li>{% endif %}
+        {% if map.secrets %}<li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="citymap-legend__secret" cx="20" cy="8" r="5"></circle></svg>Secret</li>{% endif %}
+        <li>Dashed rounded area: inside the mountain</li>
+      </ul>
+    </figcaption>
+  </figure>
+
+  {% if map.journey %}
+  {% set j = map.journey %}
+  <details class="citymap-tier citymap-journey">
+    <summary><span class="citymap-tier__name">Getting There</span><span class="citymap-tier__meta">From {{ j.start_name }} · {{ j.total_label }}</span></summary>
+    <div class="citymap-tier__body">
+      {% if j.summary %}<p class="citymap-place__line">{{ j.summary }}</p>{% endif %}
+      <div class="citymap__scroll">
+        <svg class="citymap-journey__svg" viewBox="0 0 1000 120" role="img" aria-label="The road from {{ j.start_name }} to {{ j.end_name }}, {{ j.total_label }}">
+          <line class="citymap-journey__road" x1="{{ j.stops[0] }}" y1="60" x2="{{ j.stops[-1] }}" y2="60"></line>
+          {% for leg in j.legs %}
+          <g class="citymap-journey__leg{% if loop.index is even %} citymap-journey__leg--even{% endif %}">
+            <rect x="{{ leg.x }}" y="52" width="{{ leg.width }}" height="16"></rect>
+            <text x="{{ leg.text_x }}" y="{{ 40 if loop.index is odd else 92 }}" text-anchor="{{ leg.anchor }}">{{ leg.label }}</text>
+            <text class="citymap-journey__days" x="{{ leg.text_x }}" y="{{ 24 if loop.index is odd else 108 }}" text-anchor="{{ leg.anchor }}">{{ leg.days_label }}</text>
+          </g>
+          {% endfor %}
+          {% for stop in j.stops %}<circle class="citymap-journey__stop" cx="{{ stop }}" cy="60" r="5"></circle>{% endfor %}
+        </svg>
+      </div>
+      <ol class="citymap-seq">
+        <li>{% if j.start_href %}<a href="{{ j.start_href }}">{{ j.start_name }}</a>{% else %}{{ j.start_name }}{% endif %}</li>
+        {% for leg in j.legs %}
+        <li>{{ leg.label }} ({{ leg.days_label }}){% if leg.href %}, through <a href="{{ leg.href }}">{{ leg.place_name }}</a>{% endif %}{% if leg.note %}: {{ leg.note }}{% endif %}</li>
+        {% endfor %}
+        <li>{% if j.end_href %}<a href="{{ j.end_href }}">{{ j.end_name }}</a>{% else %}{{ j.end_name }}{% endif %}</li>
+      </ol>
+    </div>
+  </details>
+  {% endif %}
+
+  <section class="citymap__tiers" aria-labelledby="citymap-tiers-title">
+    <h2 class="fiche-section__title" id="citymap-tiers-title">Places by Tier</h2>
+    {{ disclosure_toolbar("citymap-tiers", "Tiers of the map") }}
+    <div id="citymap-tiers">
+      {% for panel in map.panels %}
+      <details class="citymap-tier" id="tier-{{ panel.key }}">
+        <summary>
+          <span class="citymap-tier__name">{{ panel.name }}</span>
+          <span class="citymap-tier__meta">{% if panel.altitude %}{{ panel.altitude }} · {% endif %}{{ panel.count_label }}</span>
+        </summary>
+        <div class="citymap-tier__body">
+          {% if panel.href %}<p class="citymap-place__line"><a href="{{ panel.href }}">Open the page of {{ panel.name }}</a></p>{% endif %}
+          <ul class="citymap-places">
+            {% for node in panel.nodes %}{{ node_item(node) }}{% endfor %}
+          </ul>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

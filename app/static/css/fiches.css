@@ -307,3 +307,56 @@
 .site-footer a:focus-visible {
   color: var(--gold-bright);
 }
+
+/* ==== Place page tabs (PLACE, 2026-12-05) ====
+   Tabs Description / Inhabitants / Districts | Architecture | Places Within / About / Intrigue;
+   each tab holds closed folds built on the `.place-card` look of structure.css. */
+.tabs--place {
+  margin-top: 1.25rem;
+}
+
+.place-tab {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.place-tab > .structure-toolbar {
+  justify-self: end;
+}
+
+.fiche-section > .place-fold {
+  margin-bottom: 0.75rem;
+}
+
+.place-fold__body > .prose {
+  max-width: 68ch;
+}
+
+.place-fold--leaf {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 3.5rem;
+  padding: 0.6rem 1rem;
+}
+
+.place-fold-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-occupants {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 40rem) {
+  .place-fold--leaf {
+    flex-wrap: wrap;
+  }
+}
+/* ==== end Place page tabs ==== */

@@ -830,3 +830,48 @@
     transform: none;
   }
 }
+
+/* ===== One-page lore story (DM, 2026-12-05): every part on the story page ===== */
+.lore-contents {
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.8rem;
+}
+
+.lore-contents__summary {
+  cursor: pointer;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.lore-contents[open] .lore-contents__summary {
+  margin-bottom: 0.6rem;
+}
+
+.lore-story {
+  display: grid;
+  gap: 2.5rem;
+  max-width: 46rem;
+}
+
+.lore-story .lore-part {
+  scroll-margin-top: calc(var(--header-height, 4rem) + 1rem);
+}
+
+.lore-part__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+
+.lore-part__row .lore-part__title {
+  flex: 1 1 auto;
+}
+
+.lore-part__row .lore-parts__tools {
+  padding: 0;
+}

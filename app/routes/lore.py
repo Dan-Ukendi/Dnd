@@ -223,7 +223,8 @@ def _part_view(
     return {
         "entry": entry,
         "index": index,
-        "href": f"{story_href}/parties/{index}",
+        "href": f"{story_href}#partie-{index}",
+        "anchor": f"partie-{index}",
         "date": date,
         "label": service.date_label(date, eras) if date.dated else "",
         "event": event,
@@ -236,7 +237,6 @@ def _story_context(
     story: LoreStory,
     scope: service.Scope,
     render_context: RenderContext,
-    part_number: int,
 ) -> dict[str, Any]:
     eras = era_views(db)
     view = service.story_view(db, story, scope, eras)
@@ -245,10 +245,8 @@ def _story_context(
         _part_view(entry, index, view.href, scope, by_slug)
         for index, entry in enumerate(view.parts, start=1)
     ]
-    if parts and not 1 <= part_number <= len(parts):
-        raise HTTPException(status_code=404)
-    current = parts[part_number - 1] if parts else None
-    text = entry_text(current["entry"], render_context) if current else None
+    for part in parts:
+        part["text"] = entry_text(part["entry"], render_context)
     legend = story.legend if story.kind == service.BOOK else None
     context: dict[str, Any] = {
         "dm": scope.dm,
@@ -256,10 +254,6 @@ def _story_context(
         "view": view,
         "story": story,
         "parts": parts,
-        "current": current,
-        "text": text,
-        "previous": parts[part_number - 2] if current and part_number > 1 else None,
-        "next": parts[part_number] if current and part_number < len(parts) else None,
         "description_html": render_bbcode(story.description, render_context)
         if story.description.strip()
         else Markup(""),
@@ -299,7 +293,6 @@ def _story_page(
     db: DbSession,
     story_id: int,
     kind: str,
-    part: int,
     player: User | None,
 ) -> Response:
     scope = _scope(db, player)
@@ -311,59 +304,63 @@ def _story_page(
         if player is None
         else player_render_context(db, player, current=story.wa_article_id)
     )
-    return render(
-        request, "lore/story.html", _story_context(db, story, scope, render_context, part)
-    )
+    return render(request, "lore/story.html", _story_context(db, story, scope, render_context))
+
+
+def _part_redirect(
+    db: DbSession, story_id: int, kind: str, part: int, player: User | None
+) -> Response:
+    """Old part URL: 303 to the story page anchor, after checking the viewer may see it."""
+    scope = _scope(db, player)
+    story = service.get_story(db, story_id, kind, scope)
+    if story is None:
+        raise HTTPException(status_code=404)
+    count = len(service.story_parts(db, story, scope))
+    if not 1 <= part <= count:
+        raise HTTPException(status_code=404)
+    return RedirectResponse(f"{service.story_href(story, scope)}#partie-{part}", status_code=303)
 
 
 @dm_router.get("/lore/recits/{story_id}")
 def dm_legend(request: Request, story_id: int, db: DbSession, dm: CurrentDm) -> Response:
-    return _story_page(request, db, story_id, service.LEGEND, 1, None)
+    return _story_page(request, db, story_id, service.LEGEND, None)
 
 
 @dm_router.get("/lore/recits/{story_id}/parties/{part}")
-def dm_legend_part(
-    request: Request, story_id: int, part: int, db: DbSession, dm: CurrentDm
-) -> Response:
-    return _story_page(request, db, story_id, service.LEGEND, part, None)
+def dm_legend_part(story_id: int, part: int, db: DbSession, dm: CurrentDm) -> Response:
+    return _part_redirect(db, story_id, service.LEGEND, part, None)
 
 
 @dm_router.get("/lore/ouvrages/{story_id}")
 def dm_book(request: Request, story_id: int, db: DbSession, dm: CurrentDm) -> Response:
-    return _story_page(request, db, story_id, service.BOOK, 1, None)
+    return _story_page(request, db, story_id, service.BOOK, None)
 
 
 @dm_router.get("/lore/ouvrages/{story_id}/parties/{part}")
-def dm_book_part(
-    request: Request, story_id: int, part: int, db: DbSession, dm: CurrentDm
-) -> Response:
-    return _story_page(request, db, story_id, service.BOOK, part, None)
+def dm_book_part(story_id: int, part: int, db: DbSession, dm: CurrentDm) -> Response:
+    return _part_redirect(db, story_id, service.BOOK, part, None)
 
 
 @player_router.get("/lore/recits/{story_id}")
 def player_legend(
     request: Request, story_id: int, db: DbSession, player: CurrentPlayer
 ) -> Response:
-    return _story_page(request, db, story_id, service.LEGEND, 1, player)
+    return _story_page(request, db, story_id, service.LEGEND, player)
 
 
 @player_router.get("/lore/recits/{story_id}/parties/{part}")
-def player_legend_part(
-    request: Request, story_id: int, part: int, db: DbSession, player: CurrentPlayer
-) -> Response:
-    return _story_page(request, db, story_id, service.LEGEND, part, player)
+def player_legend_part(story_id: int, part: int, db: DbSession, player: CurrentPlayer) -> Response:
+    return _part_redirect(db, story_id, service.LEGEND, part, player)
 
 
 @player_router.get("/lore/ouvrages/{story_id}")
 def player_book(request: Request, story_id: int, db: DbSession, player: CurrentPlayer) -> Response:
-    return _story_page(request, db, story_id, service.BOOK, 1, player)
+    return _story_page(request, db, story_id, service.BOOK, player)
 
 
 @player_router.get("/lore/ouvrages/{story_id}/parties/{part}")
-def player_book_part(
-    request: Request, story_id: int, part: int, db: DbSession, player: CurrentPlayer
-) -> Response:
-    return _story_page(request, db, story_id, service.BOOK, part, player)
+def player_book_part(story_id: int, part: int, db: DbSession, player: CurrentPlayer) -> Response:
+    return _part_redirect(db, story_id, service.BOOK, part, player)
 
 
 @player_router.get("/lore/{entry_id:int}")
@@ -375,7 +372,7 @@ def player_entry(request: Request, entry_id: int, db: DbSession, player: Current
     parts = service.story_parts(db, entry.story, scope)
     index = parts.index(entry) + 1
     href = service.story_href(entry.story, scope)
-    return RedirectResponse(f"{href}/parties/{index}", status_code=303)
+    return RedirectResponse(f"{href}#partie-{index}", status_code=303)
 
 
 @dm_router.get("/lore/{entry_id:int}")
@@ -517,7 +514,9 @@ def move_entry(
     entry = _get_dm_entry(db, entry_id)
     service.move_entry(db, entry, -1 if sens == "haut" else 1)
     if entry.story is not None:
-        target = f"{service.story_href(entry.story, service.DM_SCOPE)}#parties"
+        parts = service.story_parts(db, entry.story, service.DM_SCOPE)
+        anchor = f"partie-{parts.index(entry) + 1}" if entry in parts else "sommaire"
+        target = f"{service.story_href(entry.story, service.DM_SCOPE)}#{anchor}"
     else:
         target = f"/mj/articles/{entry.wa_article_id}#sections"
     return RedirectResponse(target, status_code=303)

@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     HOUSEHOLD_ROLES,
+    ORGANISATION_CATEGORIES,
     PERSON_CATEGORIES,
     PLACE_KINDS,
+    SECTION_TABS,
     STRUCTURE_VISIBILITIES,
     FicheSection,
     Npc,
@@ -30,7 +32,7 @@ from app.services.structure_excerpts import AnchorStatus, find_excerpt
 
 DOCUMENT_SECTIONS = ("statblocks", "organisations", "places", "npcs", "roles", "positions")
 NPC_SECTIONS = frozenset({"statblocks", "npcs", "roles"})
-SECTION_KEYS = frozenset({"title", "text", "visibility"})
+SECTION_KEYS = frozenset({"title", "text", "visibility", "tab"})
 RELATION_KEYS = frozenset({"npc", "article", "article_id", "label", "reverse_label", "visibility"})
 SECRET_TITLES = frozenset({"secret", "secrets", "secret (mj)", "accroches"})
 KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -43,6 +45,7 @@ ORGANISATION_KEYS = frozenset(
         "previous_keys",
         "name",
         "kind",
+        "category",
         "tagline",
         "parent",
         "place",
@@ -215,6 +218,7 @@ STAT_LIMITS = {
 ORGANISATION_COLUMNS = (
     "name",
     "kind",
+    "category",
     "tagline",
     "description",
     "parent_id",
@@ -320,7 +324,7 @@ class _Entry:
     position: int
     values: dict[str, Any] = field(default_factory=dict)
     refs: dict[str, str] = field(default_factory=dict)
-    sections: list[tuple[str, str, str]] | None = None
+    sections: list[tuple[str, str, str, str]] | None = None
     relations: list[dict[str, Any]] = field(default_factory=list)
     previous: list[str] = field(default_factory=list)
     renamed_from: str = ""
@@ -453,7 +457,7 @@ def _sections(entry: _Entry) -> None:
         entry.errors.append("'sections' must be an array of tables")
         entry.sections = []
         return
-    sections: list[tuple[str, str, str]] = []
+    sections: list[tuple[str, str, str, str]] = []
     for index, item in enumerate(raw, start=1):
         unknown = sorted(set(item) - SECTION_KEYS)
         if unknown:
@@ -470,7 +474,10 @@ def _sections(entry: _Entry) -> None:
         visibility = _visibility(entry, item.get("visibility"), "joueurs")
         if title.casefold() in SECRET_TITLES:
             visibility = "mj"
-        sections.append((title, (item.get("text") or "").strip(), visibility))
+        tab = _text(item, "tab") or ""
+        if tab and tab not in SECTION_TABS:
+            entry.errors.append(f"section {index}: tab must be one of {', '.join(SECTION_TABS)}")
+        sections.append((title, (item.get("text") or "").strip(), visibility, tab))
     entry.sections = sections
 
 
@@ -518,10 +525,14 @@ def _prepare_organisation(entry: _Entry, articles: _Articles) -> None:
     name = _text(data, "name")
     if name is None:
         entry.errors.append("'name' is required")
+    category = _text(data, "category") or ""
+    if category and category not in ORGANISATION_CATEGORIES:
+        entry.errors.append(f"category must be one of {', '.join(ORGANISATION_CATEGORIES)}")
     entry.values.update(
         {
             "name": name or "",
             "kind": _text(data, "kind") or "",
+            "category": category,
             "tagline": _text(data, "tagline") or "",
             "description": _text(data, "description") or "",
             "wa_article_id": articles.resolve(entry, "article"),
@@ -1059,18 +1070,19 @@ def _replace_sections(
             )
         )
         wanted = entry.sections or []
-        if [(item.title, item.text, item.visibility) for item in current] == wanted:
+        if [(item.title, item.text, item.visibility, item.tab) for item in current] == wanted:
             continue
         for item in current:
             db.delete(item)
         db.flush()
-        for index, (title, text, visibility) in enumerate(wanted):
+        for index, (title, text, visibility, tab) in enumerate(wanted):
             db.add(
                 FicheSection(
                     **{column: row.id},
                     title=title,
                     text=text,
                     visibility=visibility,
+                    tab=tab,
                     position=index,
                 )
             )

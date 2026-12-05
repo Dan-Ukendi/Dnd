@@ -481,7 +481,7 @@ def test_dm_organisation_page_has_territory_and_hierarchy_tabs(
     assert "Réceptionniste" in page
     assert "Branche présentée" in page
     assert 'role="tree"' in page and 'role="treeitem"' in page and 'role="group"' in page
-    assert 'aria-expanded="true"' in page and 'aria-level="2"' in page
+    assert 'aria-expanded="false"' in page and 'aria-level="2"' in page
     assert "Top</h3>" in page and "No Superior Set</h3>" in page
     assert ">Territory</button>" in page and ">Hierarchy</button>" in page
     assert bare_numbers(page) == []

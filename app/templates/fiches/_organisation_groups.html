@@ -1,27 +1,54 @@
-{# Landing view of the Organisation section: the app organisations (organisations.OrganisationGroup),
-   one group per territory, a parent right before its children; same card look as a World Anvil
-   organisation. Rendered inside #article-results, so the HTMX search refreshes it too. #}
+{# Landing view of the Organisation section. `organisation_groups` = organisations.CategoryGroup list
+   (menu order, « Other Organizations » last, empty ones already left out). Every group is a CLOSED
+   <details>; the app cards come in the order territory, city, parent before children, then the World
+   Anvil articles filed under that category. A search (`q`) shows the cards flat instead, no fold.
+   The includer may set `org_articles` (the articles to file: DM list) and `org_player` (player pages). #}
 {% from "components/icons.html" import section_icon %}
-{% for group in organisation_groups %}
-<h2 class="section-group__title" id="organisations-{{ loop.index }}">{{ group.label }}</h2>
-<ul class="card-grid stagger" aria-labelledby="organisations-{{ loop.index }}">
-  {% for item in group.cards %}
-  <li>
-    <a class="card" href="{{ item.href }}" data-section="organisation" data-app-organisation="{{ item.key }}">
-      <div class="card__media"><div class="placeholder" aria-hidden="true">{{ section_icon("organisation") }}</div></div>
-      <div class="card__body">
-        <h3 class="card__title">{{ item.name }}</h3>
-        <p class="card__subtitle">{{ item.tagline or item.kind or "Organization" }}</p>
-        <div class="card__meta">
-          {% if item.kind %}<span class="pill">{{ item.kind }}</span>{% endif %}
-          {% if item.city %}<span class="pill pill--muted">{{ item.city }}</span>{% endif %}
-          {% if item.parent %}<span class="pill pill--muted">Part of {{ item.parent }}</span>{% endif %}
-          {% if item.members %}<span class="pill pill--muted">{{ item.members }} member{{ "s" if item.members != 1 }}</span>{% endif %}
-          {% if item.visibility == "mj" %}<span class="pill pill--muted">DM Only</span>{% endif %}
-        </div>
+{% from "components/ui.html" import card as article_card %}
+{% from "components/structure_macros.html" import disclosure_toolbar %}
+{% set org_articles = org_articles if org_articles is defined else [] %}
+{% set org_player = org_player if org_player is defined else False %}
+{% set org_search = q is defined and q %}
+{% macro org_card(item) -%}
+<li>
+  <a class="card" href="{{ item.href }}" data-section="organisation" data-app-organisation="{{ item.key }}">
+    <div class="card__media"><div class="placeholder" aria-hidden="true">{{ section_icon("organisation") }}</div></div>
+    <div class="card__body">
+      <h3 class="card__title">{{ item.name }}</h3>
+      <p class="card__subtitle">{{ item.tagline or item.kind or "Organization" }}</p>
+      <div class="card__meta">
+        {% if item.kind %}<span class="pill">{{ item.kind }}</span>{% endif %}
+        {% if item.group %}<span class="pill pill--muted">{{ item.group }}</span>{% endif %}
+        {% if item.city %}<span class="pill pill--muted">{{ item.city }}</span>{% endif %}
+        {% if item.parent %}<span class="pill pill--muted">Part of {{ item.parent }}</span>{% endif %}
+        {% if item.members %}<span class="pill pill--muted">{{ item.members }} member{{ "s" if item.members != 1 }}</span>{% endif %}
+        {% if item.visibility == "mj" %}<span class="pill pill--muted">DM Only</span>{% endif %}
       </div>
-    </a>
-  </li>
-  {% endfor %}
+    </div>
+  </a>
+</li>
+{%- endmacro %}
+{% if org_search %}
+<ul class="card-grid stagger" aria-label="Organizations">
+  {% for group in organisation_groups %}{% for item in group.cards %}{{ org_card(item) }}{% endfor %}{% endfor %}
 </ul>
-{% endfor %}
+{% else %}
+{% set mapped_ids = [] %}
+{% for group in organisation_groups %}{% for wa_id in group.article_ids %}{% set _ = mapped_ids.append(wa_id) %}{% endfor %}{% endfor %}
+{% if organisation_groups %}{{ disclosure_toolbar("organisation-menu", "Organization categories") }}{% endif %}
+<div id="organisation-menu" class="orga-menu">
+  {% for group in organisation_groups %}
+  {% set filed = (org_articles | rejectattr("wa_id", "in", mapped_ids) | list) if group.takes_unmapped else (org_articles | selectattr("wa_id", "in", group.article_ids) | list) %}
+  {% set total = group.cards | length + filed | length %}
+  <details class="orga-category" id="organisations-{{ group.key or 'autres' }}" data-organisation-category="{{ group.key }}">
+    <summary class="orga-category__summary"><span class="orga-category__label">{{ group.label }}</span> <span class="pill pill--muted">{{ total }} organization{{ "s" if total != 1 }}</span></summary>
+    <ul class="card-grid stagger" aria-label="{{ group.label }}">
+      {% for item in group.cards %}{{ org_card(item) }}{% endfor %}
+      {% for article in filed %}
+      <li>{{ article_card(article, "/mj/articles/" ~ article.wa_id, False, person_badges.get(article.wa_id, []) if person_badges is defined else none) }}</li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endfor %}
+</div>
+{% endif %}

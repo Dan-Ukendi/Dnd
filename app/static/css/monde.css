@@ -250,3 +250,468 @@
   --place-cols-offset: 24rem;
   margin-top: 0.5rem;
 }
+
+/* ---------------------------------------------------------------------------------------------
+   City Map (team 3, MAP): `fiches/place_map.html`, DM only, `/mj/lieux/<key>/plan`.
+   An inline SVG elevation (classes only: CSP) + one closed fold per tier. Classes `citymap*`.
+   --------------------------------------------------------------------------------------------- */
+
+.citymap__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.citymap__title {
+  margin: 0.1rem 0 0.25rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  color: var(--parchment);
+}
+
+.citymap__hint {
+  margin: 0;
+  max-width: 62rem;
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+}
+
+.citymap__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.citymap__warning {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  color: var(--danger);
+  font-size: var(--text-small);
+}
+
+.citymap__figure {
+  margin: 0 0 1.25rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius-lg);
+  background: var(--ebony-1);
+  overflow: hidden;
+}
+
+/* Phones: the drawing keeps a readable size and scrolls sideways. */
+.citymap__scroll {
+  overflow-x: auto;
+}
+
+.citymap__svg {
+  display: block;
+  width: 100%;
+  min-width: 58rem;
+  height: auto;
+  font-family: var(--font-ui);
+}
+
+.citymap__sky {
+  fill: var(--ebony-1);
+}
+
+.citymap__mountain {
+  fill: var(--ebony-3);
+}
+
+.citymap__ridge {
+  fill: none;
+  stroke: var(--parchment-faint);
+  stroke-width: 1.5;
+}
+
+.citymap__band {
+  fill: rgba(79, 122, 112, 0.16);
+  stroke: var(--gold-hair);
+  stroke-width: 1;
+}
+
+.citymap__band--odd {
+  fill: rgba(201, 162, 75, 0.09);
+}
+
+.citymap__axis line {
+  stroke: var(--parchment-faint);
+  stroke-width: 1;
+}
+
+.citymap__axis text,
+.citymap__tier-altitude {
+  fill: var(--parchment-faint);
+  font-size: 13px;
+}
+
+.citymap__axis-title {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.citymap__tier-label line {
+  stroke: var(--gold-line);
+  stroke-width: 1;
+}
+
+.citymap__tier-name {
+  fill: var(--gold);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.citymap__interior rect {
+  fill: rgba(14, 13, 12, 0.45);
+  stroke: var(--section-monde-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 7 5;
+}
+
+.citymap__interior-name {
+  fill: var(--section-monde-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.citymap__link {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.citymap__link--ladder {
+  stroke: var(--parchment);
+  stroke-width: 1.8;
+}
+
+.citymap__link--cable {
+  stroke: var(--gold);
+  stroke-width: 1.5;
+}
+
+.citymap__link--ramp {
+  stroke: var(--section-aventure-text);
+  stroke-dasharray: 2 5;
+}
+
+.citymap__link--bridge {
+  stroke: var(--parchment-dim);
+  stroke-width: 3;
+}
+
+.citymap__link--walkway {
+  stroke: var(--section-aventure-text);
+  stroke-width: 1.2;
+}
+
+.citymap__link--gallery {
+  stroke: var(--section-monde-text);
+}
+
+.citymap__link--path {
+  stroke: var(--parchment-dim);
+  stroke-width: 1.4;
+}
+
+.citymap__link--road {
+  stroke: var(--parchment-dim);
+  stroke-width: 4;
+}
+
+.citymap__link--suggested {
+  stroke-dasharray: 6 5;
+  opacity: 0.75;
+}
+
+.citymap__link--dashed {
+  stroke-dasharray: 9 6;
+}
+
+.citymap__link--secret,
+.citymap-legend__secret {
+  stroke: var(--danger);
+  stroke-dasharray: 3 4;
+}
+
+.citymap__note {
+  fill: var(--parchment-faint);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.citymap__note--secret {
+  fill: var(--danger);
+}
+
+.citymap__node circle,
+.citymap-legend__stated {
+  fill: var(--gold);
+  stroke: var(--ebony-0);
+  stroke-width: 2;
+}
+
+.citymap__node text {
+  fill: var(--parchment);
+  font-size: 13px;
+  paint-order: stroke;
+  stroke: var(--ebony-1);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.citymap__node--suggested circle,
+.citymap-legend__suggested {
+  fill: var(--ebony-2);
+  stroke: var(--gold);
+  stroke-width: 1.6;
+  stroke-dasharray: 3 2.5;
+}
+
+.citymap__node--suggested text {
+  fill: var(--parchment-dim);
+}
+
+.citymap__node--secret circle,
+.citymap-legend__secret {
+  fill: var(--ebony-0);
+  stroke: var(--danger);
+  stroke-width: 2;
+}
+
+.citymap__node--secret text {
+  fill: var(--danger);
+}
+
+.citymap__node:hover circle,
+.citymap__node:focus-visible circle {
+  fill: var(--gold-bright);
+  stroke: var(--parchment);
+}
+
+.citymap__node:hover text,
+.citymap__node:focus-visible text {
+  fill: var(--gold-bright);
+  text-decoration: underline;
+}
+
+.citymap__node:focus-visible {
+  outline: none;
+}
+
+.citymap__legend {
+  padding: 0.6rem 0.9rem;
+  border-top: 1px solid var(--gold-hair);
+}
+
+.citymap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+}
+
+.citymap-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.citymap-legend__swatch {
+  width: 2.5rem;
+  height: 1rem;
+  flex: none;
+}
+
+.citymap__tiers {
+  margin-top: 1rem;
+}
+
+.citymap-tier {
+  margin: 0 0 0.5rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-2);
+}
+
+.citymap-tier > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 0.9rem;
+  cursor: pointer;
+}
+
+.citymap-tier__name {
+  color: var(--parchment);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.citymap-tier__meta {
+  color: var(--parchment-faint);
+  font-size: var(--text-small);
+}
+
+.citymap-tier__body {
+  padding: 0.25rem 0.9rem 0.9rem;
+}
+
+.citymap-journey {
+  margin-bottom: 1rem;
+}
+
+.citymap-journey__svg {
+  display: block;
+  width: 100%;
+  min-width: 40rem;
+  height: auto;
+  font-family: var(--font-ui);
+}
+
+.citymap-journey__road {
+  stroke: var(--parchment-faint);
+  stroke-width: 2;
+}
+
+.citymap-journey__leg rect {
+  fill: rgba(201, 162, 75, 0.35);
+}
+
+.citymap-journey__leg--even rect {
+  fill: rgba(79, 122, 112, 0.5);
+}
+
+.citymap-journey__leg text {
+  fill: var(--parchment);
+  font-size: 13px;
+}
+
+.citymap-journey__leg .citymap-journey__days {
+  fill: var(--parchment-faint);
+  font-size: 12px;
+}
+
+.citymap-journey__stop {
+  fill: var(--gold);
+  stroke: var(--ebony-0);
+  stroke-width: 2;
+}
+
+.citymap-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.citymap-places--nested {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0.5rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--gold-hair);
+}
+
+.citymap-place {
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-1);
+}
+
+.citymap-place--suggested {
+  border-style: dashed;
+}
+
+.citymap-place--secret {
+  border-color: var(--danger);
+}
+
+.citymap-place__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+}
+
+.citymap-place__name {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.citymap-place__line {
+  margin: 0.3rem 0 0;
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.citymap-place__note {
+  color: var(--parchment-faint);
+  font-style: italic;
+}
+
+.citymap-place__people {
+  color: var(--parchment-faint);
+}
+
+.citymap-sub,
+.citymap-seq {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  font-size: var(--text-small);
+}
+
+.citymap-sub li,
+.citymap-seq li {
+  margin: 0.15rem 0;
+}
+
+.citymap-seq li::marker {
+  color: var(--gold);
+}
+
+.citymap-rings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.citymap-rings__svg {
+  width: 13rem;
+  height: 13rem;
+  flex: none;
+  font-family: var(--font-ui);
+}
+
+.citymap-rings__ring {
+  fill: rgba(201, 162, 75, 0.07);
+  stroke: var(--gold-line);
+  stroke-width: 1.5;
+}
+
+.citymap-rings__centre {
+  fill: var(--gold);
+}
+
+.citymap-rings__text {
+  fill: var(--parchment);
+  font-size: 11px;
+}
+/* End of the City Map block. */

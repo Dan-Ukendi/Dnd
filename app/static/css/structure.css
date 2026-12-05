@@ -673,3 +673,40 @@ a.tree__name:hover {
     transition: none;
   }
 }
+
+/* ---- Organisation menu by category (orga-): closed folds on the Organisation section ---- */
+.orga-menu {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 0.8rem 1.4rem;
+}
+
+.orga-category {
+  border: 1px solid var(--gold-hair);
+  border-radius: 0.6rem;
+  background: var(--surface, transparent);
+}
+
+.orga-category__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 0.9rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.orga-category__summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.orga-category[open] > .orga-category__summary {
+  border-bottom: 1px solid var(--gold-hair);
+}
+
+.orga-category > .card-grid {
+  padding: 0.8rem 0.9rem 1rem;
+  margin: 0;
+}

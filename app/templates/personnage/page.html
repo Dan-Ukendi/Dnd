@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import section_icon, ui %}
 {% from "components/ui.html" import page_head, breadcrumb, empty_state, map_banner, person_card, faces %}
+{% from "components/structure_macros.html" import disclosure_toolbar %}
 {% macro people_search(tag_key, label) -%}
 <form method="get" action="/mj/articles" class="toolbar reveal reveal-delay-1" role="search"
   hx-get="/mj/articles" hx-target="#person-results" hx-select="#person-results" hx-swap="outerHTML" hx-push-url="true"
@@ -76,6 +77,45 @@
   </a>
   {% endfor %}
 </nav>
+{% if dm and person_groups %}
+{# DM ONLY (person_groups.dm_menu, never built for players). Every group starts CLOSED; a link to
+   #groupe-<key> opens that one group. #}
+<section class="people-groups" aria-labelledby="people-groups-title">
+  <div class="people-groups__head">
+    <h2 id="people-groups-title" class="people-groups__title">People by Connection</h2>
+    <span class="pill pill--muted">DM Only</span>
+    {{ disclosure_toolbar("people-groups", "Every people group") }}
+  </div>
+  <div id="people-groups" class="people-groups__body">
+    {% for block in person_groups %}
+    <h3 class="people-groups__heading">{{ block.label }}</h3>
+    <div class="people-groups__list" data-group-kind="{{ block.key }}">
+      {% for group in block.groups %}
+      <details class="people-group" id="{{ group.anchor }}" data-person-group="{{ group.key }}">
+        <summary class="people-group__summary">
+          <span class="people-group__name">{{ group.name }}</span>
+          <span class="pill pill--muted">{{ group.count_label }}</span>
+        </summary>
+        <div class="people-group__inside">
+          {% if group.description or group.source_href %}
+          <p class="people-group__lead">
+            {%- if group.description %}{{ group.description }}{% endif %}
+            {%- if group.source_href %}{% if group.description %} {% endif %}<a href="{{ group.source_href }}">Open {{ group.source_label }}</a>{% endif -%}
+          </p>
+          {% endif %}
+          <ul class="card-grid" aria-label="{{ group.name }}">
+            {% for entry in group.entries %}
+            <li>{{ person_card(entry) }}{% if entry.article and entry.role %}<p class="people-group__note">{{ entry.role }}</p>{% endif %}</li>
+            {% endfor %}
+          </ul>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% else %}
 <nav class="lore-filters tag-bar reveal reveal-delay-1" aria-label="Change tag">
   {% for tile in tiles %}

@@ -5,8 +5,9 @@
    the style of the organisation place cards. A place that holds others is a `<details
    class="place-card">` (territories first, then cities, districts, buildings, rooms…); its
    « New scene » pill is a link inside the summary, so a click on it opens the scene desk and
-   never folds the row. A place with nothing inside is one plain row, all of it a link. The way
-   to the party (or to `?dans=<key>`, then selected) is unfolded when the page opens. A place
+   never folds the row. A place with nothing inside is one plain row, all of it a link. Every
+   node starts CLOSED (DM rule): only `?dans=<key>` unfolds the way to that place, selected. The
+   place of the latest scene only carries the « Current place » mark. A place
    without stored description is only dimmed (the coverage page lists them).
    The battle wizard reuses this partial: it passes `places_url` (the page that answers the
    search), `place_base` (where a place leads), `place_action` (the words of that link) and

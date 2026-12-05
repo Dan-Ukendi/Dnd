@@ -32,6 +32,9 @@ from app.db import get_engine, get_session_factory, reset_engine  # noqa: E402
 from app.services import linking  # noqa: E402
 
 TABLES = (
+    "person_group_members",
+    "person_groups",
+    "place_maps",
     "recap_lines",
     "recap_moment_people",
     "recap_moments",

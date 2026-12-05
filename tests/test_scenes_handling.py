@@ -257,9 +257,9 @@ def test_tree_is_quiet_and_leads_to_the_party(db: Session, client: TestClient) -
     _done(db, deep)
     roots = si.place_tree(db)
     town = roots[0].children[0]
-    # Inside a place, the order of `place_sort_key`; only the way to the party is unfolded.
+    # Inside a place, the order of `place_sort_key`; nothing is unfolded (DM rule: closed).
     assert [node.row.place.key for node in town.children] == ["aaa", "well", "hall", "zzz"]
-    assert town.open and town.children[3].open and not town.children[0].open
+    assert not town.open and not town.children[3].open and not town.children[0].open
     assert town.children[3].children[0].here
     page = client.get("/mj/scenes").text
     tree = page.split('id="place-tree"')[1].split("scene-home__foot")[0]

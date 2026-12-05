@@ -1,6 +1,9 @@
 {% from "components/icons.html" import ui %}
-<details class="chrono-filters reveal reveal-delay-1" data-filters-panel{% if filters.active %} data-active open{% endif %}>
-  <summary>{{ ui("filter") }}Filters{% if filters.active %}<span class="chrono-filters__badge">active</span>{% endif %} {{ ui("chevron") }}</summary>
+{# A fold on phones (a static panel from 64rem): closed on page load even when filters are set
+   (DM rule); the summary says how many are active instead. #}
+{% set active_count = filters.params() | length %}
+<details class="chrono-filters reveal reveal-delay-1" data-filters-panel{% if filters.active %} data-active{% endif %}>
+  <summary>{{ ui("filter") }}Filters{% if active_count %}<span class="chrono-filters__badge">· {{ active_count }} active</span>{% endif %} {{ ui("chevron") }}</summary>
   <form method="get" action="{{ base }}" class="chrono-filters__form" role="search">
     <div class="search-field chrono-filters__search">
       {{ ui("search") }}

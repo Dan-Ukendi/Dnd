@@ -18,8 +18,14 @@ from app.models import (
     SceneSettings,
     StatBlock,
 )
+from app.services import place_maps
 from app.services.structures import (
     KIND_LABELS,
+    TAB_ABOUT,
+    TAB_DESCRIPTION,
+    TAB_INHABITANTS,
+    TAB_INTRIGUE,
+    TAB_WITHIN,
     Building,
     Hierarchy,
     Inhabitants,
@@ -27,6 +33,7 @@ from app.services.structures import (
     Member,
     Viewer,
     _World,
+    section_tab,
 )
 from app.worldanvil.bbcode import RenderContext, render_plain_text, render_text_blocks
 
@@ -44,6 +51,16 @@ ATTACK_RE = re.compile(
 HIT_RE = re.compile(r"\bHit:")
 BUILDING_KIND = "batiment"
 CITY_KIND = "ville"
+# Place page tabs, in order; the third tab's label depends on the kind of place.
+TAB_LABELS = {
+    TAB_DESCRIPTION: "Description",
+    TAB_INHABITANTS: "Inhabitants",
+    TAB_ABOUT: "About",
+    TAB_INTRIGUE: "Intrigue",
+}
+WITHIN_LABELS = {CITY_KIND: "Districts", BUILDING_KIND: "Architecture"}
+WITHIN_LABEL = "Places Within"
+TAB_ORDER = (TAB_DESCRIPTION, TAB_INHABITANTS, TAB_WITHIN, TAB_ABOUT, TAB_INTRIGUE)
 
 
 @dataclass(frozen=True)
@@ -51,6 +68,9 @@ class SectionView:
     title: str
     html: Markup
     visibility: str
+    # Place page tab (`structures.section_tab`) and the fold's anchor (`partie-<n>`).
+    tab: str = TAB_DESCRIPTION
+    anchor: str = ""
 
 
 @dataclass(frozen=True)
@@ -93,6 +113,8 @@ class ChildPlace:
     description: Markup
     visibility: str
     key: str = ""
+    # The places inside this one, nested to any depth (place page third tab).
+    children: list["ChildPlace"] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -141,6 +163,23 @@ class PlacePage:
     read_aloud_on_display: bool = False
     # A city: its people grouped by organisation (app or World Anvil), as on a WA city fiche.
     inhabitants: Inhabitants | None = None
+    # Tabs that have something to show, in `TAB_ORDER`: (key, label). One entry that is
+    # Description = no tab bar. Intrigue only for the DM.
+    tabs: list[tuple[str, str]] = field(default_factory=list)
+    kind: str = ""
+    # DM only: the place has a City Map (`place_maps`), linked from the page.
+    city_map: bool = False
+
+    def sections_in(self, tab: str) -> list[SectionView]:
+        return [section for section in self.sections if section.tab == tab]
+
+    @property
+    def tab_keys(self) -> list[str]:
+        return [key for key, _ in self.tabs]
+
+    @property
+    def show_tabs(self) -> bool:
+        return self.tab_keys not in ([], [TAB_DESCRIPTION])
 
 
 @dataclass(frozen=True)
@@ -276,15 +315,21 @@ class FicheBuilder:
             .where(getattr(FicheSection, column) == owner_id)
             .order_by(FicheSection.position, FicheSection.id)
         )
-        return [
-            SectionView(
-                row.title,
-                render_text_blocks(row.text, self.context),
-                row.visibility if self.viewer.dm else "",
+        views = []
+        for index, row in enumerate(rows, start=1):
+            tab = section_tab(row.title, row.tab)
+            if not self.viewer.dm and (row.visibility != "joueurs" or tab == TAB_INTRIGUE):
+                continue  # Intrigue never reaches a player, whatever its visibility.
+            views.append(
+                SectionView(
+                    row.title,
+                    render_text_blocks(row.text, self.context),
+                    row.visibility if self.viewer.dm else "",
+                    tab,
+                    f"partie-{index}",
+                )
             )
-            for row in rows
-            if self.viewer.dm or row.visibility == "joueurs"
-        ]
+        return views
 
     def _gm(self, text: str) -> Markup:
         if not self.viewer.dm:
@@ -337,25 +382,14 @@ class FicheBuilder:
             chain.insert(0, current)
             current = world.places.get(current.parent_id) if current.parent_id else None
         crumbs = [Link(row.name, world.place_href(row), row.key) for row in chain]
-        children = [
-            ChildPlace(
-                child.name,
-                world.place_href(child),
-                KIND_LABELS.get(child.kind, child.kind),
-                render_text_blocks(child.description, self.context),
-                self._visibility(child.visibility),
-                child.key,
-            )
-            for child in world.children.get(place.id, [])
-            if world.place_visible(child)
-        ]
+        children = self._child_places(place, {place.id})
         presences = [
             row
             for row in world.positions.values()
             if not row.in_hierarchy and place.id in (row.site_id, row.place_id)
         ]
         parent = world.places.get(place.parent_id) if place.parent_id else None
-        return PlacePage(
+        page = PlacePage(
             key=place.key,
             name=place.name,
             kind_label=KIND_LABELS.get(place.kind, place.kind),
@@ -382,7 +416,62 @@ class FicheBuilder:
             ),
             read_aloud_on_display=self.viewer.dm and self._place_on_display(place),
             inhabitants=world.inhabitants(place) if place.kind == CITY_KIND else None,
+            kind=place.kind,
+            city_map=self.viewer.dm and place_maps.has_map(self.db, place),
         )
+        page.tabs.extend(self._place_tabs(page))
+        return page
+
+    def _child_places(self, place: Place, seen: set[int]) -> list[ChildPlace]:
+        """The visible places inside `place`, nested to any depth (each place once)."""
+        world = self.world
+        views = []
+        for child in world.children.get(place.id, []):
+            if child.id in seen or not world.place_visible(child):
+                continue
+            seen.add(child.id)
+            views.append(
+                ChildPlace(
+                    child.name,
+                    world.place_href(child),
+                    KIND_LABELS.get(child.kind, child.kind),
+                    render_text_blocks(child.description, self.context),
+                    self._visibility(child.visibility),
+                    child.key,
+                    self._child_places(child, seen),
+                )
+            )
+        return views
+
+    def _place_tabs(self, page: PlacePage) -> list[tuple[str, str]]:
+        """The tabs of a place page that have something to show, in `TAB_ORDER`."""
+        building = page.building
+        dwelling = building is not None and building.is_dwelling
+        filled = {
+            TAB_DESCRIPTION: bool(
+                page.is_enclave or page.description or page.sections_in(TAB_DESCRIPTION)
+            ),
+            TAB_INHABITANTS: bool(
+                page.sections_in(TAB_INHABITANTS)
+                or (dwelling and building.household)
+                or (not dwelling and (not page.hierarchy.empty or page.presences))
+                or (page.inhabitants and page.inhabitants.count)
+                or (page.scenes and page.scenes.occupants)
+            ),
+            TAB_WITHIN: bool(
+                page.sections_in(TAB_WITHIN)
+                or (building and building.rooms)
+                or (page.children and not building)
+            ),
+            TAB_ABOUT: bool(page.sections_in(TAB_ABOUT)),
+            TAB_INTRIGUE: self.viewer.dm and bool(page.sections_in(TAB_INTRIGUE) or page.gm_notes),
+        }
+        within = WITHIN_LABELS.get(page.kind, WITHIN_LABEL)
+        return [
+            (key, within if key == TAB_WITHIN else TAB_LABELS[key])
+            for key in TAB_ORDER
+            if filled[key]
+        ]
 
     def _place_on_display(self, place: Place) -> bool:
         settings = self.db.get(SceneSettings, 1)

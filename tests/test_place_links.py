@@ -242,7 +242,7 @@ def test_place_page_lists_occupants_with_npc_links(db: Session, client: TestClie
     db.commit()
     login(client, "maitre")
     html = client.get("/mj/lieux/hall").text
-    assert "People usually present" in html
+    assert "People Usually Present" in html
     assert '<a href="/mj/pnj/gatekeeper">Gatekeeper</a>' in html
     assert "A drunk" in html
 

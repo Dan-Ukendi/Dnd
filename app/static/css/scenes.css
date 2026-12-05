@@ -2788,3 +2788,12 @@ a.place-row__go:focus-visible,
   border: 1px solid var(--gold-line);
   border-radius: var(--radius-lg);
 }
+
+/* ===== Folds start closed (DM rule 2026-12-05) =====
+   A closed scene-desk fold that holds a value says so on its summary (« Other caption · set »,
+   « Right now · Wounded, note »): hidden values still go into the paid generation. */
+.desk-more__set {
+  color: var(--parchment);
+  font-weight: 600;
+}
+/* ===== end: folds start closed ===== */

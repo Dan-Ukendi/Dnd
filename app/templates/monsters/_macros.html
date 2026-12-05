@@ -151,7 +151,7 @@
     {% endfor %}
   </div>
   {% endif %}
-  <details class="mtile__details"{% if not (entry.attacks or entry.damage or caster) %} open{% endif %}>
+  <details class="mtile__details">{# closed on load (DM rule): only the DM opens it #}
     <summary>Printed text</summary>
     {{ entry_paragraphs(entry, label, with_name=False) }}
   </details>

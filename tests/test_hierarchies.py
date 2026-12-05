@@ -172,7 +172,8 @@ def test_place_fiche_shows_the_full_ladders_converging_on_the_head(
     assert staff_names(page) == ["Anton", "Hesperia"]
     assert "Sans supérieur défini" not in page
     kratos = page[page.index('aria-labelledby="noeud-kratos"') - 200 :]
-    assert 'aria-expanded="true"' in kratos[: kratos.index("tree__row")]
+    # Every fold starts closed (DM rule 2026-12-05): the top level too.
+    assert 'aria-expanded="false"' in kratos[: kratos.index("tree__row")]
     berenike = re.search(r'<li class="tree__item"[^>]*noeud-berenike"[^>]*>', page).group(0)
     assert 'aria-expanded="false"' in berenike
     assert '<div class="tree__panel" inert>' in page

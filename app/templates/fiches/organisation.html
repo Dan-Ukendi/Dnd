@@ -13,6 +13,7 @@
   {{ hero("Organization", page.name, page.tagline, pills, "users") }}
   {% set facts = [] %}
   {% if page.kind %}{% set _ = facts.append(("Type", {"label": page.kind})) %}{% endif %}
+  {% if page.category %}{% set _ = facts.append(("Category", {"label": page.category})) %}{% endif %}
   {% if page.parent %}{% set _ = facts.append(("Part of", page.parent)) %}{% endif %}
   {% if page.seat %}{% set _ = facts.append(("Seat", page.seat)) %}{% endif %}
   {% if page.article %}{% set _ = facts.append(("World Anvil article", page.article)) %}{% endif %}

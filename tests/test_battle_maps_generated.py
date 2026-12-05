@@ -469,7 +469,9 @@ def test_step_one_lists_the_places_like_the_scenes_home(db: Session, client: Tes
     # the same dropdown tree as the scenes home, with the wizard's own action
     assert 'class="place-tree"' in page and 'aria-controls="place-tree"' in page
     assert 'href="/mj/combat/nouveau?lieu=vault" aria-label="Battle map: The Vault"' in page
-    assert 'data-place="town" open>' in page and 'data-place="hall">' in page
+    # every node starts closed, even the way to the party (DM rule 2026-12-05)
+    assert 'data-place="town">' in page and 'data-place="hall">' in page
+    assert 'data-place="town" open>' not in page
     deep = client.get("/mj/combat/nouveau?dans=hall").text
     assert "place-tree__node--selected" in deep.split('data-place="hall"')[0][-120:]
     assert "/mj/scenes/nouvelle" not in page and "/mj/scenes?" not in page

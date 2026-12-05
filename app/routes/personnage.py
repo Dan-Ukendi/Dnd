@@ -6,6 +6,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.deps import CurrentDm, DbSession
 from app.models import PERSON_CATEGORIES, User, WaArticle
+from app.services import person_groups
 from app.services import person_tags as service
 from app.templating import flash
 
@@ -46,6 +47,9 @@ def dm_page_context(db: DbSession, tag: str, pj: str) -> dict[str, Any]:
             else partial(service.dm_people, db)
         ),
     }
+    if context["view"] == "tiles":
+        # DM only: the « People by Connection » menu (player_page_context never sets it).
+        context["person_groups"] = person_groups.dm_menu(db)
     if tag == service.LINKS_TAG:
         groups = service.dm_link_groups(db)
         context["groups"] = groups

@@ -24,7 +24,7 @@
     <h2 class="tile-group__title" id="group-{{ group.key }}">{{ group.label }}</h2>
     {% if group.subgroups %}
     {% for sub in group.subgroups %}
-    <details class="tile-subgroup" data-subgroup="{{ sub.key }}"{% if loop.first %} open{% endif %}>
+    <details class="tile-subgroup" data-subgroup="{{ sub.key }}">
       <summary class="tile-subgroup__summary">
         <span class="tile-subgroup__title">{{ sub.label }}</span>
         <span class="tile-subgroup__count">{{ sub.count_label }}</span>

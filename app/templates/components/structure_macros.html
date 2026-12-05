@@ -126,7 +126,7 @@
 
 {% macro tree_item(node, level, posinset, setsize) -%}
 {% set count = node.children | length %}
-{% set open = level == 1 %}
+{% set open = false %}
 <li class="tree__item" role="treeitem" aria-level="{{ level }}" aria-posinset="{{ posinset }}" aria-setsize="{{ setsize }}" aria-labelledby="noeud-{{ node.key }}"{% if count %} aria-expanded="{{ 'true' if open else 'false' }}"{% endif %}{% if node.member.href %} data-href="{{ node.member.href }}"{% endif %}>
   <div class="tree__row">
     {% if count %}<span class="tree__toggle" data-tree-toggle aria-hidden="true">{{ ui("chevron") }}</span>{% else %}<span class="tree__toggle tree__toggle--leaf" aria-hidden="true"></span>{% endif %}
@@ -227,7 +227,7 @@
 
 {% macro room_card(card) -%}
 {% set count = card.children | length %}
-<details class="place-card room-card" data-place="{{ card.key }}"{% if card.kind == "niveau" %} open{% endif %}>
+<details class="place-card room-card" data-place="{{ card.key }}">
   <summary>
     <span class="place-card__glyph" aria-hidden="true">{{ ui("map") }}</span>
     <span class="place-card__identity">

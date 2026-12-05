@@ -29,15 +29,7 @@
       {% endfor %}
     </ul>
     {% endif %}
-    {% if scene_data.occupants %}
-    <div class="place-scenes__people"><p class="place-scenes__label">People usually present</p>
-      <ul>
-        {% for name, npc_key, doing in scene_data.occupants %}
-        <li>{% if npc_key %}<a href="/mj/pnj/{{ npc_key }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% if doing %} <span class="muted">{{ doing }}</span>{% endif %}</li>
-        {% endfor %}
-      </ul>
-    </div>
-    {% endif %}
+    {# « People Usually Present » moved to the Inhabitants tab of the place page (2026-12-05). #}
     {% if scene_data.inside %}
     <p class="place-scenes__inside"><span class="place-scenes__label">Scene of a place inside</span>
       {% for key, name in scene_data.inside %}<a class="scene-chip-link" href="/mj/scenes/nouvelle?lieu={{ key }}" aria-label="New scene: {{ name }}">{{ name }}</a>{% endfor %}

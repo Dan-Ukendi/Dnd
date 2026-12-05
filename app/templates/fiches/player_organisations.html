@@ -1,6 +1,8 @@
-{# The player's Organisation section: the shared articles, then the revealed app organisations. #}
+{# The player's Organisation section: the shared articles, then the revealed app organisations filed by category. #}
 {% extends "player/articles.html" %}
 {% block content %}
 {{ super() }}
-{% include "fiches/_organisation_cards.html" %}
+{% set org_player = True %}
+{% set org_articles = [] %}
+{% include "fiches/_organisation_groups.html" %}
 {% endblock %}

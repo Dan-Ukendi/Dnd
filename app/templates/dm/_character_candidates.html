@@ -2,7 +2,8 @@
   <p class="result-count">{{ candidate_total }} article{{ "s" if candidate_total != 1 }}{% if q %} for “{{ q }}”{% endif %}{% if candidates_truncated %} (first results only: refine the search to see more){% endif %}</p>
   {% for section, group in candidate_groups %}
   {% set shared_count = group | selectattr("wa_id", "in", shared_ids) | list | length %}
-  <details class="share-group"{% if filtered or shared_count %} open{% endif %}>
+  {# Closed on page load (DM rule); open only as the answer to a search or filter the DM set. #}
+  <details class="share-group"{% if filtered %} open{% endif %}>
     <summary class="share-group__summary">
       <span class="share-group__title">{{ section.label }}</span>
       <span class="share-group__count">{{ group | length }} article{{ "s" if group | length != 1 }}{% if shared_count %} · {{ shared_count }} shared{% endif %}</span>

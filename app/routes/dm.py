@@ -27,6 +27,7 @@ from app.models import (
     User,
     WaArticle,
 )
+from app.presentation import in_section
 from app.routes import monde
 from app.routes.lore import LORE_SECTION, artefact_fiche, lore_add_panel, lore_page_context
 from app.routes.personnage import PERSON_SECTION, dm_page_context
@@ -274,10 +275,12 @@ def article_list(
         "person_badges": person_service.dm_badge_index(db),
         "app_people": app_people,
         "places": _matching_places(db, q, type, tag),
-        # The Organisation section shows the app organisations FIRST, grouped by territory,
+        # The Organisation section shows the app organisations FIRST, grouped by category,
         # inside the results block (an archive-wide search keeps the cards below).
         "organisation_groups": (
-            organisation_service.group_cards(organisation_cards)
+            organisation_service.category_groups(
+                organisation_cards, in_section(articles, organisation_service.ORGANISATION_SECTION)
+            )
             if section == organisation_service.ORGANISATION_SECTION
             else []
         ),

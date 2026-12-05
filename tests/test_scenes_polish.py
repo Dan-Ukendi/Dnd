@@ -656,9 +656,8 @@ def test_places_are_a_dropdown_tree(db: Session, client: TestClient) -> None:
     assert vault.startswith('<a class="place-card place-tree__node place-tree__leaf"')
     assert 'href="/mj/scenes/nouvelle?lieu=vault"' in vault
     assert 'aria-label="New scene: The Vault"' in vault and "<details" not in vault
-    # Nobody has been anywhere: the way to the first city that holds places is unfolded.
-    assert _node(top, "land").endswith(" open>") and _node(top, "town").endswith(" open>")
-    assert not _node(top, "hall").endswith(" open>")
+    # Every node starts closed (DM rule 2026-12-05): nothing is unfolded on page load.
+    assert " open>" not in tree and " open " not in tree
     assert "place-tree__node--selected" not in tree and "Current place" not in tree
     assert "?dans=" not in tree
     assert bare_numbers(top) == []
@@ -685,11 +684,11 @@ def test_places_are_a_dropdown_tree(db: Session, client: TestClient) -> None:
     assert "<html" not in partial and partial.lstrip().startswith("<div")
     assert 'id="scene-places"' in partial and "place-tree__node--selected" in partial
 
-    # With a scene made, the way to the party is unfolded and the place is marked.
+    # With a scene made, the place is marked « Current place » but nothing is unfolded.
     _done(db, world["room"])
     here = client.get("/mj/scenes").text
-    for key in ("land", "town", "hall"):
-        assert _node(here, key).endswith(" open>"), key
+    assert " open>" not in _tree(here)
+    assert not any(node.open for node in si.place_tree(db))
     assert "place-tree__node--here" in _node(here, "vault")
     assert _tree(here).count("place-tree__node--here") == 1
     assert 'place-mark--here">Current place' in _tree(here) and "1 image" in _tree(here)

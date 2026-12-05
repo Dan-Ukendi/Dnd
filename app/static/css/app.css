@@ -6370,3 +6370,88 @@ a.autolink:focus-visible {
     padding: 0;
   }
 }
+
+/* ===== People by Connection (people groups, DM only; team 3 PEOPLE) ===== */
+.people-groups {
+  margin-top: 2.5rem;
+}
+
+.people-groups__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  margin-bottom: 0.8rem;
+}
+
+.people-groups__title {
+  margin: 0;
+  font-family: var(--font-display);
+  letter-spacing: var(--tracking-display);
+  color: var(--parchment);
+}
+
+.people-groups__head .structure-toolbar {
+  margin-left: auto;
+}
+
+.people-groups__heading {
+  margin: 1.4rem 0 0.5rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.people-groups__list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.people-group {
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-1);
+}
+
+.people-group__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.9rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--parchment);
+}
+
+.people-group__summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.people-group[open] > .people-group__summary {
+  border-bottom: 1px solid var(--gold-hair);
+}
+
+.people-group__inside {
+  padding: 0.8rem 0.9rem 1rem;
+}
+
+.people-group__lead {
+  margin: 0 0 0.8rem;
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+}
+
+.people-group__inside > .card-grid {
+  margin: 0;
+}
+
+.people-group__note {
+  margin: 0.35rem 0.2rem 0;
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+}
+/* ===== end People by Connection ===== */

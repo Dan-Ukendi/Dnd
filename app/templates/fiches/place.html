@@ -1,14 +1,110 @@
 {% extends "base.html" %}
-{% from "fiches/_macros.html" import crumbs, hero, facts_panel, sections, gm_notes, gm_pill, position_list, link_to %}
+{% from "fiches/_macros.html" import crumbs, hero, facts_panel, gm_pill, position_list, fold, section_folds, child_tree, count_label %}
 {% from "components/icons.html" import ui %}
-{% from "components/structure_macros.html" import hierarchy_view, architecture_view, household_view, inhabitants_view %}
+{% from "components/tabs.html" import tabs, tab_panel %}
+{% from "components/structure_macros.html" import hierarchy_view, architecture_view, household_view, inhabitants_view, disclosure_toolbar %}
 {% block title %}{{ page.name }}{% endblock %}
 {% block main_attrs %}data-section="monde"{% endblock %}
+
+{# Place page tabs (DM, 2026-12-05): Description / Inhabitants / Districts | Architecture |
+   Places Within / About / Intrigue (DM only). A tab with nothing is not rendered; every fold
+   starts CLOSED; a `#id` link selects the tab and opens the fold (app.js revealHashTarget). #}
+
+{% macro description_tab() -%}
+{% if page.is_enclave %}<p class="fiche-summary">An independent territory: it is not part of its host country's hierarchy.</p>{% endif %}
+{% if page.description %}<div class="prose fiche-summary">{{ page.description }}</div>{% endif %}
+{% set items = page.sections_in("description") %}
+{% if items %}
+<div class="structure place-tab" id="lieu-description-plis">
+  {% if items | length > 1 %}{{ disclosure_toolbar("lieu-description-plis", "Description folds") }}{% endif %}
+  {{ section_folds(items) }}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro inhabitants_tab() -%}
+{% set building = page.building %}
+<div class="structure place-tab" id="lieu-habitants-plis">
+  {{ disclosure_toolbar("lieu-habitants-plis", "Inhabitants folds") }}
+  {% if building and building.is_dwelling %}
+  {% if building.household %}
+  {% call fold("habitants", "Residents", "users", count_label(building.household_count, "person", "people")) %}{{ household_view(building.household, page.name) }}{% endcall %}
+  {% endif %}
+  {% else %}
+  {% if not page.hierarchy.empty %}
+  {% call fold("hierarchie", "Hierarchy", "users", count_label(page.hierarchy.total, "position", "positions")) %}{{ hierarchy_view(page.hierarchy, page.name, heading=3) }}{% endcall %}
+  {% endif %}
+  {% if page.presences %}
+  {% call fold("presents", "People Present", "users", count_label(page.presences | length, "person", "people")) %}{{ position_list(page.presences, "People present at " ~ page.name) }}{% endcall %}
+  {% endif %}
+  {% endif %}
+  {% if page.inhabitants and page.inhabitants.count %}
+  {% call fold("habitants-ville", "People by Organization", "users", count_label(page.inhabitants.count, "person", "people")) %}{{ inhabitants_view(page.inhabitants, page.name) }}{% endcall %}
+  {% endif %}
+  {% if dm and page.scenes and page.scenes.occupants %}
+  {% call fold("occupants", "People Usually Present", "users", count_label(page.scenes.occupants | length, "person", "people")) %}
+  <ul class="place-occupants">
+    {% for name, npc_key, doing in page.scenes.occupants %}
+    <li>{% if npc_key %}<a href="/mj/pnj/{{ npc_key }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% if doing %} <span class="muted">{{ doing }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endcall %}
+  {% endif %}
+  {{ section_folds(page.sections_in("habitants"), "users") }}
+</div>
+{%- endmacro %}
+
+{% macro within_tab() -%}
+{% set building = page.building %}
+<div class="structure place-tab" id="lieu-quartiers-plis">
+  {% set items = page.sections_in("quartiers") %}
+  {% if building and building.rooms %}
+  {{ section_folds(items, "map") }}
+  <div id="architecture">{{ architecture_view(building.rooms, page.name) }}</div>
+  {% else %}
+  {{ disclosure_toolbar("lieu-quartiers-plis", "Places within " ~ page.name) }}
+  {{ section_folds(items, "map") }}
+  {% if page.children and not building %}
+  <div id="lieux-contenus">{{ child_tree(page.children, dm, "Places within " ~ page.name) }}</div>
+  {% endif %}
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro about_tab() -%}
+{% set items = page.sections_in("a-propos") %}
+<div class="structure place-tab" id="lieu-a-propos-plis">
+  {% if items | length > 1 %}{{ disclosure_toolbar("lieu-a-propos-plis", "About folds") }}{% endif %}
+  {{ section_folds(items) }}
+</div>
+{%- endmacro %}
+
+{% macro intrigue_tab() -%}
+{% set items = page.sections_in("intrigue") %}
+<div class="structure place-tab" id="lieu-intrigue-plis">
+  {% if items | length + (1 if page.gm_notes else 0) > 1 %}{{ disclosure_toolbar("lieu-intrigue-plis", "Intrigue folds") }}{% endif %}
+  {{ section_folds(items, "key") }}
+  {% if page.gm_notes %}
+  {% call fold("notes-mj", "DM Notes", "quill", gm=True) %}<div class="prose">{{ page.gm_notes }}</div>{% endcall %}
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro tab_body(key) -%}
+{% if key == "description" %}{{ description_tab() }}
+{% elif key == "habitants" %}{{ inhabitants_tab() }}
+{% elif key == "quartiers" %}{{ within_tab() }}
+{% elif key == "a-propos" %}{{ about_tab() }}
+{% elif key == "intrigue" and dm %}{{ intrigue_tab() }}
+{% endif %}
+{%- endmacro %}
+
 {% block content %}
 <div data-section="monde" class="fiche-page">
   {{ crumbs(home if dm else "/joueur/profil", "Home" if dm else "Profile", page.crumbs, page.name) }}
   {% set pills %}<span class="pill">{{ page.kind_label }}</span>{% if page.is_enclave %}<span class="pill">Enclave</span>{% endif %}{{ gm_pill(page.visibility) }}{% endset %}
   {{ hero("Place", page.name, page.location, pills, "map") }}
+  {% if dm and page.city_map %}<p class="fiche-actions"><a class="btn btn--small" href="/mj/lieux/{{ page.key }}/plan">City Map</a></p>{% endif %}
   {% set facts = [("Type", {"label": page.kind_label})] %}
   {% if page.building and page.building.type_label %}{% set _ = facts.append(("Building Type", {"label": page.building.type_label})) %}{% endif %}
   {% if page.location %}{% set _ = facts.append(("Location", {"label": page.location})) %}{% endif %}
@@ -23,7 +119,14 @@
       {% if dm and page.read_aloud %}
       <section class="fiche-section" id="lecture" aria-labelledby="lecture-titre">
         <h2 class="fiche-section__title" id="lecture-titre">Read Aloud</h2>
-        <div class="prose">{{ page.read_aloud }}</div>
+        <details class="place-card place-fold" id="lecture-texte">
+          <summary>
+            <span class="place-card__glyph" aria-hidden="true">{{ ui("scroll") }}</span>
+            <span class="place-card__identity"><span class="place-card__name">Text to Read Aloud</span></span>
+            {{ ui("chevron", "icon place-card__chevron") }}
+          </summary>
+          <div class="place-card__body place-fold__body"><div class="prose">{{ page.read_aloud }}</div></div>
+        </details>
         <div class="fiche-actions">
           {% if page.read_aloud_on_display %}
           <span class="pill pill--warn">On the Display</span>
@@ -43,59 +146,17 @@
         </div>
       </section>
       {% endif %}
-      {% if page.is_enclave %}<p class="fiche-summary">An independent territory: it is not part of its host country's hierarchy.</p>{% endif %}
-      {% if page.description %}<div class="prose fiche-summary">{{ page.description }}</div>{% endif %}
-      {{ sections(page.sections) }}
-      {% set building = page.building %}
-      {% if building and building.rooms %}
-      <section class="fiche-section" id="architecture" aria-labelledby="architecture-titre">
-        <h2 class="fiche-section__title" id="architecture-titre">Architecture</h2>
-        <div class="structure">{{ architecture_view(building.rooms, page.name) }}</div>
-      </section>
-      {% elif page.children and not building %}
-      <section class="fiche-section" aria-labelledby="lieux-contenus">
-        <h2 class="fiche-section__title" id="lieux-contenus">Places Within</h2>
-        <ul class="fiche-places">
-          {% for child in page.children %}
-          <li class="fiche-place">
-            <span class="fiche-place__glyph" aria-hidden="true">{{ ui("map") }}</span>
-            <span class="fiche-place__body">
-              <span class="fiche-place__head">{{ link_to({"label": child.name, "href": child.href}) }}<span class="fiche-place__kind">{{ child.kind_label }}</span>{{ gm_pill(child.visibility) }}{% if dm and child.key %}<a class="fiche-place__scene" href="/mj/scenes/nouvelle?lieu={{ child.key }}" aria-label="New scene: {{ child.name }}">Scene</a>{% endif %}</span>
-              {% if child.description %}<span class="fiche-place__text">{{ child.description }}</span>{% endif %}
-            </span>
-          </li>
-          {% endfor %}
-        </ul>
-      </section>
+      {% if page.show_tabs %}
+      {% call tabs("lieu", "Sections of " ~ page.name, page.tabs, "place") %}
+      {% for key, label in page.tabs %}
+      {% call tab_panel("lieu", key, label) %}
+      {{ tab_body(key) }}
+      {% endcall %}
+      {% endfor %}
+      {% endcall %}
+      {% elif page.tabs %}
+      {{ description_tab() }}
       {% endif %}
-      {% if building and building.is_dwelling %}
-      {% if building.household %}
-      <section class="fiche-section" id="habitants" aria-labelledby="habitants-titre">
-        <h2 class="fiche-section__title" id="habitants-titre">Residents</h2>
-        <div class="structure">{{ household_view(building.household, page.name) }}</div>
-      </section>
-      {% endif %}
-      {% else %}
-      {% if not page.hierarchy.empty %}
-      <section class="fiche-section" id="hierarchie" aria-labelledby="hierarchie-titre">
-        <h2 class="fiche-section__title" id="hierarchie-titre">Hierarchy</h2>
-        <div class="structure">{{ hierarchy_view(page.hierarchy, page.name, heading=3) }}</div>
-      </section>
-      {% endif %}
-      {% if page.presences %}
-      <section class="fiche-section" aria-labelledby="personnes-presentes">
-        <h2 class="fiche-section__title" id="personnes-presentes">People Present</h2>
-        {{ position_list(page.presences, "People present at " ~ page.name) }}
-      </section>
-      {% endif %}
-      {% endif %}
-      {% if page.inhabitants and page.inhabitants.count %}
-      <section class="fiche-section" id="habitants-ville" aria-labelledby="habitants-ville-titre">
-        <h2 class="fiche-section__title" id="habitants-ville-titre">People by Organization</h2>
-        <div class="structure">{{ inhabitants_view(page.inhabitants, page.name) }}</div>
-      </section>
-      {% endif %}
-      {{ gm_notes(page.gm_notes) }}
     </div>
   </div>
 </div>

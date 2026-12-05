@@ -51,10 +51,12 @@
         {{ tick("titre", "Place name on the picture", show_title, "Untick it when the name itself would give something away.") }}
         {{ tick("rideau", "Curtain while it generates", curtain, "The picture on the TV dims until the new one arrives.") }}
       </div>
-      <details class="desk-more"{% if caption %} open{% endif %}>
-        <summary>Other caption</summary>
+      {# Closed on load even when it holds a value (DM rule); the summary says what is set,
+         because a hidden value still goes into the paid generation (kept current by app.js). #}
+      <details class="desk-more" data-fold-summary>
+        <summary>Other caption<span class="desk-more__set" data-fold-value>{% if caption %} · set{% endif %}</span></summary>
         <label class="visually-hidden" for="scene-caption">Other caption instead of the place name</label>
-        <input id="scene-caption" type="text" name="legende" maxlength="200" value="{{ caption }}" placeholder="Trois jours plus tard">
+        <input id="scene-caption" type="text" name="legende" maxlength="200" value="{{ caption }}" placeholder="Trois jours plus tard" data-fold-name="set">
       </details>
     </fieldset>
   </div>
@@ -78,8 +80,13 @@
             <span>{{ item.label if item else label }}</span>
           </label>
           {% endfor %}
-          <details class="desk-more desk-hero__more"{% if state and (state.note or state.keys | reject("equalto", "weapon") | list) %} open{% endif %}>
-            <summary>Right now<span class="visually-hidden">: {{ character.name }}</span></summary>
+          {% set now = namespace(parts=[]) %}
+          {% if state %}
+          {% for key, label in state_choices if key != "weapon" and key in state.keys %}{% set now.parts = now.parts + [label] %}{% endfor %}
+          {% if state.note %}{% set now.parts = now.parts + ["note"] %}{% endif %}
+          {% endif %}
+          <details class="desk-more desk-hero__more" data-fold-summary>
+            <summary>Right now<span class="visually-hidden">: {{ character.name }}</span><span class="desk-more__set" data-fold-value>{% if now.parts %} · {{ now.parts | join(", ") }}{% endif %}</span></summary>
             <div class="scene-chips">
               {% for key, label in state_choices if key != "weapon" %}
               <label class="scene-chip scene-chip--state"><input type="checkbox" name="etat" value="{{ character.id }}:{{ key }}"{% if state and key in state.keys %} checked{% endif %}><span>{{ label }}</span></label>
@@ -87,7 +94,7 @@
             </div>
             <input type="hidden" name="note_id" value="{{ character.id }}">
             <label class="visually-hidden" for="scene-note-{{ character.id }}">Something else about {{ character.name }} right now</label>
-            <input id="scene-note-{{ character.id }}" type="text" name="note" maxlength="200" value="{{ state.note if state else '' }}" placeholder="Something else, in English: carrying the wounded guard…">
+            <input id="scene-note-{{ character.id }}" type="text" name="note" maxlength="200" value="{{ state.note if state else '' }}" data-fold-name="note" placeholder="Something else, in English: carrying the wounded guard…">
           </details>
         </li>
         {% endfor %}
