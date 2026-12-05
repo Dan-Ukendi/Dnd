@@ -62,6 +62,39 @@ WITHIN_LABELS = {CITY_KIND: "Districts", BUILDING_KIND: "Architecture"}
 WITHIN_LABEL = "Places Within"
 TAB_ORDER = (TAB_DESCRIPTION, TAB_INHABITANTS, TAB_WITHIN, TAB_ABOUT, TAB_INTRIGUE)
 
+# Districts tab of a city (DM, 2026-12-05: « la différence bâtiments dans la ville et lieux dans
+# la ville »): the places inside a city or a district are split into districts, buildings and
+# other places (squares, bridges, markets, gates, terraces, open-air and natural spots).
+GROUP_DISTRICT = "district"
+GROUP_BUILDING = "building"
+GROUP_PLACE = "place"
+DISTRICT_KINDS = frozenset({"quartier", "niveau"})
+# Built with walls: a building, or a room standing on its own in a district.
+BUILT_KINDS = frozenset({BUILDING_KIND, "piece"})
+FLOOR_KIND = "niveau"
+# Kinds of place whose third tab is split (the others keep the nested list).
+SPLIT_KINDS = frozenset({CITY_KIND, "quartier"})
+GROUP_NAMES = {
+    GROUP_DISTRICT: ("Districts", "district", "districts", "quartiers"),
+    GROUP_BUILDING: ("Buildings", "building", "buildings", "batiments"),
+    GROUP_PLACE: ("Places", "place", "places", "lieux"),
+}
+GROUP_ORDER = (GROUP_DISTRICT, GROUP_BUILDING, GROUP_PLACE)
+
+
+def place_group(kind: str, child_kinds: Iterable[str] = ()) -> str:
+    """District, building or other place: the kind decides; a place with floors is built."""
+    if kind in DISTRICT_KINDS:
+        return GROUP_DISTRICT
+    if kind in BUILT_KINDS or FLOOR_KIND in child_kinds:
+        return GROUP_BUILDING
+    return GROUP_PLACE
+
+
+def count_words(count: int, group: str) -> str:
+    _, one, many, _ = GROUP_NAMES[group]
+    return f"{count} {one if count == 1 else many}"
+
 
 @dataclass(frozen=True)
 class SectionView:
@@ -115,6 +148,71 @@ class ChildPlace:
     key: str = ""
     # The places inside this one, nested to any depth (place page third tab).
     children: list["ChildPlace"] = field(default_factory=list)
+    kind: str = ""
+
+    @property
+    def group(self) -> str:
+        return place_group(self.kind, (child.kind for child in self.children))
+
+
+@dataclass(frozen=True)
+class PlaceGroupView:
+    """« Buildings » or « Places » of a city or a district: one closed fold."""
+
+    group: str
+    places: list[ChildPlace]
+    anchor: str
+
+    @property
+    def label(self) -> str:
+        return GROUP_NAMES[self.group][0]
+
+    @property
+    def count_label(self) -> str:
+        return count_words(len(self.places), self.group)
+
+
+@dataclass(frozen=True)
+class DistrictView:
+    place: ChildPlace
+    split: "PlaceSplit"
+
+
+@dataclass(frozen=True)
+class PlaceSplit:
+    """The places inside a city or a district: its districts (each a closed fold holding its
+    own split), then its buildings and its other places. Empty groups are absent."""
+
+    districts: list[DistrictView]
+    groups: list[PlaceGroupView]
+
+    @property
+    def summary(self) -> str:
+        """« 2 districts · 12 buildings · 7 places » (direct children, empty groups left out)."""
+        parts = [count_words(len(self.districts), GROUP_DISTRICT)] if self.districts else []
+        parts.extend(group.count_label for group in self.groups)
+        return " · ".join(parts)
+
+    @property
+    def empty(self) -> bool:
+        return not self.districts and not self.groups
+
+
+def split_places(children: list[ChildPlace], anchor: str) -> PlaceSplit:
+    """Split `children` into districts, buildings and places; `anchor` prefixes the fold ids."""
+    by_group: dict[str, list[ChildPlace]] = {key: [] for key in GROUP_ORDER}
+    for child in children:
+        by_group[child.group].append(child)
+    districts = [
+        DistrictView(child, split_places(child.children, f"lieu-{child.key}"))
+        for child in by_group[GROUP_DISTRICT]
+    ]
+    groups = [
+        PlaceGroupView(key, by_group[key], f"{anchor}-{GROUP_NAMES[key][3]}")
+        for key in (GROUP_BUILDING, GROUP_PLACE)
+        if by_group[key]
+    ]
+    return PlaceSplit(districts, groups)
 
 
 @dataclass(frozen=True)
@@ -167,8 +265,11 @@ class PlacePage:
     # Description = no tab bar. Intrigue only for the DM.
     tabs: list[tuple[str, str]] = field(default_factory=list)
     kind: str = ""
-    # DM only: the place has a City Map (`place_maps`), linked from the page.
+    # The place has a City Map linked from the page: any map for the DM, a map the DM gave
+    # to the players for a player (`place_maps.has_given_map`).
     city_map: bool = False
+    # A city or a district: its places split into districts, buildings and places.
+    split: PlaceSplit | None = None
 
     def sections_in(self, tab: str) -> list[SectionView]:
         return [section for section in self.sections if section.tab == tab]
@@ -417,7 +518,16 @@ class FicheBuilder:
             read_aloud_on_display=self.viewer.dm and self._place_on_display(place),
             inhabitants=world.inhabitants(place) if place.kind == CITY_KIND else None,
             kind=place.kind,
-            city_map=self.viewer.dm and place_maps.has_map(self.db, place),
+            city_map=(
+                place_maps.has_map(self.db, place)
+                if self.viewer.dm
+                else place_maps.has_given_map(self.db, place)
+            ),
+            split=(
+                split_places(children, "quartiers")
+                if place.kind in SPLIT_KINDS and children
+                else None
+            ),
         )
         page.tabs.extend(self._place_tabs(page))
         return page
@@ -439,6 +549,7 @@ class FicheBuilder:
                     self._visibility(child.visibility),
                     child.key,
                     self._child_places(child, seen),
+                    child.kind,
                 )
             )
         return views

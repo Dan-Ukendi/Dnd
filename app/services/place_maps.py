@@ -1,21 +1,35 @@
-"""City maps (DM only): the schematic map of a place, drawn as inline SVG from `place_maps.data`.
+"""City maps: the schematic map of a place, drawn as inline SVG from `place_maps.data`.
 
-The data comes from `source/maps/*.toml` through `map_import.import_maps`. The drawing is an
-elevation: `x` 0..1000 left to right, `y` = altitude in metres. Nothing is read from
-`gm_notes`: a hover shows the place's name, its stored `location` line, the names of the
-people placed there (NPCs whose place it is, people holding a position there) and the map's own
-note. The « secret » layer (nodes, links, labels) is left out unless `secrets=True`.
+The data comes from `source/maps/*.toml` through `map_import.import_maps`. The main drawing is
+an elevation: `x` 0..1000 left to right, `y` = altitude in metres. A node with a layout
+(`plan`, `elevation`, `rings`, `sequence`) gets an inset of its sub-locations (`spots`).
+
+Two versions, ONE builder (`build_map(db, place, viewer=, secrets=)`):
+- the DM map: everything, the « secret » layer only with `secrets=True`. A hover shows the
+  place's name, its stored `location` line, the people placed there, « Position not stated in
+  the lore », « Why here: <basis> » for an invented position and the map's own note. Nothing is
+  read from `gm_notes`.
+- the PLAYER map (`viewer.dm` false; the DM previews it with `?vue=joueur`): an ALLOW-LIST, only
+  the items with `player = true` and never the secret layer; labels are `public_label` or the
+  label / place name, a hover is the label and `public_note`, nothing else (no people, no note,
+  no basis, no location, no « not stated »). Links go to `/joueur/lieux/<key>` only for places
+  `_World.place_reachable` allows; DB children are never listed.
+The map reaches players only once the DM gave it (`visibility = joueurs`, `set_visibility`).
 """
 
 import math
 from dataclasses import dataclass, field
-from typing import Any
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Npc, Place, PlaceMap, Position
-from app.services.structures import KIND_LABELS
+from app.models import MAP_VISIBILITIES, Npc, Place, PlaceMap, Position, utcnow
+from app.services.structures import KIND_LABELS, Viewer, _World
+
+if TYPE_CHECKING:
+    from app.worldanvil.linking import RenderContext
 
 WIDTH = 1400
 HEIGHT = 830
@@ -30,6 +44,7 @@ LABEL_GAP = 10
 ZIGZAG_STEP = 15
 ZIGZAG_WIDTH = 7
 SUGGESTED = "Position not stated in the lore"
+WHY_HERE = "Why here:"
 ACROSS_KEY = "across"
 ACROSS_NAME = "Across the Tiers"
 LINK_LABELS = {
@@ -43,6 +58,13 @@ LINK_LABELS = {
     "road": "Road",
 }
 RING_SIZE = 280
+INSET_WIDTH = 280
+INSET_HEIGHT = 200
+INSET_HINTS = {
+    "plan": ("Toward the mountain", "Toward the void"),
+    "elevation": ("Higher", "Lower"),
+}
+BEYOND_ARROW = 26
 
 
 def place_href(key: str) -> str:
@@ -66,6 +88,8 @@ def count_label(count: int) -> str:
 
 @dataclass(frozen=True)
 class ChildView:
+    """A place inside a node that the map file does not place (DM only: « Not on the map yet »)."""
+
     key: str
     name: str
     href: str
@@ -74,11 +98,76 @@ class ChildView:
 
 
 @dataclass
+class SpotView:
+    """A sub-location of a node, drawn in its inset (when positioned) and listed under it."""
+
+    key: str
+    label: str
+    href: str | None
+    tooltip: str
+    x: float | None
+    y: float | None
+    stated: bool
+    secret: bool
+    is_text: bool
+    people: tuple[str, ...] = ()
+    inner: list[str] = field(default_factory=list)
+    side: str = ""
+
+    @property
+    def drawn(self) -> bool:
+        return self.x is not None and self.y is not None
+
+    @property
+    def anchor(self) -> str:
+        """Labels of the right half read leftward, so they stay inside the inset; the map file's
+        `side` (right, left, above, below) overrides it where two labels would overlap."""
+        if self.side in ("above", "below"):
+            return "middle"
+        if self.side:
+            return "end" if self.side == "left" else "start"
+        return "end" if (self.x or 0) > INSET_WIDTH * 0.55 else "start"
+
+    @property
+    def text_x(self) -> float:
+        if self.anchor == "middle":
+            return self.x or 0
+        return (self.x or 0) + (-7 if self.anchor == "end" else 7)
+
+    @property
+    def text_y(self) -> float:
+        if self.side == "above":
+            return (self.y or 0) - 9
+        if self.side == "below":
+            return (self.y or 0) + 16
+        return (self.y or 0) + 4
+
+
+@dataclass(frozen=True)
+class InsetView:
+    key: str
+    view: str
+    items: list[SpotView]
+    hint: str
+    top_hint: str = ""
+    bottom_hint: str = ""
+    width: int = INSET_WIDTH
+    height: int = INSET_HEIGHT
+
+
+@dataclass(frozen=True)
+class RingView:
+    child: SpotView
+    radius: float
+    text_y: float
+
+
+@dataclass
 class NodeView:
     key: str
     name: str
     label: str
-    href: str
+    href: str | None
     kind_label: str
     location: str
     people: tuple[str, ...]
@@ -93,19 +182,15 @@ class NodeView:
     anchor: str
     tooltip: str
     layout: str
-    children: list[ChildView] = field(default_factory=list)
-    texts: list[str] = field(default_factory=list)
+    public_note: str = ""
+    basis: str = ""
+    spots: list[SpotView] = field(default_factory=list)
+    missing: list[ChildView] = field(default_factory=list)
+    inset: InsetView | None = None
     nested: list["NodeView"] = field(default_factory=list)
-    rings: list["RingView"] = field(default_factory=list)
-    centre: ChildView | None = None
+    rings: list[RingView] = field(default_factory=list)
+    centre: SpotView | None = None
     parent_key: str = ""
-
-
-@dataclass(frozen=True)
-class RingView:
-    child: ChildView
-    radius: float
-    text_y: float
 
 
 @dataclass(frozen=True)
@@ -126,13 +211,38 @@ class TextView:
     y: float
     secret: bool
     tier: str = ""
+    tooltip: str = ""
+    stated: bool = True
+
+
+@dataclass(frozen=True)
+class BeyondView:
+    text: str
+    direction: str
+    distance: str
+    href: str | None
+    tooltip: str
+    x: float
+    y: float
+    stated: bool
+    secret: bool
+    arrow: str
+    text_x: float
+    anchor: str
+    public_note: str = ""
+    note: str = ""
+
+    @property
+    def line(self) -> str:
+        """« Text · direction · distance » for the list under the drawing."""
+        return " · ".join(part for part in (self.direction, self.distance) if part)
 
 
 @dataclass(frozen=True)
 class TierView:
     key: str
     name: str
-    href: str
+    href: str | None
     altitude: str
     interior: bool
     top: float
@@ -141,6 +251,7 @@ class TierView:
     width: float
     label_y: float
     odd: bool
+    public_note: str = ""
 
 
 @dataclass(frozen=True)
@@ -153,10 +264,11 @@ class TickView:
 class PanelView:
     key: str
     name: str
-    href: str
+    href: str | None
     altitude: str
     count: int
     nodes: list[NodeView]
+    note: str = ""
 
     @property
     def count_label(self) -> str:
@@ -168,7 +280,7 @@ class LegView:
     label: str
     days_label: str
     note: str
-    href: str
+    href: str | None
     place_name: str
     x: float
     width: float
@@ -180,9 +292,9 @@ class LegView:
 @dataclass(frozen=True)
 class JourneyView:
     start_name: str
-    start_href: str
+    start_href: str | None
     end_name: str
-    end_href: str
+    end_href: str | None
     summary: str
     total_label: str
     legs: list[LegView]
@@ -209,11 +321,24 @@ class CityMap:
     has_secrets: bool
     secrets: bool
     summary: str
+    player: bool = False
+    place_href: str | None = None
+    back: tuple[str, str] = ("Home", "/mj")
+    beyond: list[BeyondView] = field(default_factory=list)
+    visibility: str = "mj"
+    given_at: datetime | None = None
     plot_left: int = PLOT_LEFT
     plot_right: int = PLOT_RIGHT
     plot_top: int = PLOT_TOP
     plot_bottom: int = PLOT_BOTTOM
     ring_size: int = RING_SIZE
+
+    @property
+    def given(self) -> bool:
+        return self.visibility == "joueurs"
+
+
+# ----------------------------------------------------------------------------- rows
 
 
 def get_map(db: Session, place: Place) -> PlaceMap | None:
@@ -223,6 +348,44 @@ def get_map(db: Session, place: Place) -> PlaceMap | None:
 def has_map(db: Session, place: Place) -> bool:
     """True when the place has a City Map (for the « City Map » link of the DM place page)."""
     return db.scalar(select(PlaceMap.id).where(PlaceMap.place_id == place.id)) is not None
+
+
+def is_given(row: PlaceMap | None) -> bool:
+    """True when the DM gave this map to the players."""
+    return row is not None and row.visibility == "joueurs"
+
+
+def has_given_map(db: Session, place: Place) -> bool:
+    """True when the place has a map given to the players (the player place page's « Map »)."""
+    return is_given(get_map(db, place))
+
+
+def set_visibility(db: Session, row: PlaceMap, value: str) -> None:
+    """Give the map to the players (`joueurs`) or take it back (`mj`)."""
+    if value not in MAP_VISIBILITIES:
+        raise ValueError(value)
+    if row.visibility != value:
+        row.visibility = value
+        row.given_at = utcnow() if value == "joueurs" else None
+    db.commit()
+
+
+def player_title(row: PlaceMap, place: Place) -> str:
+    return str((row.data or {}).get("player_title") or "") or f"Map of {place.name}"
+
+
+def given_maps(db: Session) -> list[tuple[PlaceMap, Place]]:
+    """Every map given to the players, with its place (the Profile « Maps » row)."""
+    rows = db.execute(
+        select(PlaceMap, Place)
+        .join(Place, Place.id == PlaceMap.place_id)
+        .where(PlaceMap.visibility == "joueurs")
+        .order_by(Place.name)
+    ).all()
+    return [(row, place) for row, place in rows]
+
+
+# ----------------------------------------------------------------------------- helpers
 
 
 def _people(db: Session, place_ids: set[int]) -> dict[int, tuple[str, ...]]:
@@ -244,7 +407,15 @@ def _people(db: Session, place_ids: set[int]) -> dict[int, tuple[str, ...]]:
     return {key: tuple(sorted(names, key=str.casefold)) for key, names in found.items()}
 
 
-def _tooltip(name: str, location: str, people: tuple[str, ...], stated: bool, note: str) -> str:
+def _tooltip(
+    name: str,
+    location: str,
+    people: tuple[str, ...],
+    stated: bool,
+    note: str,
+    basis: str = "",
+) -> str:
+    """The DM hover."""
     parts = [f"{name}."]
     if location:
         parts.append(f"Where: {location}.")
@@ -252,9 +423,17 @@ def _tooltip(name: str, location: str, people: tuple[str, ...], stated: bool, no
         parts.append(f"People: {', '.join(people)}.")
     if not stated:
         parts.append(f"{SUGGESTED}.")
+        if basis:
+            parts.append(f"{WHY_HERE} {basis}")
     if note:
         parts.append(f"Map note: {note}")
     return " ".join(parts)
+
+
+def _player_tooltip(label: str, public_note: str) -> str:
+    """The player hover: the label and the public note, nothing else."""
+    text = label if label.endswith(".") else f"{label}."
+    return f"{text} {public_note}" if public_note else text
 
 
 def _zigzag(x1: float, y1: float, x2: float, y2: float) -> str:
@@ -295,7 +474,31 @@ def _label_position(x: float, y: float, side: str) -> tuple[float, float, str]:
     return x + LABEL_GAP, y + 4, "start"
 
 
-def _crumbs(db: Session, place: Place) -> list[tuple[str, str]]:
+def _inset_xy(u: float | None, v: float | None) -> tuple[float | None, float | None]:
+    if u is None or v is None:
+        return None, None
+    return round(20 + float(u) * 2.4, 1), round(180 - float(v) * 1.6, 1)
+
+
+class _Links:
+    """Where a place links to: the DM page, or the player page when that place is reachable."""
+
+    def __init__(self, db: Session, viewer: Viewer) -> None:
+        self.dm = viewer.dm
+        self.world = None if viewer.dm else _World(db, viewer, cast("RenderContext", None))
+
+    def href(self, place: Place | None) -> str | None:
+        if place is None:
+            return None
+        if self.world is None:
+            return place_href(place.key)
+        return self.world.place_href(place)
+
+    def reachable(self, place: Place) -> bool:
+        return self.world is None or self.world.place_reachable(place)
+
+
+def _crumbs(db: Session, place: Place, links: _Links) -> list[tuple[str, str]]:
     chain: list[Place] = []
     current: Place | None = place
     seen: set[int] = set()
@@ -303,72 +506,160 @@ def _crumbs(db: Session, place: Place) -> list[tuple[str, str]]:
         seen.add(current.id)
         chain.append(current)
         current = db.get(Place, current.parent_id) if current.parent_id else None
-    crumbs = [("Home", "/mj")]
-    crumbs += [(row.name, place_href(row.key)) for row in reversed(chain)]
-    crumbs.append(("City Map", ""))
+    if links.dm:
+        crumbs = [("Home", "/mj")]
+        crumbs += [(row.name, place_href(row.key)) for row in reversed(chain)]
+        crumbs.append(("City Map", ""))
+        return crumbs
+    crumbs = [("Profile", "/joueur/profil")]
+    for row in reversed(chain):
+        href = links.href(row)
+        if href:
+            crumbs.append((row.name, href))
+    crumbs.append(("Map", ""))
     return crumbs
 
 
-def build_map(db: Session, place: Place, *, secrets: bool = False) -> CityMap | None:
+# ----------------------------------------------------------------------------- builder
+
+
+def build_map(
+    db: Session, place: Place, *, viewer: Viewer | None = None, secrets: bool = False
+) -> CityMap | None:
     row = get_map(db, place)
     if row is None:
         return None
+    viewer = viewer or Viewer(dm=True)
+    player = not viewer.dm
+    secrets = secrets and not player
+    links_of = _Links(db, viewer)
     data: dict[str, Any] = row.data or {}
     low, high = (data.get("altitude") or [0, 1])[:2]
     frame = _Frame(float(low), float(high))
 
     def visible(item: dict[str, Any]) -> bool:
+        if player:
+            return bool(item.get("player")) and item.get("layer", "") != "secret"
         return secrets or item.get("layer", "") != "secret"
 
-    has_secrets = any(
-        item.get("layer") == "secret"
-        for group in ("nodes", "links", "labels")
+    def is_secret(item: dict[str, Any]) -> bool:
+        return item.get("layer") == "secret"
+
+    has_secrets = not player and any(
+        is_secret(item)
+        for group in ("nodes", "links", "labels", "spots", "beyond")
         for item in data.get(group, [])
     )
     node_data = [n for n in data.get("nodes", []) if visible(n)]
-    tier_data = sorted(data.get("tiers", []), key=lambda t: t.get("order", 0))
-    keys = {n["key"] for n in node_data} | {t["key"] for t in tier_data}
+    tier_data = sorted(
+        (t for t in data.get("tiers", []) if not player or t.get("player")),
+        key=lambda t: t.get("order", 0),
+    )
+    spot_data = [s for s in data.get("spots", []) if visible(s)]
+    beyond_data = [b for b in data.get("beyond", []) if visible(b)]
     journey_data = data.get("journey") or None
+    if journey_data and player and not journey_data.get("player"):
+        journey_data = None
+    keys = {n["key"] for n in node_data} | {t["key"] for t in tier_data}
+    keys |= {s["key"] for s in spot_data if s.get("key")}
+    keys |= {b.get("place", "") for b in beyond_data}
     if journey_data:
         keys |= {journey_data.get("from", ""), journey_data.get("to", "")}
         keys |= {leg.get("place", "") for leg in journey_data.get("legs", [])}
+    keys.discard("")
     places = {p.key: p for p in db.scalars(select(Place).where(Place.key.in_(keys))).all()}
-    hidden_keys = {n["key"] for n in data.get("nodes", []) if not visible(n)}
 
     node_rows = [n for n in node_data if n["key"] in places]
     node_ids = {places[n["key"]].id for n in node_rows}
-    children_rows: dict[int, list[Place]] = {}
-    if node_ids:
+    placed_keys = (
+        {t["key"] for t in data.get("tiers", [])}
+        | {n["key"] for n in data.get("nodes", [])}
+        | {s["key"] for s in data.get("spots", []) if s.get("key")}
+    )
+    missing_rows: dict[int, list[Place]] = {}
+    if node_ids and not player:
         for child in db.scalars(
             select(Place).where(Place.parent_id.in_(node_ids)).order_by(Place.position, Place.name)
         ).all():
-            children_rows.setdefault(child.parent_id or 0, []).append(child)
-    all_ids = node_ids | {c.id for rows in children_rows.values() for c in rows}
-    people = _people(db, all_ids)
-    node_keys = {n["key"] for n in node_rows}
+            if child.key not in placed_keys:
+                missing_rows.setdefault(child.parent_id or 0, []).append(child)
+    people: dict[int, tuple[str, ...]] = {}
+    if not player:
+        all_ids = node_ids | {c.id for rows in missing_rows.values() for c in rows}
+        all_ids |= {places[s["key"]].id for s in spot_data if s.get("key") in places}
+        people = _people(db, all_ids)
 
-    def child_view(child: Place) -> ChildView:
-        return ChildView(
-            child.key, child.name, place_href(child.key), child.location, people.get(child.id, ())
-        )
-
-    texts_by_parent: dict[str, list[str]] = {}
     texts: list[TextView] = []
     for label in data.get("labels", []):
-        if not visible(label):
+        if not visible(label) or label.get("x") is None or label.get("y") is None:
             continue
-        if label.get("parent"):
-            texts_by_parent.setdefault(label["parent"], []).append(label["text"])
-        elif label.get("x") is not None and label.get("y") is not None:
-            texts.append(
-                TextView(
-                    label["text"],
-                    frame.x(label["x"]),
-                    frame.y(label["y"]),
-                    label.get("layer") == "secret",
-                    label.get("tier", ""),
-                )
+        stated = bool(label.get("stated", True))
+        tip = (
+            ""
+            if player
+            else _tooltip(
+                label["text"], "", (), stated, label.get("note", ""), label.get("basis", "")
             )
+        )
+        texts.append(
+            TextView(
+                label["text"],
+                frame.x(label["x"]),
+                frame.y(label["y"]),
+                is_secret(label),
+                label.get("tier", ""),
+                tip,
+                stated or player,
+            )
+        )
+
+    def spot_view(item: dict[str, Any]) -> SpotView:
+        x, y = _inset_xy(item.get("u"), item.get("v"))
+        stated = bool(item.get("stated", True))
+        row_place = places.get(item.get("key") or "")
+        if row_place is not None:
+            name = row_place.name
+            label = (item.get("public_label") or name) if player else name
+            names = people.get(row_place.id, ())
+            href = links_of.href(row_place)
+            location = row_place.location
+        else:
+            name = label = item.get("text", "")
+            names, href, location = (), None, ""
+        if player:
+            tip = _player_tooltip(label, item.get("public_note", ""))
+        else:
+            tip = _tooltip(
+                name, location, names, stated, item.get("note", ""), item.get("basis", "")
+            )
+        return SpotView(
+            key=item.get("key") or "",
+            label=label,
+            href=href,
+            tooltip=tip,
+            x=x,
+            y=y,
+            stated=stated or player,
+            secret=is_secret(item),
+            is_text=row_place is None,
+            people=names,
+            side=item.get("side", ""),
+        )
+
+    spots_by_node: dict[str, list[SpotView]] = {}
+    for parent_key in {s["parent"] for s in spot_data}:
+        items = [s for s in spot_data if s["parent"] == parent_key]
+        views = {id(s): spot_view(s) for s in items}
+        top: list[SpotView] = []
+        by_key = {s["key"]: views[id(s)] for s in items if s.get("key")}
+        for item in items:
+            view = views[id(item)]
+            target = by_key.get(item.get("within") or "")
+            if target is not None:
+                target.inner.append(view.label)
+            else:
+                top.append(view)
+        spots_by_node[parent_key] = top
 
     nodes: list[NodeView] = []
     by_key: dict[str, NodeView] = {}
@@ -377,44 +668,53 @@ def build_map(db: Session, place: Place, *, secrets: bool = False) -> CityMap | 
         x, y = frame.x(item["x"]), frame.y(item["y"])
         label_x, label_y, anchor = _label_position(x, y, item.get("side", "right"))
         names = people.get(row_place.id, ())
+        stated = bool(item.get("stated", True))
+        label = item.get("label") or row_place.name
+        if player:
+            label = item.get("public_label") or label
+            tip = _player_tooltip(label, item.get("public_note", ""))
+        else:
+            tip = _tooltip(
+                row_place.name,
+                row_place.location,
+                names,
+                stated,
+                item.get("note", ""),
+                item.get("basis", ""),
+            )
         node = NodeView(
             key=row_place.key,
-            name=row_place.name,
-            label=item.get("label") or row_place.name,
-            href=place_href(row_place.key),
+            name=label if player else row_place.name,
+            label=label,
+            href=links_of.href(row_place),
             kind_label=KIND_LABELS.get(row_place.kind, row_place.kind),
-            location=row_place.location,
+            location="" if player else row_place.location,
             people=names,
-            note=item.get("note", ""),
-            stated=bool(item.get("stated", True)),
-            secret=item.get("layer") == "secret",
+            note="" if player else item.get("note", ""),
+            stated=stated or player,
+            secret=is_secret(item),
             tier=item.get("tier", ""),
             x=x,
             y=y,
             label_x=label_x,
             label_y=label_y,
             anchor=anchor,
-            tooltip=_tooltip(
-                row_place.name,
-                row_place.location,
-                names,
-                bool(item.get("stated", True)),
-                item.get("note", ""),
-            ),
+            tooltip=tip,
             layout=item.get("layout", ""),
-            texts=texts_by_parent.get(row_place.key, []),
+            public_note=item.get("public_note", "") if player else "",
+            basis="" if player else item.get("basis", ""),
         )
         ordered = {key: i for i, key in enumerate(item.get("children", []))}
-        kids = [
-            c
-            for c in children_rows.get(row_place.id, [])
-            if c.key not in node_keys and c.key not in hidden_keys
+        spots = list(spots_by_node.get(row_place.key, []))
+        spots.sort(key=lambda s: ordered.get(s.key, len(ordered)))
+        node.spots = spots
+        node.missing = [
+            ChildView(c.key, c.name, place_href(c.key), c.location, people.get(c.id, ()))
+            for c in missing_rows.get(row_place.id, [])
         ]
-        kids.sort(key=lambda c: (ordered.get(c.key, len(ordered)), c.position, c.name))
-        node.children = [child_view(c) for c in kids]
-        if node.layout == "rings" and node.children:
-            rings = node.children[:-1] if len(node.children) > 1 else node.children
-            node.centre = node.children[-1] if len(node.children) > 1 else None
+        if node.layout == "rings" and spots:
+            rings = spots[:-1] if len(spots) > 1 else spots
+            node.centre = spots[-1] if len(spots) > 1 else None
             outer = RING_SIZE / 2 - 8
             step = (outer - 34) / max(1, len(rings))
             node.rings = [
@@ -425,6 +725,20 @@ def build_map(db: Session, place: Place, *, secrets: bool = False) -> CityMap | 
                 )
                 for i, child in enumerate(rings)
             ]
+        elif node.layout in INSET_HINTS and spots:
+            top_hint, bottom_hint = INSET_HINTS[node.layout]
+            node.inset = InsetView(
+                key=node.key,
+                view=node.layout,
+                items=[s for s in spots if s.drawn],
+                hint=(
+                    "Seen from above: north on the left, the mountain at the top."
+                    if node.layout == "plan"
+                    else "Seen from the west: north on the left, higher at the top."
+                ),
+                top_hint=top_hint,
+                bottom_hint=bottom_hint,
+            )
         parent = db.get(Place, row_place.parent_id) if row_place.parent_id else None
         node.parent_key = parent.key if parent is not None else ""
         nodes.append(node)
@@ -443,19 +757,24 @@ def build_map(db: Session, place: Place, *, secrets: bool = False) -> CityMap | 
             d = _zigzag(start.x, start.y, end.x, end.y)
         else:
             d = f"M{start.x:.1f} {start.y:.1f} L{end.x:.1f} {end.y:.1f}"
-        tip = f"{LINK_LABELS.get(kind, kind)}: {start.name} to {end.name}."
-        if not item.get("stated", True):
-            tip += f" {SUGGESTED}."
-        if item.get("note"):
-            tip += f" {item['note']}"
+        stated = bool(item.get("stated", True))
+        tip = f"{LINK_LABELS.get(kind, kind)}: {start.label if player else start.name} to "
+        tip += f"{end.label if player else end.name}."
+        if not player:
+            if not stated:
+                tip += f" {SUGGESTED}."
+                if item.get("basis"):
+                    tip += f" {WHY_HERE} {item['basis']}"
+            if item.get("note"):
+                tip += f" {item['note']}"
         links.append(
             LinkView(
                 kind=kind,
                 kind_label=LINK_LABELS.get(kind, kind),
                 d=d,
-                stated=bool(item.get("stated", True)),
+                stated=stated or player,
                 dashed=bool(item.get("dashed", False)),
-                secret=item.get("layer") == "secret",
+                secret=is_secret(item),
                 tooltip=tip,
             )
         )
@@ -482,7 +801,7 @@ def build_map(db: Session, place: Place, *, secrets: bool = False) -> CityMap | 
             TierView(
                 key=item["key"],
                 name=item.get("name") or (tier_place.name if tier_place else item["key"]),
-                href=place_href(item["key"]) if tier_place else "",
+                href=links_of.href(tier_place),
                 altitude=altitude_label(band),
                 interior=interior,
                 top=round(top, 1),
@@ -491,6 +810,46 @@ def build_map(db: Session, place: Place, *, secrets: bool = False) -> CityMap | 
                 width=round(width, 1),
                 label_y=round((top + bottom) / 2, 1),
                 odd=n % 2 == 1,
+                public_note=item.get("public_note", "") if player else "",
+            )
+        )
+
+    beyond: list[BeyondView] = []
+    for item in beyond_data:
+        x, y = frame.x(item["x"]), frame.y(item["y"])
+        right = item["x"] >= 500
+        if right:
+            arrow = f"M{x - BEYOND_ARROW:.1f} {y:.1f} L{x:.1f} {y:.1f} M{x - 6:.1f} {y - 5:.1f} "
+            arrow += f"L{x:.1f} {y:.1f} L{x - 6:.1f} {y + 5:.1f}"
+            text_x, anchor = x - BEYOND_ARROW - 5, "end"
+        else:
+            arrow = f"M{x + BEYOND_ARROW:.1f} {y:.1f} L{x:.1f} {y:.1f} M{x + 6:.1f} {y - 5:.1f} "
+            arrow += f"L{x:.1f} {y:.1f} L{x + 6:.1f} {y + 5:.1f}"
+            text_x, anchor = x + BEYOND_ARROW + 5, "start"
+        stated = bool(item.get("stated", False))
+        target = places.get(item.get("place", ""))
+        where = " · ".join(p for p in (item.get("direction", ""), item.get("distance", "")) if p)
+        if player:
+            tip = _player_tooltip(item["text"], item.get("public_note", ""))
+        else:
+            name = f"{item['text']} ({where})" if where else item["text"]
+            tip = _tooltip(name, "", (), stated, item.get("note", ""), item.get("basis", ""))
+        beyond.append(
+            BeyondView(
+                text=item["text"],
+                direction=item.get("direction", ""),
+                distance=item.get("distance", ""),
+                href=links_of.href(target),
+                tooltip=tip,
+                x=x,
+                y=y,
+                stated=stated or player,
+                secret=is_secret(item),
+                arrow=arrow,
+                text_x=round(text_x, 1),
+                anchor=anchor,
+                public_note=item.get("public_note", "") if player else "",
+                note="" if player else item.get("note", ""),
             )
         )
 
@@ -506,11 +865,13 @@ def build_map(db: Session, place: Place, *, secrets: bool = False) -> CityMap | 
     outline = " ".join(f"{frame.x(px)},{frame.y(py)}" for px, py in data.get("outline", []))
 
     panels = _panels(nodes, tiers)
-    journey = _journey(journey_data, places) if journey_data else None
+    journey = _journey(journey_data, places, links_of) if journey_data else None
+    title = player_title(row, place) if player else row.title or f"City Map of {place.name}"
+    count = len(nodes) + sum(len(n.spots) for n in nodes)
     return CityMap(
         place=place,
-        title=row.title or f"City Map of {place.name}",
-        crumbs=_crumbs(db, place),
+        title=title,
+        crumbs=_crumbs(db, place, links_of),
         width=WIDTH,
         height=HEIGHT,
         outline=outline,
@@ -522,21 +883,34 @@ def build_map(db: Session, place: Place, *, secrets: bool = False) -> CityMap | 
         panels=panels,
         journey=journey,
         legend_links=[(kind, LINK_LABELS.get(kind, kind)) for kind in kinds_used],
-        has_suggested=any(not n.stated for n in nodes) or any(not link.stated for link in links),
+        has_suggested=not player
+        and (
+            any(not n.stated for n in nodes)
+            or any(not link.stated for link in links)
+            or any(not s.stated for n in nodes for s in n.spots)
+            or any(not t.stated for t in texts)
+        ),
         has_secrets=has_secrets,
         secrets=secrets,
         summary=(
             f"Elevation of {place.name}: {len(tiers)} tiers from {thousands(low)} m to "
-            f"{thousands(high)} m, {len(nodes)} places. The same places are listed by tier below."
+            f"{thousands(high)} m, {count_label(count)}. The same places are listed by tier "
+            "below."
         ),
+        player=player,
+        place_href=links_of.href(place),
+        back=("Home", "/mj") if not player else ("Profile", "/joueur/profil"),
+        beyond=beyond,
+        visibility=row.visibility,
+        given_at=row.given_at,
     )
 
 
 def _panels(nodes: list[NodeView], tiers: list[TierView]) -> list[PanelView]:
-    groups: list[tuple[str, str, str, str]] = [(ACROSS_KEY, ACROSS_NAME, "", "")]
-    groups += [(t.key, t.name, t.href, t.altitude) for t in tiers]
+    groups: list[tuple[str, str, str | None, str, str]] = [(ACROSS_KEY, ACROSS_NAME, None, "", "")]
+    groups += [(t.key, t.name, t.href, t.altitude, t.public_note) for t in tiers]
     panels: list[PanelView] = []
-    for key, name, href, altitude in groups:
+    for key, name, href, altitude, note in groups:
         tier_key = "" if key == ACROSS_KEY else key
         members = [n for n in nodes if n.tier == tier_key]
         if not members:
@@ -550,12 +924,12 @@ def _panels(nodes: list[NodeView], tiers: list[TierView]) -> list[PanelView]:
                 next(m for m in members if m.key == node.parent_key).nested.append(node)
             else:
                 top.append(node)
-        count = sum(1 + len(n.children) for n in members)
-        panels.append(PanelView(key, name, href, altitude, count, top))
+        count = sum(1 + len(n.spots) + len(n.missing) for n in members)
+        panels.append(PanelView(key, name, href, altitude, count, top, note))
     return panels
 
 
-def _journey(data: dict[str, Any], places: dict[str, Place]) -> JourneyView | None:
+def _journey(data: dict[str, Any], places: dict[str, Place], links: _Links) -> JourneyView | None:
     legs_data = data.get("legs", [])
     total = sum(float(leg.get("days", 0)) for leg in legs_data) or 1
     left, width = 40.0, 920.0
@@ -566,12 +940,13 @@ def _journey(data: dict[str, Any], places: dict[str, Place]) -> JourneyView | No
         days = float(leg.get("days", 0))
         span = width * days / total
         place = places.get(leg.get("place", ""))
+        href = links.href(place)
         legs.append(
             LegView(
                 label=leg.get("label", ""),
                 days_label=_days(days),
-                note=leg.get("note", ""),
-                href=place_href(place.key) if place else "",
+                note="" if not links.dm else leg.get("note", ""),
+                href=href,
                 place_name=place.name if place else "",
                 x=round(cursor, 1),
                 width=round(span, 1),
@@ -592,9 +967,9 @@ def _journey(data: dict[str, Any], places: dict[str, Place]) -> JourneyView | No
     start, end = places.get(data.get("from", "")), places.get(data.get("to", ""))
     return JourneyView(
         start_name=start.name if start else data.get("from", ""),
-        start_href=place_href(start.key) if start else "",
+        start_href=links.href(start),
         end_name=end.name if end else data.get("to", ""),
-        end_href=place_href(end.key) if end else "",
+        end_href=links.href(end),
         summary=data.get("summary", ""),
         total_label=_days(sum(float(leg.get("days", 0)) for leg in legs_data)),
         legs=legs,

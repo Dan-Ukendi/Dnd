@@ -38,9 +38,23 @@
       <p><strong>Next beat.</strong> Same room, same people, only the moment changes. <a href="/mj/scenes/nouvelle?lieu={{ place.key }}">Start fresh instead</a></p>
     </div>
     {% endif %}
+    {% if episode_scene %}
+    <input type="hidden" name="episode_scene" value="{{ episode_scene.id }}">
+    <p class="scene-beat scene-beat--episode"><strong>Episode {{ episode_scene.episode.number }} · {{ episode_scene.title }}.</strong> The picture will belong to this scene of the episode. <a href="/mj/aventure/episodes/{{ episode_scene.episode.number }}#episode-scene-{{ episode_scene.id }}">Back to the episode</a></p>
+    {% endif %}
     <div class="desk-box desk-box--message">
-      <label class="desk-box__title" for="scene-message">Scene message</label>
+      {# Voice dictation: the button stays hidden unless the browser has speech recognition
+         (app.js « Voice dictation »). type="button": it never submits; nothing is sent until
+         the DM presses Generate. #}
+      <div class="dictate-head">
+        <label class="desk-box__title" for="scene-message">Scene message</label>
+        <button type="button" class="btn btn--small btn--quiet dictate" data-dictate="scene-message" aria-controls="scene-message" aria-pressed="false" title="Speak the moment in French; the text appears in the field and stays editable." hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+          <span data-dictate-label>Dictate</span>
+        </button>
+      </div>
       <textarea id="scene-message" name="message" rows="4" maxlength="2000" autofocus placeholder="Vous êtes dans la grande salle, devant la réception…">{{ message }}</textarea>
+      <p class="desk-hint dictate-status" data-dictate-status="scene-message" role="status" aria-live="polite" hidden></p>
       <p class="desk-hint">In French, sent as typed. Leave it empty for a plain view of the place.</p>
       {% if not has_visual %}<p class="desk-hint desk-hint--gap" role="status">No stored description: the picture relies on the name, the surroundings and your message.</p>{% endif %}
     </div>

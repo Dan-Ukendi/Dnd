@@ -20,6 +20,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    Episode,
+    EpisodeScene,
     FicheSection,
     LoreStory,
     Monster,
@@ -106,6 +108,10 @@ PAGES: list[Page] = [
     Page("/mj/lore/recits/{story}"),
     Page("/mj/lore/artefacts/sceau-de-test"),
     Page("/mj/lieux/tower-town/plan"),
+    # Episodes (2026-12-05): the scene column, the DM Notes, each card's Passage and Picture
+    Page("/mj/aventure/episodes"),
+    Page("/mj/aventure/episodes/1"),
+    Page("/mj/scenes/nouvelle?lieu=hall&episode={episode_scene}"),
 ]
 
 
@@ -164,7 +170,14 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
     recaps.add_moment(db, recap, "At the gate")
     db.commit()
     story = _seed_team3(db, tmp_path, world)
+    episode = Episode(number=1, title="The Test Road", journal="We walked.", gm_notes="Hidden.")
+    episode.scenes = [
+        EpisodeScene(position=1, title="At the hall", quote="We walked.", place_id=world["hall"].id)
+    ]
+    db.add(episode)
+    db.commit()
     return {
+        "episode_scene": episode.scenes[0].id,
         "story": story,
         "world": world,
         "scene": scene.id,

@@ -394,9 +394,8 @@ def test_a_revealed_recap_opens_for_the_present_characters_players_only(
     login(client, "zed")
     for suffix in (*PLAYER_URLS, f"/moments/{moment_id}/image", f"/moments/{moment_id}/vignette"):
         assert client.get(f"/joueur/aventure/sessions/7{suffix}").status_code == 200, suffix
-    assert (
-        'href="/joueur/aventure/sessions/7"' in client.get("/joueur/articles?section=aventure").text
-    )
+    # Episodes release 1: the recap pages still answer, but the shelf no longer links them.
+    assert "/joueur/aventure/sessions/7" not in client.get("/joueur/articles?section=aventure").text
     login(other_client, "outsider")
     for suffix in (*PLAYER_URLS, f"/moments/{moment_id}/image"):
         assert other_client.get(f"/joueur/aventure/sessions/7{suffix}").status_code == 404
@@ -654,18 +653,18 @@ def test_images_upload_copy_and_remove(
 # --- 10. The World Anvil report page ------------------------------------------------------------
 
 
-def test_the_report_page_shows_display_when_a_recap_is_readable(
+def test_the_report_page_no_longer_links_the_recap(
     db: Session, world: World, tmp_path: Path, client: TestClient, other_client: TestClient
 ) -> None:
+    # Episodes release 1: the recap entry points are hidden (the routes still answer).
     _import(db, tmp_path)
+    _reveal(db)
     login(client, "zed")
     report = f"/joueur/articles/{world.report.wa_id}"
-    assert "/joueur/aventure/sessions/7/display" not in client.get(report).text
-    _reveal(db)
-    assert 'href="/joueur/aventure/sessions/7/display"' in client.get(report).text
+    assert "/joueur/aventure/sessions/7" not in client.get(report).text
     login(other_client, "maitre")
     page = other_client.get(f"/mj/articles/{world.report.wa_id}").text
-    assert 'href="/mj/aventure/sessions/7/display"' in page
+    assert "/mj/aventure/sessions/7" not in page
     unrelated = make_article(db, "Unrelated report", template_type="report")
     assert "/aventure/sessions/" not in other_client.get(f"/mj/articles/{unrelated.wa_id}").text
 
@@ -868,7 +867,7 @@ def test_strip_remote_and_presentation_drive_the_display(
     _import(db, tmp_path)
     login(client, "maitre")
     remote = client.get("/mj/display/telecommande").text
-    assert "Play Session 7 on the Display" in remote
+    assert "Play Session 7 on the Display" not in remote  # Episodes release 1: no entry point
     _play(client)
     token = csrf_token(client, "/mj/aventure/sessions")
     strip = client.post("/mj/display/recap/suivant", data={"csrf_token": token}, headers=STRIP).text

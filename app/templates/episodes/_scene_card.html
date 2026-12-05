@@ -1,0 +1,71 @@
+{% from "components/icons.html" import ui %}
+{# One illustrated scene of an episode. Context: `view` (SceneView), `episode`, `configured`.
+   Folds start closed (DM rule). While the picture is generating only the small box polls:
+   204 while nothing changed, then the whole card once (HX-Retarget). #}
+{% set scene = view.scene %}
+{% set base = "/mj/aventure/episodes/" ~ episode.number ~ "/scenes/" ~ scene.id %}
+<article class="episode-scene" id="episode-scene-{{ scene.id }}" aria-labelledby="episode-scene-{{ scene.id }}-title">
+  <div class="episode-scene__picture">
+    {% if view.ready %}
+    <a href="/mj/scenes/{{ view.image.id }}" title="Open the Scene Image"><img src="/mj/scenes/{{ view.image.id }}/vignette" alt="{{ scene.title }}" width="480" height="270" loading="lazy"></a>
+    {% elif view.status == "pending" %}
+    <div class="episode-scene__pending" id="episode-scene-pending-{{ scene.id }}" hx-get="{{ base }}/carte?vue={{ view.key }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerHTML">{{ ui("sync", "icon spin") }}<span>Generating the picture…</span></div>
+    {% elif view.status == "failed" %}
+    <div class="episode-scene__empty episode-scene__empty--failed"><span>The picture could not be generated.</span> <a href="/mj/scenes/{{ view.image.id }}">See why</a></div>
+    {% else %}
+    <div class="episode-scene__empty"><span>{{ view.place.name if view.place else "No picture yet" }}</span></div>
+    {% endif %}
+  </div>
+  <div class="episode-scene__body">
+    <p class="episode-scene__eyebrow">Scene {{ scene.position }}{% if view.pov %} · <span class="pill pill--muted">{{ view.pov }}</span>{% endif %}{% if view.on_display %} <span class="pill pill--warn">On the Display</span>{% endif %}</p>
+    <h3 class="episode-scene__title" id="episode-scene-{{ scene.id }}-title">{{ scene.title }}</h3>
+    {% if view.place %}<p class="episode-scene__place"><a href="/mj/lieux/{{ view.place.key }}">{{ view.place.name }}</a></p>{% endif %}
+    <blockquote class="episode-scene__quote">{{ scene.quote }}</blockquote>
+    <details class="episode-fold episode-scene__passage">
+      <summary>Passage</summary>
+      <blockquote>{{ scene.quote }}</blockquote>
+      {% if view.people %}<p class="episode-scene__people">With {{ view.people | join(", ") }}</p>{% endif %}
+    </details>
+    <div class="episode-scene__actions">
+      {% if view.ready and not view.on_display %}
+      <form method="post" action="{{ base }}/afficher" data-once>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--small btn--primary">{{ ui("expand") }}Show on the Display</button>
+      </form>
+      {% endif %}
+    </div>
+    <details class="episode-fold episode-scene__tools">
+      <summary>Picture</summary>
+      <div class="episode-scene__tool">
+        {% if view.generate_reason %}
+        <button type="button" class="btn btn--small" disabled>Generate picture</button>
+        <p class="desk-hint">{{ view.generate_reason }}</p>
+        {% else %}
+        <a class="btn btn--small" href="{{ view.generate_url }}" title="Opens the scene form filled with this scene: nothing is generated until you press Generate">Generate picture</a>
+        {% endif %}
+      </div>
+      {% if view.picks %}
+      <form class="episode-scene__tool" method="post" action="{{ base }}/lier">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="episode-pick-{{ scene.id }}">Use a Scene Image</label>
+        <select id="episode-pick-{{ scene.id }}" name="scene">
+          {% for pick in view.picks %}<option value="{{ pick.id }}">{{ pick.label }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn--small">Use</button>
+      </form>
+      {% endif %}
+      <form class="episode-scene__tool" method="post" action="{{ base }}/image" enctype="multipart/form-data" data-once>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="episode-upload-{{ scene.id }}">Upload a picture</label>
+        <input id="episode-upload-{{ scene.id }}" type="file" name="image" accept="image/jpeg,image/png,image/webp" required>
+        <button type="submit" class="btn btn--small">Upload</button>
+      </form>
+      {% if view.image %}
+      <form class="episode-scene__tool" method="post" action="{{ base }}/retirer" data-once>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--small btn--quiet" data-confirm="Remove this picture from the scene? It stays in the Scene Archives.">Remove the picture</button>
+      </form>
+      {% endif %}
+    </details>
+  </div>
+</article>

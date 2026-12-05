@@ -68,6 +68,16 @@
 {{ empty_state("No Character Yet", "Your DM has not given you a character yet. Come back after the next session.", "mask") }}
 {% endif %}
 
+{% set maps_given = given_place_maps() %}
+{% if maps_given %}
+<section class="hub-group" aria-labelledby="hub-maps">
+  <h2 class="hub-group__title" id="hub-maps">Maps</h2>
+  <ul class="hub-list">
+    {% for title, href in maps_given %}{{ hub_row(href, title, "A map your DM gave you", "compass") }}{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 <form method="post" action="/deconnexion" class="profile-logout">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <button type="submit" class="btn btn--block">{{ ui("logout") }}<span>Log Out</span></button>

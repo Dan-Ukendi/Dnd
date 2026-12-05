@@ -2863,3 +2863,251 @@ function foldValue(details) {
   index = -1;
   show(Number.isFinite(start) ? start - 1 : 0, !Number.isFinite(start), true);
 })();
+
+// Voice dictation (DM scene form): a « Dictate » button next to a text field
+// (`button[data-dictate="<field id>"]`, rendered hidden) listens in French through the browser's
+// speech recognition and writes what is heard into the field, live. Final results are added to
+// the text already there; the words still being recognised show at the end and are replaced,
+// never duplicated. A second press, submitting the form or hiding the page stops it. It never
+// submits anything: the DM still presses Generate. Browsers without the API show no button.
+(() => {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ERRORS = {
+    "not-allowed": "Microphone access was refused. Allow it in the browser's site settings.",
+    "service-not-allowed": "Speech recognition is not allowed in this browser.",
+    "no-speech": "No speech heard. Press Dictate and speak again.",
+    network: "Speech recognition needs an internet connection. Type the message instead.",
+    "audio-capture": "No microphone found.",
+    "language-not-supported": "French speech recognition is not available in this browser.",
+  };
+  let session = null;
+
+  function reveal(root) {
+    if (!Recognition || !root || !root.querySelectorAll) {
+      return;
+    }
+    root.querySelectorAll("button[data-dictate][hidden]").forEach((button) => {
+      button.hidden = false;
+    });
+  }
+
+  function statusOf(button) {
+    return document.querySelector(
+      `[data-dictate-status="${CSS.escape(button.dataset.dictate || "")}"]`,
+    );
+  }
+
+  function say(button, text, error) {
+    const status = statusOf(button);
+    if (!status) {
+      return;
+    }
+    status.textContent = text;
+    status.hidden = !text;
+    status.classList.toggle("dictate-status--error", Boolean(error));
+  }
+
+  function join(...parts) {
+    return parts
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  // The base text (what was there, plus what earlier recognition sessions committed) followed by
+  // this session's final results and its interim words.
+  function render(current) {
+    const field = current.field;
+    let dictated = join(current.finals, current.interim);
+    if (dictated && (!current.base.trim() || /[.!?…]\s*$/.test(current.base))) {
+      dictated = dictated.charAt(0).toUpperCase() + dictated.slice(1);
+    }
+    const limit = field.maxLength > 0 ? field.maxLength : undefined;
+    field.value = join(current.base, dictated).slice(0, limit);
+    // The words still being recognised, as written at the end of the field.
+    const pending = current.interim.trim();
+    current.tail = pending && field.value.endsWith(dictated) ? dictated.slice(-pending.length) : "";
+    field.selectionStart = field.selectionEnd = field.value.length;
+    field.scrollTop = field.scrollHeight;
+  }
+
+  function label(button, listening) {
+    const text = button.querySelector("[data-dictate-label]");
+    if (text) {
+      text.textContent = listening ? "Listening… · Stop" : "Dictate";
+    }
+    button.classList.toggle("is-listening", listening);
+    button.setAttribute("aria-pressed", listening ? "true" : "false");
+  }
+
+  function finish(current) {
+    if (session !== current) {
+      return;
+    }
+    session = null;
+    label(current.button, false);
+    current.field.classList.remove("is-dictating");
+  }
+
+  function listen(current) {
+    const recognition = new Recognition();
+    recognition.lang = "fr-FR";
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    current.recognition = recognition;
+    current.finals = "";
+    current.interim = "";
+    current.started = Date.now();
+    recognition.onresult = (event) => {
+      if (session !== current) {
+        return;
+      }
+      const finals = [];
+      const interim = [];
+      for (let i = current.skip; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        (result.isFinal ? finals : interim).push(result[0].transcript);
+      }
+      current.count = event.results.length;
+      current.finalCount = 0;
+      for (let i = 0; i < event.results.length && event.results[i].isFinal; i += 1) {
+        current.finalCount = i + 1;
+      }
+      current.finals = finals.join(" ");
+      current.interim = interim.join(" ");
+      render(current);
+    };
+    recognition.onerror = (event) => {
+      if (session !== current || event.error === "aborted") {
+        return;
+      }
+      current.keepGoing = false;
+      say(current.button, ERRORS[event.error] || `Dictation stopped (${event.error}).`, true);
+    };
+    recognition.onend = () => {
+      if (session !== current) {
+        return;
+      }
+      // Phones end a session after each pause: carry on while the DM has not pressed Stop.
+      current.base = current.field.value;
+      current.skip = 0;
+      current.finals = "";
+      current.interim = "";
+      if (current.keepGoing && Date.now() - current.started > 1000) {
+        try {
+          listen(current);
+          return;
+        } catch {
+          // Fall through: show the button as stopped.
+        }
+      }
+      finish(current);
+    };
+    current.skip = 0;
+    recognition.start();
+  }
+
+  function start(button) {
+    const field = document.getElementById(button.dataset.dictate || "");
+    if (!field) {
+      return;
+    }
+    const current = { button, field, base: field.value, keepGoing: true, skip: 0 };
+    session = current;
+    say(button, "", false);
+    label(button, true);
+    field.classList.add("is-dictating");
+    try {
+      listen(current);
+    } catch {
+      say(button, "Dictation could not start in this browser.", true);
+      finish(current);
+    }
+  }
+
+  function stop(abort) {
+    const current = session;
+    if (!current) {
+      return;
+    }
+    current.keepGoing = false;
+    try {
+      if (abort) {
+        current.recognition.abort();
+      } else {
+        current.recognition.stop();
+      }
+    } catch {
+      // Already stopped.
+    }
+    if (abort) {
+      finish(current);
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const button = target ? target.closest("button[data-dictate]") : null;
+    if (!button || !Recognition) {
+      return;
+    }
+    event.preventDefault();
+    if (session && session.button === button) {
+      label(button, false);
+      stop(false);
+      return;
+    }
+    stop(true);
+    start(button);
+  });
+
+  // The DM fixes a word while it listens: keep the edit, the next results go after it.
+  document.addEventListener("input", (event) => {
+    const current = session;
+    if (!current || event.target !== current.field || !event.isTrusted) {
+      return;
+    }
+    let value = current.field.value;
+    if (current.tail && value.endsWith(current.tail)) {
+      // Those words are still to come as results: do not keep them twice.
+      value = value.slice(0, -current.tail.length);
+    }
+    current.base = value;
+    current.tail = "";
+    current.skip = current.finalCount || 0;
+    current.finals = "";
+    current.interim = "";
+  });
+
+  // Submitting stops listening, so nothing is added after the text was sent.
+  document.addEventListener(
+    "submit",
+    (event) => {
+      const form = event.target instanceof HTMLFormElement ? event.target : null;
+      if (session && form && form.contains(session.field)) {
+        stop(true);
+      }
+    },
+    true,
+  );
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stop(true);
+    }
+  });
+  window.addEventListener("pagehide", () => stop(true));
+
+  document.addEventListener("htmx:afterSettle", (event) => {
+    reveal(event.target instanceof Element ? event.target : null);
+    if (session && !session.field.isConnected) {
+      stop(true);
+    }
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => reveal(document));
+  } else {
+    reveal(document);
+  }
+})();

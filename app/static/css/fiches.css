@@ -354,9 +354,35 @@
   list-style: none;
 }
 
+/* Districts tab of a city or a district (CITY, 2026-12-05): district folds, then
+   « Buildings » and « Places » folds, each closed; nested splits inside a district. */
+.place-split,
+.place-split__districts {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.place-split__districts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-district > .place-fold__body > .place-split {
+  margin-top: 0.75rem;
+}
+
+.place-split .place-card__count {
+  white-space: nowrap;
+}
+
 @media (max-width: 40rem) {
   .place-fold--leaf {
     flex-wrap: wrap;
+  }
+
+  .place-split .place-card__count {
+    white-space: normal;
   }
 }
 /* ==== end Place page tabs ==== */

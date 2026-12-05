@@ -1,0 +1,20 @@
+{% from "components/icons.html" import ui %}
+
+{# The DM's Episodes shelf (Adventure section and the list page). #}
+{% macro episode_shelf(cards, title="Episodes", lead="") -%}
+<section class="recap-shelf episode-shelf reveal reveal-delay-1" aria-label="Episodes">
+  {% if title %}<h2 class="section-group__title">{{ ui("scroll") }}{{ title }}</h2>{% endif %}
+  {% if lead %}<p class="journal-shelf__lead">{{ lead }}</p>{% endif %}
+  <ol class="recap-shelf__list">
+    {% for card in cards %}
+    <li class="recap-card">
+      <a class="recap-card__link" href="{{ card.url }}">
+        <span class="recap-card__eyebrow">Episode {{ card.number }}{% if card.days %} · {{ card.days }}{% endif %}</span>
+        <span class="recap-card__title">{{ card.title }}</span>
+        <span class="pill pill--muted">{{ card.scenes }} scene{{ "s" if card.scenes != 1 }} · {{ card.pictures }} picture{{ "s" if card.pictures != 1 }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{%- endmacro %}

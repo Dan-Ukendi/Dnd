@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb %}
+{# One illustrated tier map (MAP3). The DM page shows the DM picture (`?vue=joueur` = the player
+   picture as the players see it), the version cards and the « Move Markers » mode; the player
+   page (`page.player`) shows the player picture and the player markers only. Only the small
+   « Painting » box of a version card polls (see `fiches/_tier_map.html`). #}
+{% block title %}{{ page.name }}{% endblock %}
+{% block main_attrs %}data-section="monde" data-desk{% endblock %}
+
+{% block content %}
+<div class="fiche-page citymap tiermap-page{% if page.player %} citymap--player{% endif %}" data-section="monde">
+  {{ breadcrumb(page.crumbs) }}
+  {% if preview %}<p class="citymap__warning citymap__preview">Player preview: the player picture and what the players read on it once you give them the map.{% if page.dm_missing %} The DM picture of this tier is not painted yet: generate it with its card below.{% else %} <a href="{{ page.url(vue='', deplacer='') }}">Back to the DM picture</a>{% endif %}</p>{% endif %}
+  <header class="citymap__head">
+    <div>
+      <div class="eyebrow">Illustrated Map</div>
+      <h1 class="citymap__title">{{ page.name }}</h1>
+      <p class="citymap__hint">{{ page.altitude }}. Seen from the west: north on the left, south on the right, the mountain at the top. Gold rings mark the painted landmarks; dots mark the other places (point at one for its name).</p>
+    </div>
+    <div class="citymap__actions">
+      <a class="btn btn--small" href="{{ '/joueur' if page.player else '/mj' }}/lieux/{{ page.place.key }}/plan{% if preview %}?vue=joueur{% endif %}">{{ "Map" if page.player else "City Map" }}</a>
+      {% if not page.player %}<a class="btn btn--small" href="/mj/lieux/{{ page.place.key }}">Place Page</a>{% endif %}
+      {% if page.names %}
+      <a class="btn btn--small" href="{{ page.url(noms='') }}">Hide Names</a>
+      {% else %}
+      <a class="btn btn--small" href="{{ page.url(noms='1') }}">Show All Names</a>
+      {% endif %}
+      {% if not page.player %}
+      {% if page.has_secrets %}
+      {% if page.secrets %}
+      <a class="btn btn--small" href="{{ page.url(secrets='') }}">Hide Secrets</a>
+      {% else %}
+      <a class="btn btn--small" href="{{ page.url(secrets='1') }}">Show Secrets</a>
+      {% endif %}
+      {% endif %}
+      {% if page.version == "dm" %}
+      <a class="btn btn--small" href="{{ page.url(vue='joueur', secrets='', deplacer='') }}">Player Version</a>
+      {% endif %}
+      {% if page.picture %}
+      {% if page.move %}
+      <a class="btn btn--small" href="{{ page.url(deplacer='') }}">Done Moving</a>
+      {% else %}
+      <a class="btn btn--small" href="{{ page.url(deplacer='1') }}">Move Markers</a>
+      {% endif %}
+      {% endif %}
+      {% endif %}
+    </div>
+  </header>
+  {% if page.secrets %}<p class="citymap__warning">Secrets shown. Do not show this screen to the players.</p>{% endif %}
+
+  {% include "fiches/_tier_map.html" %}
+
+  <nav class="tiermap-nav" aria-label="Other tiers">
+    {% if page.previous %}<a class="btn btn--small" href="{{ page.previous[1] }}{% if preview %}?vue=joueur{% endif %}">Higher: {{ page.previous[0] }}</a>{% endif %}
+    {% if page.following %}<a class="btn btn--small" href="{{ page.following[1] }}{% if preview %}?vue=joueur{% endif %}">Lower: {{ page.following[0] }}</a>{% endif %}
+  </nav>
+
+  {% if not page.player and page.missing_count %}
+  <form class="tiermap-all" method="post" action="/mj/lieux/{{ page.place.key }}/plan/generer-tout" data-confirm="Generate {{ page.missing_count }} {{ 'picture' if page.missing_count == 1 else 'pictures' }}?" data-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="retour" value="{{ page.config.tier }}">
+    <button type="submit" class="btn btn--small"{% if not page.configured %} disabled{% endif %}>Generate All Missing Tier Maps ({{ page.missing_count }} {{ "picture" if page.missing_count == 1 else "pictures" }})</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

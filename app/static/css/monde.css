@@ -715,3 +715,352 @@
   font-size: 11px;
 }
 /* End of the City Map block. */
+
+/* ---------------------------------------------------------------------------------------------
+   City Map insets and the player map (MAP2-B): node insets (`plan` / `elevation`), edge labels
+   « beyond the map », plain (not linked) items, the « Given to the Players » row.
+   --------------------------------------------------------------------------------------------- */
+
+.citymap-inset-wrap {
+  margin: 0.5rem 0;
+}
+
+.citymap-inset {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+  aspect-ratio: 7 / 5;
+  background: var(--ebony-1, rgba(14, 13, 12, 0.6));
+  border-radius: 6px;
+}
+
+.citymap-inset__frame {
+  fill: rgba(79, 122, 112, 0.12);
+  stroke: var(--gold-hair);
+  stroke-width: 1;
+}
+
+.citymap-inset__hint {
+  fill: var(--parchment-faint);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.citymap-inset__caption {
+  font-size: 0.8rem;
+}
+
+.citymap-inset__spot circle,
+.citymap-inset__spot rect {
+  fill: var(--gold);
+  stroke: var(--ebony-0);
+  stroke-width: 1.5;
+}
+
+.citymap-inset__spot text {
+  fill: var(--parchment);
+  font-size: 9px;
+  paint-order: stroke;
+  stroke: var(--ebony-0);
+  stroke-width: 2.5px;
+}
+
+.citymap-inset__spot--text rect {
+  fill: var(--parchment-dim);
+}
+
+.citymap-inset__spot--suggested circle,
+.citymap-inset__spot--suggested rect {
+  fill: transparent;
+  stroke: var(--gold);
+  stroke-dasharray: 2 2;
+}
+
+.citymap-inset__spot--secret circle,
+.citymap-inset__spot--secret rect {
+  fill: var(--danger);
+}
+
+a.citymap-inset__spot:hover text,
+a.citymap-inset__spot:focus text {
+  fill: var(--gold);
+}
+
+.citymap__node--plain {
+  cursor: default;
+}
+
+.citymap__note--suggested {
+  opacity: 0.8;
+}
+
+.citymap-beyond__arrow {
+  fill: none;
+  stroke: var(--parchment-dim);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.citymap-beyond__arrow--suggested {
+  stroke-dasharray: 4 3;
+}
+
+.citymap-beyond text {
+  fill: var(--parchment-dim);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.citymap-beyond--secret text,
+.citymap-beyond--secret .citymap-beyond__arrow {
+  fill: var(--danger);
+  stroke: var(--danger);
+}
+
+.citymap-beyond--secret text {
+  stroke: none;
+}
+
+.citymap-sub--inner {
+  margin: 0.15rem 0 0 1rem;
+  font-size: 0.85rem;
+}
+
+.citymap-given {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.citymap-given form {
+  margin: 0;
+}
+
+.citymap__preview a {
+  margin-left: 0.5rem;
+}
+/* End of the City Map insets block. */
+
+/* Illustrated tier maps (MAP3): `fiches/tier_map.html`, `fiches/_tier_map.html`, links from the
+   City Map. Markers are SVG drawn over the painted picture (viewBox 1000 wide). */
+.citymap__band-link {
+  cursor: pointer;
+}
+
+.citymap__band-link:hover .citymap__band,
+.citymap__band-link:focus-visible .citymap__band,
+.citymap__band-link:hover rect,
+.citymap__band-link:focus-visible rect {
+  stroke: var(--gold);
+  stroke-width: 2;
+}
+
+.citymap__tier-map text {
+  fill: var(--gold);
+  font-size: 11px;
+  text-decoration: underline;
+}
+
+.tiermap {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.tiermap__figure {
+  margin: 0;
+}
+
+.tiermap__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--gold-hair);
+  border-radius: 0.5rem;
+  background: rgba(14, 13, 12, 0.6);
+}
+
+.tiermap__pick {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: crosshair;
+}
+
+.tiermap__mark {
+  cursor: pointer;
+}
+
+.tiermap__ring {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 3;
+}
+
+.tiermap__centre {
+  fill: var(--gold);
+  stroke: rgba(14, 13, 12, 0.9);
+  stroke-width: 2;
+}
+
+.tiermap__mark--dot .tiermap__centre {
+  fill: rgba(240, 230, 210, 0.9);
+}
+
+.tiermap__mark--dm .tiermap__centre,
+.tiermap__mark--dm .tiermap__ring {
+  stroke: #7fb3e6;
+}
+
+.tiermap__mark--dm.tiermap__mark--dot .tiermap__centre {
+  fill: #7fb3e6;
+}
+
+.tiermap__mark--secret .tiermap__centre,
+.tiermap__mark--secret .tiermap__ring {
+  stroke: var(--danger);
+}
+
+.tiermap__mark--secret.tiermap__mark--dot .tiermap__centre {
+  fill: var(--danger);
+}
+
+.tiermap__mark--moved .tiermap__ring,
+.tiermap__mark--moved .tiermap__centre {
+  stroke-dasharray: 4 3;
+}
+
+.tiermap__mark--picked .tiermap__ring,
+.tiermap__mark--picked .tiermap__centre {
+  stroke: #fff;
+  stroke-width: 4;
+}
+
+.tiermap__label {
+  fill: var(--parchment, #f0e6d2);
+  font-size: 15px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: rgba(14, 13, 12, 0.92);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.tiermap__mark--dot .tiermap__label {
+  visibility: hidden;
+}
+
+.tiermap--names .tiermap__mark--dot .tiermap__label,
+.tiermap__mark--dot:hover .tiermap__label,
+.tiermap__mark--dot:focus .tiermap__label,
+.tiermap__mark--dot:focus-visible .tiermap__label {
+  visibility: visible;
+}
+
+.tiermap__mark:hover .tiermap__centre,
+.tiermap__mark:focus-visible .tiermap__centre {
+  stroke: #fff;
+}
+
+.tiermap__banner {
+  margin: 0;
+}
+
+.tiermap__move,
+.tiermap__putback {
+  margin: 0;
+}
+
+.tiermap__putback {
+  display: inline-block;
+  margin-left: 0.5rem;
+}
+
+.tiermap__empty {
+  padding: 2rem 1rem;
+  border: 1px dashed var(--gold-hair);
+  border-radius: 0.5rem;
+  text-align: center;
+}
+
+.tiermap__legend-ring {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2.5;
+}
+
+.tiermap__legend-dot {
+  fill: rgba(240, 230, 210, 0.9);
+}
+
+.tiermap__legend-dm {
+  fill: #7fb3e6;
+}
+
+.tiermap__legend-secret {
+  fill: var(--danger);
+}
+
+.tiermap-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 0.75rem;
+}
+
+.tiermap-version {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: 0.5rem;
+}
+
+.tiermap-version--shown {
+  border-color: var(--gold);
+}
+
+.tiermap-version__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.tiermap-version__state {
+  margin: 0;
+}
+
+.tiermap-version__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tiermap-version__actions form {
+  margin: 0;
+}
+
+.tiermap-version__text {
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+
+.tiermap-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.tiermap-all {
+  margin-top: 0.75rem;
+}
+/* End of the Illustrated tier maps block. */

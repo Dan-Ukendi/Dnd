@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "scenes/_macros.html" import desk_head %}
+{% block title %}Episode {{ page.episode.number }}: {{ page.episode.title }}{% endblock %}
+{% block main_attrs %}data-desk data-section="aventure"{% endblock %}
+{% block content %}
+{% set episode = page.episode %}
+{{ desk_head(episode.title, "Episode " ~ episode.number ~ (" · " ~ episode.days if episode.days else ""), trail=[("Adventure", "/mj/articles?section=aventure"), ("Episodes", "/mj/aventure/episodes")]) }}
+{% include "scenes/_now.html" %}
+
+<div class="episode-layout">
+  {# On a desk screen the scenes stand in their own column beside the journal (the summary is
+     hidden and the content shown by episodes CSS); on a phone they are one closed fold. #}
+  <details class="episode-scenes" id="episode-scenes">
+    <summary class="episode-scenes__summary">Scenes ({{ page.scenes | length }})</summary>
+    <div class="episode-scenes__list">
+      <h2 class="episode-scenes__title">Scenes</h2>
+      {% for view in page.scenes %}
+      {% include "episodes/_scene_card.html" %}
+      {% else %}
+      <p class="desk-hint">No scene in the episode file yet.</p>
+      {% endfor %}
+    </div>
+  </details>
+
+  <div class="episode-main">
+    <section class="episode-journal" aria-labelledby="episode-journal-title">
+      <h2 class="panel__title" id="episode-journal-title">Session Journal</h2>
+      <div class="episode-journal__text recap-text">{{ page.journal }}</div>
+      <p class="desk-hint">Written in <code>source/episodes/{{ episode.source_file or ("episode-" ~ episode.number ~ ".toml") }}</code>: edit the file and run <code>import-episodes</code> to change the text.</p>
+    </section>
+    {% if page.gm_notes %}
+    <details class="episode-fold episode-gm panel--gm">
+      <summary>DM Notes</summary>
+      <div class="recap-text">{{ page.gm_notes }}</div>
+    </details>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

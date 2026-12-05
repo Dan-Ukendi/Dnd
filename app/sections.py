@@ -87,10 +87,10 @@ def section_counts(db: Session, user: User | None = None) -> dict[str, int]:
     """What each section's page lists: World Anvil articles AND app data, each item once.
 
     `user` None or the DM = everything; a player = only what he may open (accessible articles,
-    reachable places, revealed organisations and recaps, his own characters' links and journal).
+    reachable places, revealed organisations, his own characters' links and journal).
     Imports are local: the services import this module.
     """
-    from app.services import organisations, recaps, world
+    from app.services import episodes, organisations, world
     from app.services.access import accessible_article_ids
     from app.services.structures import Viewer
 
@@ -125,16 +125,14 @@ def section_counts(db: Session, user: User | None = None) -> dict[str, int]:
     counts["personnage"] = _person_count(db, player, ids["personnage"])
     counts["lore"] = _lore_count(db, player, accessible)
 
-    # Adventure: reports and plots, Session Recaps the user may open, journal entries.
-    recap_total = (
-        len(recaps.openable_recaps(db, user)) if user is not None else len(recaps.all_recaps(db))
-    )
+    # Adventure: reports and plots, the Episodes (DM only for now), journal entries.
+    episode_total = episodes.episode_count(db) if player is None else 0
     journal = select(func.count()).select_from(CharacterJournalEntry)
     if player is not None:
         journal = journal.join(Character, Character.id == CharacterJournalEntry.character_id).where(
             Character.player_id == player.id
         )
-    counts[ADVENTURE_KEY] = len(ids[ADVENTURE_KEY]) + recap_total + (db.scalar(journal) or 0)
+    counts[ADVENTURE_KEY] = len(ids[ADVENTURE_KEY]) + episode_total + (db.scalar(journal) or 0)
     return counts
 
 

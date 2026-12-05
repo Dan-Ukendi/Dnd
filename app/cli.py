@@ -19,6 +19,12 @@ from app.services.dossiers import (
     load_dossier_file,
     relations_locked,
 )
+from app.services.episode_import import (
+    EpisodeFileError,
+    episode_files,
+    import_episodes,
+    load_episode_file,
+)
 from app.services.imports import (
     DEFAULT_MANIFEST,
     ImportLine,
@@ -295,6 +301,42 @@ def cmd_import_sessions(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_import_episodes(args: argparse.Namespace) -> int:
+    files = episode_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .toml episode file found in %s", ", ".join(args.paths))
+        return 1
+    try:
+        documents = [load_episode_file(path) for path in files]
+        with get_session_factory()() as db:
+            lines = import_episodes(
+                db,
+                documents,
+                dry_run=args.dry_run,
+                adopt_recap_images=args.adopt_recap_images,
+            )
+            status = _print_report(lines)
+    except EpisodeFileError as exc:
+        logger.error("%s", exc)
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
+def cmd_export_recaps(args: argparse.Namespace) -> int:
+    from app.services.recap_export import default_folder, export_recaps
+
+    folder = Path(args.folder) if args.folder else default_folder()
+    with get_session_factory()() as db:
+        result = export_recaps(db, folder)
+    print(
+        f"Exported {result.recaps} recaps, {result.moments} moments, {result.images} pictures "
+        f"({result.bytes} bytes) to {result.folder}"
+    )
+    return 0
+
+
 def cmd_import_monsters(args: argparse.Namespace) -> int:
     files = monster_files(Path(path) for path in args.paths)
     if not files:
@@ -380,6 +422,43 @@ def cmd_import_groups(args: argparse.Namespace) -> int:
     except GroupFileError as exc:
         logger.error("%s", exc)
         return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
+def cmd_load_tier_images(args: argparse.Namespace) -> int:
+    """Load illustrated tier map pictures made elsewhere (no Google call)."""
+    import json
+
+    from sqlalchemy import select
+
+    from app.models import Place, PlaceMap
+    from app.services import tier_maps
+
+    folder = Path(args.folder)
+    if not folder.is_dir():
+        logger.error("%s is not a folder", folder)
+        return 1
+    positions = None
+    if args.markers:
+        try:
+            raw = json.loads(Path(args.markers).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            logger.error("Cannot read %s: %s", args.markers, exc)
+            return 1
+        positions = tier_maps.positions_of(raw)
+    only = [name for name in (args.only or "").split(",") if name.strip()]
+    with get_session_factory()() as db:
+        place = db.scalar(select(Place).where(Place.key == args.map))
+        row = db.scalar(select(PlaceMap).where(PlaceMap.place_id == place.id)) if place else None
+        if row is None:
+            logger.error("No City Map for the place '%s' (run import-maps first)", args.map)
+            return 1
+        lines = tier_maps.load_folder(
+            db, row, folder, only=only, positions=positions, dry_run=args.dry_run
+        )
+        status = _print_report(lines)
     if args.dry_run:
         print("Dry run: nothing was written")
     return status
@@ -490,6 +569,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sessions.set_defaults(handler=cmd_import_sessions)
 
+    episodes = commands.add_parser(
+        "import-episodes", help="Import Episodes: the DM session journal and its scenes (TOML)"
+    )
+    episodes.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    episodes.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    episodes.add_argument(
+        "--adopt-recap-images",
+        action="store_true",
+        help="Give a scene without picture the picture of its Session Recap moment (once)",
+    )
+    episodes.set_defaults(handler=cmd_import_episodes)
+
+    export = commands.add_parser(
+        "export-recaps", help="Export every Session Recap (TOML, pictures, manifest); read-only"
+    )
+    export.add_argument(
+        "--folder", default="", help="Target folder (default source/export/session-recaps-<date>)"
+    )
+    export.set_defaults(handler=cmd_export_recaps)
+
     monsters = commands.add_parser(
         "import-monsters", help="Import Monster Manual stat blocks (JSON batch files)"
     )
@@ -527,6 +628,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     groups.set_defaults(handler=cmd_import_groups)
+    tier_images = commands.add_parser(
+        "load-tier-images",
+        help="Load illustrated tier map pictures (<tier key>-<dm|player>.jpg + .prompt.txt)",
+    )
+    tier_images.add_argument("folder", help="Folder holding the pictures and their prompts")
+    tier_images.add_argument("--map", required=True, help="Place key of the City Map")
+    tier_images.add_argument(
+        "--only", default="", help="Comma-separated picture names (<tier key>-<dm|player>)"
+    )
+    tier_images.add_argument(
+        "--markers", default="", help="markers.json: the positions each picture was painted for"
+    )
+    tier_images.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    tier_images.set_defaults(handler=cmd_load_tier_images)
     return parser
 
 

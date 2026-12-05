@@ -2031,15 +2031,24 @@ class PersonGroupMember(Base):
 
 
 class PlaceMap(Base):
-    """The interactive map of a place (0050): one per place, its content as JSON."""
+    """The interactive map of a place (0050): one per place, its content as JSON.
+
+    0051: `visibility` (`mj` = DM only, `joueurs` = given to the players; the import never
+    writes it) and `given_at` (set when given, cleared when taken back).
+    """
 
     __tablename__ = "place_maps"
+    __table_args__ = (
+        CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_place_maps_visibility"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     place_id: Mapped[int] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"), unique=True)
     title: Mapped[str] = mapped_column(String(200), default="", server_default="")
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     source_file: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    visibility: Mapped[str] = mapped_column(String(10), default="mj", server_default="mj")
+    given_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
@@ -2048,3 +2057,182 @@ class PlaceMap(Base):
     )
 
     place: Mapped[Place] = relationship()
+
+
+MAP_VISIBILITIES = ("mj", "joueurs")
+
+TIER_MAP_VERSIONS = ("dm", "player")
+TIER_MAP_STATUSES = ("pending", "done", "failed")
+
+
+class TierMapImage(Base):
+    """An illustrated picture of one tier of a City Map (0053): one row per tier and version.
+
+    `version` `dm` (the whole DM map, served on `/mj/` only) or `player` (built only from the
+    player map's allow-list). `status` is the LATEST job; a failed regeneration keeps the
+    previous picture (`image_sha256` empty = no picture yet). `nudges` = the DM's marker moves,
+    `{"<marker id>": [x, y]}` in 0..1, cleared by a new picture.
+    """
+
+    __tablename__ = "tier_map_images"
+    __table_args__ = (
+        UniqueConstraint("map_id", "tier_key", "version", name="uq_tier_map_images_map_id"),
+        CheckConstraint("version IN ('dm', 'player')", name="ck_tier_map_images_version"),
+        CheckConstraint(
+            "status IN ('pending', 'done', 'failed')", name="ck_tier_map_images_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    map_id: Mapped[int] = mapped_column(ForeignKey("place_maps.id", ondelete="CASCADE"), index=True)
+    tier_key: Mapped[str] = mapped_column(String(80))
+    version: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")
+    error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    image: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    thumbnail: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    width: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    height: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    image_sha256: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
+    ratio: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    model: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    nudges: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
+    )
+
+
+EPISODE_SCENE_LIMIT = 5
+
+
+class Episode(Base):
+    """One played episode (0052): the DM-POV « Journal de session » and up to 5 scenes.
+
+    Imported by `import-episodes` from `source/episodes/episode-<n>.toml`; the texts are
+    always rewritten from the file (no in-app text editing). DM only for now.
+    """
+
+    __tablename__ = "episodes"
+    __table_args__ = (
+        UniqueConstraint("number", name="uq_episodes_number"),
+        CheckConstraint("number >= 1", name="ck_episodes_number"),
+        CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_episodes_visibility"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    number: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    days: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    journal: Mapped[str] = mapped_column(Text, default="", server_default="")
+    gm_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    visibility: Mapped[str] = mapped_column(String(10), default="mj", server_default="mj")
+    source_file: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+    scenes: Mapped[list["EpisodeScene"]] = relationship(
+        back_populates="episode",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="EpisodeScene.position",
+    )
+
+
+class EpisodeScene(Base):
+    """One illustrated scene of an episode: an exact journal quote and THE picture."""
+
+    __tablename__ = "episode_scenes"
+    __table_args__ = (
+        UniqueConstraint("episode_id", "position", name="uq_episode_scenes_episode_id_position"),
+        CheckConstraint("position BETWEEN 1 AND 5", name="ck_episode_scenes_position"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    episode_id: Mapped[int] = mapped_column(
+        ForeignKey("episodes.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    quote: Mapped[str] = mapped_column(Text, default="", server_default="")
+    pov_character_id: Mapped[int | None] = mapped_column(
+        ForeignKey("characters.id", ondelete="SET NULL")
+    )
+    place_id: Mapped[int | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"))
+    # The picture (app-owned: the import writes it only through --adopt-recap-images).
+    scene_image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scene_images.id", ondelete="SET NULL", name="fk_episode_scenes_scene_image_id")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+    episode: Mapped[Episode] = relationship(back_populates="scenes")
+    pov_character: Mapped["Character | None"] = relationship()
+    place: Mapped["Place | None"] = relationship()
+    scene_image: Mapped["SceneImage | None"] = relationship()
+    people: Mapped[list["EpisodeScenePerson"]] = relationship(
+        back_populates="scene",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="EpisodeScenePerson.position",
+    )
+
+
+class EpisodeScenePerson(Base):
+    """Someone in a scene: a played character, an app NPC, a WA person, a monster or a name."""
+
+    __tablename__ = "episode_scene_people"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(character_id, npc_id, wa_article_id, monster_id) <= 1",
+            name="ck_episode_scene_people_target",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scene_id: Mapped[int] = mapped_column(
+        ForeignKey("episode_scenes.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    label: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    character_id: Mapped[int | None] = mapped_column(
+        ForeignKey("characters.id", ondelete="SET NULL")
+    )
+    npc_id: Mapped[int | None] = mapped_column(ForeignKey("npcs.id", ondelete="SET NULL"))
+    wa_article_id: Mapped[str | None] = mapped_column(
+        ForeignKey("wa_articles.wa_id", ondelete="SET NULL")
+    )
+    monster_id: Mapped[int | None] = mapped_column(ForeignKey("monsters.id", ondelete="SET NULL"))
+
+    scene: Mapped[EpisodeScene] = relationship(back_populates="people")
+    character: Mapped["Character | None"] = relationship()
+    npc: Mapped["Npc | None"] = relationship()
+    article: Mapped["WaArticle | None"] = relationship()
+    monster: Mapped["Monster | None"] = relationship()
+
+    @property
+    def name(self) -> str:
+        if self.label:
+            return self.label
+        for target, attr in (
+            (self.character, "name"),
+            (self.npc, "name"),
+            (self.article, "title"),
+            (self.monster, "name"),
+        ):
+            if target is not None:
+                return getattr(target, attr)
+        return ""

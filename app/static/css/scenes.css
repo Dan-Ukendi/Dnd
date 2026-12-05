@@ -2797,3 +2797,244 @@ a.place-row__go:focus-visible,
   font-weight: 600;
 }
 /* ===== end: folds start closed ===== */
+
+/* ===== Episodes (DM pages /mj/aventure/episodes/<n>, 2026-12-05) =====
+   Journal on the left, the scene column (up to five cards) sticky on the right. Phones: the
+   scenes are ONE closed fold « Scenes (N) » above the journal, no nested scroll box. On a desk
+   screen the same <details> is shown as a column: its summary is hidden and its content made
+   visible with ::details-content (older browsers keep the closed fold, still usable). */
+.episode-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.episode-scenes {
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius-lg);
+  background: var(--gold-wash);
+}
+.episode-scenes__summary {
+  cursor: pointer;
+  padding: 0.6rem 0.9rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  color: var(--parchment);
+}
+.episode-scenes__list {
+  display: grid;
+  gap: 0.9rem;
+  padding: 0 0.75rem 0.75rem;
+}
+.episode-scenes__title {
+  display: none;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  letter-spacing: var(--tracking-display);
+  color: var(--gold-bright);
+}
+.episode-main {
+  min-width: 0;
+}
+.episode-journal__text {
+  max-width: 42rem;
+}
+.episode-fold > summary {
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  color: var(--parchment-dim);
+}
+.episode-gm {
+  margin-top: 1.25rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius-lg);
+}
+.episode-scene {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0.6rem;
+  scroll-margin-top: calc(var(--header-height) + 1rem);
+}
+.episode-scene__picture img,
+.episode-scene__empty,
+.episode-scene__pending {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid var(--gold-line);
+  border-radius: var(--radius-lg);
+}
+.episode-scene__empty,
+.episode-scene__pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.4rem;
+  text-align: center;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  color: var(--parchment-faint);
+  background: rgba(0, 0, 0, 0.25);
+}
+.episode-scene__empty--failed {
+  color: var(--danger);
+  flex-direction: column;
+}
+.episode-scene__body {
+  min-width: 0;
+  display: grid;
+  gap: 0.3rem;
+  align-content: start;
+}
+.episode-scene__eyebrow,
+.episode-scene__place,
+.episode-scene__people {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  color: var(--parchment-dim);
+}
+.episode-scene__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--parchment);
+}
+.episode-scene__quote {
+  margin: 0;
+  font-style: italic;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--parchment-dim);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.episode-scene__passage blockquote {
+  margin: 0.3rem 0;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+.episode-scene__actions:empty {
+  display: none;
+}
+.episode-scene__tool {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+.episode-scene__tool select,
+.episode-scene__tool input[type="file"] {
+  max-width: 100%;
+  min-width: 0;
+}
+.scene-beat--episode {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+@media (min-width: 48rem) {
+  .episode-scene {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 64rem) {
+  @supports selector(::details-content) {
+    .episode-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 20rem;
+      align-items: start;
+      gap: 1.5rem;
+    }
+    .episode-main {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .episode-scenes {
+      grid-column: 2;
+      grid-row: 1;
+      position: sticky;
+      top: calc(var(--header-height) + 0.5rem);
+      max-height: calc(100svh - var(--header-height) - 1rem);
+      overflow-y: auto;
+      border: 0;
+      background: none;
+    }
+    .episode-scenes > .episode-scenes__summary {
+      display: none;
+    }
+    .episode-scenes::details-content {
+      content-visibility: visible;
+    }
+    .episode-scenes__list {
+      padding: 0;
+    }
+    .episode-scenes__title {
+      display: block;
+    }
+  }
+}
+/* ===== end: Episodes ===== */
+
+/* ===== Voice dictation (scene form message, app.js « Voice dictation ») ===== */
+.dictate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.dictate {
+  min-height: 2rem;
+  padding: 0.2rem 0.7rem;
+}
+
+.dictate .icon {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.dictate.is-listening {
+  border-color: var(--danger);
+  background: var(--danger-wash);
+  color: var(--parchment);
+}
+
+.dictate.is-listening .icon {
+  color: var(--danger);
+  animation: dictate-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes dictate-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.scene-desk textarea.is-dictating {
+  border-color: var(--danger);
+}
+
+.dictate-status--error {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictate.is-listening .icon {
+    animation: none;
+  }
+}
+/* ===== end: Voice dictation ===== */

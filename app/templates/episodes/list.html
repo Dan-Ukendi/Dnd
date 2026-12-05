@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head, breadcrumb %}
+{% from "episodes/_shelf.html" import episode_shelf %}
+{% block title %}Episodes{% endblock %}
+{% block main_attrs %}data-section="aventure"{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Adventure", "/mj/articles?section=aventure"), ("Episodes", "")]) }}
+{{ page_head("Episodes", eyebrow="Adventure") }}
+{% if cards %}
+{{ episode_shelf(cards, "") }}
+{% else %}
+<p class="empty-state">No episode yet. Write <code>source/episodes/episode-&lt;n&gt;.toml</code> and run <code>python -m app.cli import-episodes source/episodes</code>.</p>
+{% endif %}
+{% endblock %}

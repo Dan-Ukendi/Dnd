@@ -129,6 +129,48 @@
 </ul>
 {%- endmacro %}
 
+{# Districts tab of a city or a district (DM, 2026-12-05): one closed fold per district, then
+   closed « Buildings » and « Places » folds; an empty group is not rendered. #}
+{% macro group_fold(group, dm, owner) -%}
+{% call fold(group.anchor, group.label, "hearth" if group.group == "building" else "compass", group.count_label) %}
+{{ child_tree(group.places, dm, group.label ~ " of " ~ owner) }}
+{% endcall %}
+{%- endmacro %}
+
+{% macro place_split(split, dm, owner) -%}
+{% if split.districts %}
+<ul class="place-list place-fold-list place-split__districts" aria-label="Districts of {{ owner }}">
+  {% for district in split.districts %}
+  {% set child = district.place %}
+  <li>
+    <details class="place-card place-fold place-district" id="lieu-{{ child.key }}" data-place="{{ child.key }}" data-place-group="district">
+      <summary>
+        <span class="place-card__glyph" aria-hidden="true">{{ ui("map") }}</span>
+        <span class="place-card__identity">
+          {% if child.href %}<a class="place-card__name place-card__name--link" href="{{ child.href }}"{{ child.href | boost }}>{{ child.name }}</a>{% else %}<span class="place-card__name">{{ child.name }}</span>{% endif %}
+          <span class="place-card__meta">{{ child.kind_label }}</span>
+        </span>
+        <span class="place-card__pills">{{ gm_pill(child.visibility) }}{% if not district.split.empty %}<span class="place-card__count">{{ district.split.summary }}</span>{% endif %}</span>
+        {{ ui("chevron", "icon place-card__chevron") }}
+      </summary>
+      <div class="place-card__body place-fold__body">
+        {% if child.description %}<div class="prose place-excerpt">{{ child.description }}</div>{% endif %}
+        {% if child.href or (dm and child.key) %}
+        <div class="place-card__actions">
+          {% if child.href %}<a class="btn btn--compact" href="{{ child.href }}"{{ child.href | boost }}>Place Page</a>{% endif %}
+          {% if dm and child.key %}<a class="btn btn--compact" href="/mj/scenes/nouvelle?lieu={{ child.key }}" aria-label="New scene: {{ child.name }}">Scene</a>{% endif %}
+        </div>
+        {% endif %}
+        {% if not district.split.empty %}<div class="place-split">{{ place_split(district.split, dm, child.name) }}</div>{% endif %}
+      </div>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% for group in split.groups %}{{ group_fold(group, dm, owner) }}{% endfor %}
+{%- endmacro %}
+
 {% macro gm_notes(html, label="DM Notes") -%}
 {% if html %}
 <section class="panel panel--gm prose-panel">

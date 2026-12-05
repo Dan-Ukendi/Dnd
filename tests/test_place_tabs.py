@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import Role
+from app.services.fiches import GROUP_BUILDING, GROUP_DISTRICT, GROUP_PLACE, place_group
 from app.services.structure_import import import_structures
 from app.services.structures import (
     TAB_ABOUT,
@@ -202,6 +203,151 @@ def test_hidden_place_is_404_for_players(db: Session, client: TestClient) -> Non
     import_structures(db, _documents("mj"))
     login(client, "zed")
     assert client.get("/joueur/lieux/town").status_code == 404
+
+
+def _city_documents(hidden_square: str = "joueurs") -> list[tuple[str, dict[str, Any]]]:
+    """Ashford: two districts, buildings and places in each and directly under the city."""
+    return [
+        (
+            "ashford.toml",
+            {
+                "organisations": [
+                    {"key": "wardens", "name": "The River Wardens", "visibility": "joueurs"}
+                ],
+                "places": [
+                    _place(
+                        "ashford",
+                        "Ashford",
+                        "ville",
+                        owner_key="wardens",
+                        description="A river city.",
+                    ),
+                    _place("upper", "Upper Terrace", "quartier", parent="ashford"),
+                    _place("lower", "Lower Quay", "quartier", parent="ashford"),
+                    _place("still", "The Still House", "batiment", parent="upper"),
+                    _place("still-cellar", "The Cellar", "piece", parent="still"),
+                    _place("bell", "The Bell Inn", "batiment", parent="upper"),
+                    _place("lantern", "Lantern Square", "lieu", parent="upper"),
+                    _place("towers", "The Twin Towers", "lieu", parent="upper"),
+                    _place("towers-top", "The Top Floor", "niveau", parent="towers"),
+                    _place("rope", "Rope Bridge", "lieu", parent="lower"),
+                    _place("slips", "The Boat Slips", "terre", parent="lower"),
+                    _place("yards", "The Yards", "quartier", parent="lower"),
+                    _place("gatehouse", "The Gatehouse", "batiment", parent="ashford"),
+                    _place("ford", "The Old Ford", "lieu", parent="ashford"),
+                    _place(
+                        "hidden-square",
+                        "Whisper Square",
+                        "lieu",
+                        parent="ashford",
+                        visibility=hidden_square,
+                    ),
+                ],
+            },
+        )
+    ]
+
+
+@pytest.fixture
+def city(db: Session) -> None:
+    make_user(db, "maitre", Role.DM)
+    make_user(db, "zed")
+    lines = import_structures(db, _city_documents("mj"))
+    assert all(line.status != "failed" for line in lines), lines
+
+
+def _fold(html: str, anchor: str) -> str:
+    """The `<details id="anchor">` block (up to its matching close)."""
+    start = html.index(f'id="{anchor}"')
+    start = html.rindex("<details", 0, start)
+    depth, index = 0, start
+    for match in re.finditer(r"<details\b|</details>", html[start:]):
+        depth += 1 if match.group(0) == "<details" else -1
+        if depth == 0:
+            index = start + match.end()
+            break
+    return html[start:index]
+
+
+def _summary(block: str) -> str:
+    return block[: block.index("</summary>")]
+
+
+def test_place_group_rule() -> None:
+    assert place_group("batiment") == GROUP_BUILDING
+    assert place_group("piece") == GROUP_BUILDING
+    assert place_group("lieu", ["niveau"]) == GROUP_BUILDING  # built with floors
+    assert place_group("lieu") == GROUP_PLACE
+    assert place_group("terre") == GROUP_PLACE
+    assert place_group("lieu", ["lieu", "piece"]) == GROUP_PLACE
+    assert place_group("quartier") == GROUP_DISTRICT
+    assert place_group("niveau") == GROUP_DISTRICT
+
+
+def test_city_districts_split_buildings_from_places(client: TestClient, city: None) -> None:
+    login(client, "maitre")
+    html = client.get("/mj/lieux/ashford").text
+    within = _panel(html, "quartiers")
+    upper = _fold(within, "lieu-upper")
+    assert "3 buildings · 1 place" in _summary(upper)
+    buildings = _fold(upper, "lieu-upper-batiments")
+    assert "3 buildings" in _summary(buildings)
+    for name in ("The Still House", "The Bell Inn", "The Twin Towers"):
+        assert name in buildings
+    assert "The Cellar" in buildings  # nested children stay under their parent
+    places = _fold(upper, "lieu-upper-lieux")
+    assert "Lantern Square" in places and "The Bell Inn" not in places
+    assert "1 place" in _summary(places)
+    lower = _fold(within, "lieu-lower")
+    assert "1 district · 2 places" in _summary(lower)
+    assert 'id="lieu-lower-batiments"' not in lower  # an empty group is hidden
+    assert 'id="lieu-yards"' in lower
+    # Places directly under the city, in no district.
+    top_buildings = _fold(within, "quartiers-batiments")
+    assert "The Gatehouse" in top_buildings and "1 building" in _summary(top_buildings)
+    top_places = _fold(within, "quartiers-lieux")
+    assert "The Old Ford" in top_places and "Whisper Square" in top_places
+    assert "2 places" in _summary(top_places)
+    assert "The Old Ford" not in upper
+    assert 'data-disclosure-all="open" aria-controls="lieu-quartiers-plis"' in within
+
+
+def test_city_split_folds_start_closed(client: TestClient, city: None) -> None:
+    login(client, "maitre")
+    for key in ("ashford", "upper", "lower"):
+        html = client.get(f"/mj/lieux/{key}").text
+        assert not re.search(r"<details[^>]*\sopen[\s>]", html), key
+        assert 'aria-expanded="true"' not in html, key
+
+
+def test_district_page_splits_its_places(client: TestClient, city: None) -> None:
+    login(client, "maitre")
+    html = client.get("/mj/lieux/lower").text
+    within = _panel(html, "quartiers")
+    assert ">Places Within</button>" in html
+    assert 'id="lieu-yards"' in within
+    assert "Rope Bridge" in _fold(within, "quartiers-lieux")
+    assert 'id="quartiers-batiments"' not in within
+    # A plain place keeps the nested list.
+    towers = client.get("/mj/lieux/towers").text
+    assert 'id="quartiers-lieux"' not in towers and "The Top Floor" in towers
+
+
+def test_player_split_shows_only_visible_places(db: Session, client: TestClient) -> None:
+    make_user(db, "zed")
+    lines = import_structures(db, _city_documents("mj"))
+    assert all(line.status != "failed" for line in lines), lines
+    login(client, "zed")
+    response = client.get("/joueur/lieux/ashford")  # reachable: owned by a revealed order
+    assert response.status_code == 200
+    html = response.text
+    within = _panel(html, "quartiers")
+    assert "Whisper Square" not in html
+    top_places = _fold(within, "quartiers-lieux")
+    assert "The Old Ford" in top_places and "1 place" in _summary(top_places)
+    assert "3 buildings · 1 place" in _summary(_fold(within, "lieu-upper"))
+    assert "/mj/scenes" not in within
+    assert not re.search(r"<details[^>]*\sopen[\s>]", html)
 
 
 def test_read_aloud_stays_above_the_tabs(db: Session, client: TestClient, town: None) -> None:

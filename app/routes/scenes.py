@@ -10,7 +10,15 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
 from app.deps import CurrentDm, DbSession
-from app.models import DISPLAY_ENTRANCES, DISPLAY_FILTERS, Place, PlaceVisual, SceneImage
+from app.models import (
+    DISPLAY_ENTRANCES,
+    DISPLAY_FILTERS,
+    EpisodeScene,
+    Place,
+    PlaceVisual,
+    SceneImage,
+)
+from app.services import episodes as episode_service
 from app.services import recaps
 from app.services import scene_images as scenes
 from app.services.scene_images import (
@@ -177,10 +185,9 @@ def _remote_context(db: DbSession) -> dict[str, object]:
         **now_context(db),
         "latest": _cards(db, done),
         "reel_count": len(scenes.reel_scenes(db)),
-        "session_recaps": [
-            (recap.number, recap.title or f"Session {recap.number}", len(recap.moments))
-            for recap in recaps.all_recaps(db)
-        ],
+        # Session Recaps lost their entry points (Episodes, release 1): the strip still
+        # shows and stops a recap that is playing, the Remote no longer starts one.
+        "session_recaps": [],
     }
     cards = cast("list[SceneCard]", context["latest"])
     context["remote_key"] = _view_key(
@@ -437,6 +444,7 @@ class FormValues:
     caption: str = ""
     curtain: bool = False
     parent: SceneImage | None = None
+    episode_scene: EpisodeScene | None = None
 
 
 def _form_context(db: DbSession, place: Place, values: FormValues) -> dict[str, object]:
@@ -468,6 +476,7 @@ def _form_context(db: DbSession, place: Place, values: FormValues) -> dict[str, 
         caption=values.caption,
         curtain=values.curtain,
         parent=values.parent,
+        episode_scene=values.episode_scene,
         earlier=_cards(db, scenes.place_scenes(db, place)),
         on_display=scenes.displayed(db),
     )
@@ -481,10 +490,30 @@ def scene_form(
     lieu: str = "",
     depuis: int | None = None,
     suite: int | None = None,
+    episode: int | None = None,
 ) -> Response:
     if not lieu:
         return RedirectResponse("/mj/scenes", status_code=303)
     place = _place(db, lieu)
+    if episode is not None:
+        # « Generate picture » of an episode scene: the quote is the message, its people are
+        # ticked or added. Nothing is generated until the DM presses Generate.
+        moment = db.get(EpisodeScene, episode)
+        if moment is None:
+            raise HTTPException(status_code=404)
+        prefill = episode_service.form_prefill(db, moment, place)
+        values = FormValues(
+            ticked=prefill.character_ids,
+            states={},
+            present={o.id for o in scenes.occupants_of(db, place) if o.present},
+            options=SceneOptions.parse(None),
+            extras=prefill.extras,
+            message=prefill.message,
+            show_when_ready=scenes.remembered(db).show_when_ready,
+            caption=prefill.caption,
+            episode_scene=moment,
+        )
+        return render(request, "scenes/form.html", _form_context(db, place, values))
     characters = scenes.candidate_characters(db)
     occupants = scenes.occupants_of(db, place)
 
@@ -599,6 +628,7 @@ def scene_create(
     titre: Flags = None,
     legende: Annotated[str, Form(max_length=200)] = "",
     suite: Annotated[str, Form(max_length=12)] = "",
+    episode_scene: Annotated[str, Form(max_length=12)] = "",
     pnj: Flags = None,
     pnj_id: Flags = None,
     pnj_note: Flags = None,
@@ -608,6 +638,7 @@ def scene_create(
     monstre_note: Flags = None,
 ) -> Response:
     place = _place(db, lieu)
+    moment = db.get(EpisodeScene, int(episode_scene)) if episode_scene.isdigit() else None
     options = SceneOptions.parse(
         {
             "view": vue,
@@ -651,11 +682,16 @@ def scene_create(
             caption=legende,
             curtain=order.curtain,
             parent=order.parent if exc.code != "parent_missing" else None,
+            episode_scene=moment,
         )
         context = {**_form_context(db, place, values), "form_error": exc.message}
         return render(request, "scenes/form.html", context, status_code=400)
     if created:
         background.add_task(run_scene_job, scene.id)
+    if moment is not None:
+        # The new picture (or the identical one asked a moment ago) becomes that scene's.
+        episode_service.link_image(db, moment, scene)
+        return RedirectResponse(episode_service.scene_url(moment), status_code=303)
     return RedirectResponse(f"/mj/scenes/{scene.id}", status_code=303)
 
 

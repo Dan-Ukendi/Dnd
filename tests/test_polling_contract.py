@@ -260,6 +260,8 @@ def test_every_poll_in_the_templates_is_known() -> None:
         "battle/_player_view.html",
         "battle/new.html",
         "dm/_sync_status.html",
+        "episodes/_scene_card.html",
+        "fiches/_tier_map.html",
         "scenes/_macros.html",
         "scenes/_now.html",
         "scenes/_remote.html",
