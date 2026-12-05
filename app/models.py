@@ -155,14 +155,15 @@ class WaArticle(Base):
         return row.building_type if row is not None else None
 
 
-PERSON_CATEGORIES = ("lore", "character", "encounter")
+PERSON_CATEGORIES = ("lore", "character", "encounter", "inconnu")
 
 
 class ArticleCategory(Base):
     __tablename__ = "article_categories"
     __table_args__ = (
         CheckConstraint(
-            "category IN ('lore', 'character', 'encounter')", name="ck_article_categories_category"
+            "category IN ('lore', 'character', 'encounter', 'inconnu')",
+            name="ck_article_categories_category",
         ),
     )
 
@@ -682,9 +683,17 @@ class Artefact(Base):
     __tablename__ = "artefacts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    wa_article_id: Mapped[str] = mapped_column(
+    # NULL = an app-only artefact (0046), imported from source/lore by `import-lore`.
+    wa_article_id: Mapped[str | None] = mapped_column(
         ForeignKey("wa_articles.wa_id", ondelete="CASCADE"), unique=True
     )
+    key: Mapped[str | None] = mapped_column(String(120), unique=True)
+    name: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    source_file: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    related: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    # App-only artefacts keep their sections here (`[{title, text, placement, gm_only}]`);
+    # a World Anvil artefact uses `lore_entries` read live from its article.
+    sections: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
     tagline: Mapped[str] = mapped_column(String(300), default="", server_default="")
     object_type: Mapped[str] = mapped_column(String(300), default="", server_default="")
     other_names: Mapped[str] = mapped_column(String(500), default="", server_default="")
@@ -706,7 +715,13 @@ class Artefact(Base):
         DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
     )
 
-    article: Mapped[WaArticle] = relationship()
+    article: Mapped[WaArticle | None] = relationship()
+
+    @property
+    def title(self) -> str:
+        if self.article is not None:
+            return self.article.title
+        return self.name
 
 
 class LoreType(Base):
@@ -774,6 +789,10 @@ class LoreStory(Base):
         ForeignKey("lore_stories.id", ondelete="SET NULL"), index=True
     )
     gm_only: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # 0046: app-only stories imported by `import-lore` carry a stable key; NULL = made in the app.
+    key: Mapped[str | None] = mapped_column(String(120), unique=True)
+    source_file: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    related: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
@@ -1066,7 +1085,8 @@ class Npc(Base):
     __tablename__ = "npcs"
     __table_args__ = (
         CheckConstraint(
-            "category IN ('lore', 'character', 'encounter', 'lien')", name="ck_npcs_category"
+            "category IN ('lore', 'character', 'encounter', 'lien', 'inconnu')",
+            name="ck_npcs_category",
         ),
         CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_npcs_visibility"),
         CheckConstraint(

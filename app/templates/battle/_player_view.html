@@ -1,12 +1,15 @@
 {% from "components/ui.html" import empty_state %}
-<div id="battle-view" class="battle-view" hx-get="/joueur/combat/vue" hx-trigger="every 3s" hx-swap="outerHTML">
+{# Polled every 3 s with the key of what it shows (`?vue=`): 204 while nothing moved. The
+   picture carries width and height (squares of the window), so its box keeps its height while
+   a new window loads. #}
+<div id="battle-view" class="battle-view" hx-get="/joueur/combat/vue?vue={{ view_key }}" hx-trigger="every 3s" hx-swap="outerHTML">
   {% if token is none %}
   {{ empty_state("No Battle", "No battle is running for your character.", "map") }}
   {% elif window is none %}
   {{ empty_state("Waiting", "Your character is not on the map yet.", "map") }}
   {% else %}
   <div class="battle-map battle-map--player">
-    <img src="/joueur/combat/carte?fenetre={{ window.key }}&amp;v={{ battle.map.image_sha256[:12] }}" alt="Your character's surroundings">
+    <img src="/joueur/combat/carte?fenetre={{ window.key }}&amp;v={{ battle.map.image_sha256[:12] }}" alt="Your character's surroundings" width="{{ window.cols * 64 }}" height="{{ window.rows * 64 }}">
     <div class="battle-grid" data-battle-grid data-cols="{{ window.cols }}" data-rows="{{ window.rows }}"{% if battle.map.grid_overlay %} data-grid-overlay{% endif %}>
       {% for other in tokens %}
       {% set label = other.label if other.character_id else "Enemy" %}

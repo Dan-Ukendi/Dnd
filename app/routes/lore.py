@@ -179,10 +179,7 @@ def _story_options(db: DbSession, eras: list[EraView]) -> dict[str, Any]:
 
 
 def _artefact_options(db: DbSession) -> list[tuple[int, str]]:
-    return [
-        (card.artefact.id, card.article.title)
-        for card in service.artefact_cards(db, service.DM_SCOPE)
-    ]
+    return [(card.artefact.id, card.title) for card in service.artefact_cards(db, service.DM_SCOPE)]
 
 
 def _entry_options(db: DbSession, eras: list[EraView]) -> dict[str, Any]:
@@ -200,14 +197,17 @@ def _linked_card(story: LoreStory, scope: service.Scope) -> dict[str, Any]:
 
 
 def _artefact_link(artefact: Artefact | None, scope: service.Scope) -> dict[str, Any] | None:
-    if artefact is None or artefact.article.removed_at is not None:
+    if artefact is None:
+        return None
+    if artefact.article is not None and artefact.article.removed_at is not None:
         return None
     if not service.artefact_visible(artefact, scope):
         return None
     return {
         "article": artefact.article,
         "artefact": artefact,
-        "href": f"{scope.base}/articles/{artefact.wa_article_id}",
+        "title": artefact.title,
+        "href": service.artefact_href(artefact, scope),
     }
 
 
@@ -285,6 +285,7 @@ def _story_context(
         else None,
     }
     if scope.dm:
+        context["related"] = service.related_links(db, story.related)
         context["story_form"] = _story_options(db, eras)
         context["source_sections"] = (
             article_sections(story.article) if story.article is not None else []
@@ -907,6 +908,42 @@ def add_fiche_section(
     else:
         flash(request, f"Section “{entry.title}” added to the entry (DM only).")
     return RedirectResponse(f"/mj/articles/{wa_id}#sections", status_code=303)
+
+
+@dm_router.get("/lore/artefacts/{key}")
+def dm_app_artefact(request: Request, key: str, db: DbSession, dm: CurrentDm) -> Response:
+    """An app-only artefact (imported by `import-lore`, no World Anvil article): DM only."""
+    artefact = service.get_app_artefact(db, key)
+    if artefact is None:
+        raise HTTPException(status_code=404)
+    render_context = dm_render_context(db)
+    sections = service.app_sections(artefact, service.DM_SCOPE)
+    scope = service.DM_SCOPE
+    context = {
+        "artefact": artefact,
+        "properties_html": render_bbcode(artefact.properties, render_context),
+        "bonuses_html": render_bbcode(artefact.bonuses, render_context),
+        "sections": {
+            placement: [
+                {"section": section, "html": render_bbcode(section.text, render_context)}
+                for section in sections
+                if section.placement == placement
+            ]
+            for placement in service.FICHE_PLACEMENTS
+        },
+        "legends": [
+            _linked_card(story, scope)
+            for story in service.linked_stories(db, artefact, service.LEGEND, scope)
+        ],
+        "books": [
+            _linked_card(story, scope)
+            for story in service.linked_stories(db, artefact, service.BOOK, scope)
+        ],
+        "related": service.related_links(db, artefact.related),
+        "lore_home": _home(scope),
+        "list_href": _home(scope, "artefacts"),
+    }
+    return render(request, "lore/artefact.html", context)
 
 
 def _section_views(entries: list[LoreEntry], render_context: RenderContext) -> list[dict[str, Any]]:

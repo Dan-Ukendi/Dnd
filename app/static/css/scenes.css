@@ -693,10 +693,13 @@ form.is-pending button[type="submit"] {
   cursor: crosshair;
 }
 
+/* A fixed 16:9 box: the Remote keeps its height while a new picture loads (no jump). */
 .remote__picture img {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
 }
 
 .remote__dot {
@@ -1647,7 +1650,8 @@ form.is-pending button[type="submit"] {
   flex-direction: column;
   gap: 0.4rem;
   height: calc(100vh - var(--place-cols-offset, 18rem));
-  height: calc(100dvh - var(--place-cols-offset, 18rem));
+  /* svh, not dvh: the box must not resize while a phone or tablet toolbar slides mid-gesture. */
+  height: calc(100svh - var(--place-cols-offset, 18rem));
   min-height: 18rem;
 }
 
@@ -1782,13 +1786,16 @@ a.place-row__go:focus-visible,
   color: var(--gold-bright);
 }
 
+/* Phones: the tree flows in the page (one scroll, the page's), never a box inside a box. */
 @media (max-width: 47.99rem) {
   .place-tree {
     height: auto;
+    min-height: 0;
   }
 
   .place-tree__body {
-    max-height: 70vh;
+    max-height: none;
+    overflow: visible;
   }
 
   .place-tree__inside {
@@ -2776,6 +2783,8 @@ a.place-row__go:focus-visible,
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
   border: 1px solid var(--gold-line);
   border-radius: var(--radius-lg);
 }

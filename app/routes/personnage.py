@@ -1,3 +1,4 @@
+from functools import partial
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -13,7 +14,7 @@ dm_router = APIRouter(prefix="/mj")
 PERSON_SECTION = service.PERSON_SECTION
 TAG_ERRORS = {
     "article": "Only articles of the Characters section carry a tag.",
-    "category": "Choose a tag: Lore, Character or Campaign Encounter.",
+    "category": "Choose a tag: Lore, Character, Campaign Encounter or Not Yet Met.",
 }
 
 
@@ -37,6 +38,13 @@ def dm_page_context(db: DbSession, tag: str, pj: str) -> dict[str, Any]:
         "tag": tag,
         "view": _view(tag, pj),
         "tiles": tiles,
+        # Called by the template with the search text (`q` of the page): one name-ordered list
+        # of World Anvil persons and app NPCs, of the open tag or of every tag on the home.
+        "find_people": (
+            partial(service.dm_tag_entries, db, tag)
+            if tag in service.CATEGORY_LABELS
+            else partial(service.dm_people, db)
+        ),
     }
     if tag == service.LINKS_TAG:
         groups = service.dm_link_groups(db)

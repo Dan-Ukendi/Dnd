@@ -1,5 +1,6 @@
 {% from "components/icons.html" import ui %}
-{% from "components/ui.html" import card, empty_state %}
+{% from "components/ui.html" import empty_state %}
+{% from "lore/_macros.html" import artefact_card %}
 {% set list_base = view_href.artefacts %}
 {% set query_param = "&q=" ~ (filters.query | urlencode) if filters.query else "" %}
 <div class="lore-toolbar reveal reveal-delay-1">
@@ -28,13 +29,13 @@
 {% if cards %}
 <ul class="card-grid stagger">
   {% for item in cards %}
-  <li>{% call card(item.article, base ~ "/articles/" ~ item.article.wa_id, not dm) %}{% if item.type_label %}<span class="pill pill--muted">{{ item.type_label | truncate(30) }}</span>{% endif %}{% if item.artefact.rarity %}<span class="pill pill--lore">{{ item.artefact.rarity | truncate(40) }}</span>{% endif %}{% if dm and item.artefact.gm_only %}<span class="pill pill--danger">DM Only</span>{% endif %}{% endcall %}</li>
+  <li>{% call artefact_card(item, not dm) %}{% if item.type_label %}<span class="pill pill--muted">{{ item.type_label | truncate(30) }}</span>{% endif %}{% if item.artefact.rarity %}<span class="pill pill--lore">{{ item.artefact.rarity | truncate(40) }}</span>{% endif %}{% if dm and item.artefact.gm_only %}<span class="pill pill--danger">DM Only</span>{% endif %}{% endcall %}</li>
   {% endfor %}
 </ul>
 {% elif artefact_total %}
 {{ empty_state("No Artifacts", "No artifact matches this filter.", "search") }}
 {% elif dm %}
-{{ empty_state("No Artifacts", "Use “Add to Lore” from a synced article to create an artifact entry.", "pouch") }}
+{{ empty_state("No Artifacts", "Use “Add to Lore” from an item article, or import a file of source/lore, to create an artifact entry.", "pouch") }}
 {% else %}
 {{ empty_state("No Artifacts", "Your DM has not shared any artifact entry with you yet.", "pouch") }}
 {% endif %}

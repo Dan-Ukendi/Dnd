@@ -70,7 +70,7 @@
 {% endif %}
 <div class="map-wizard map-wizard--place">
   <section class="map-wizard__maps" aria-labelledby="place-maps"
-    {% if pending %}hx-get="/mj/combat/nouveau?lieu={{ place.key }}" hx-trigger="every 3s" hx-select=".map-wizard__maps" hx-target="this" hx-swap="outerHTML"{% endif %}>
+    {% if pending %}hx-get="/mj/combat/nouveau?lieu={{ place.key }}&amp;vue={{ maps_key }}" hx-trigger="every 3s" hx-select=".map-wizard__maps" hx-target="this" hx-swap="outerHTML"{% endif %}>
     <h2 class="map-wizard__title" id="place-maps">Maps of this place</h2>
     {% if cards %}
     <ul class="map-cards">

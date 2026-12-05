@@ -324,6 +324,25 @@ def cmd_import_battle_maps(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_import_lore(args: argparse.Namespace) -> int:
+    from app.services.lore_import import LoreFileError, import_lore, load_lore_file, lore_files
+
+    files = lore_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .toml lore file found in %s", ", ".join(args.paths))
+        return 1
+    try:
+        documents = [load_lore_file(path) for path in files]
+        with get_session_factory()() as db:
+            status = _print_report(import_lore(db, documents, dry_run=args.dry_run))
+    except LoreFileError as exc:
+        logger.error("%s", exc)
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -441,6 +460,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     battle_maps.add_argument("folder", help="Folder that holds the downloaded map packs")
     battle_maps.set_defaults(handler=cmd_import_battle_maps)
+
+    lore = commands.add_parser(
+        "import-lore", help="Import app-only Lore: tales, books and artifacts (TOML files)"
+    )
+    lore.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    lore.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    lore.set_defaults(handler=cmd_import_lore)
     return parser
 
 

@@ -2,7 +2,7 @@
 
 import hashlib
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, cast
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
@@ -27,6 +27,7 @@ from app.templating import DISPLAY_TIMEZONE, flash, is_htmx, render
 dm_router = APIRouter(prefix="/mj")
 
 SCENE_TARGET = "scene-view"
+PENDING_TARGET = "scene-pending"
 PLACES_TARGET = "scene-places"
 GALLERY_TARGET = "scene-gallery"
 MORE_TARGET = "scene-gallery-more"
@@ -121,11 +122,41 @@ def _cards(db: DbSession, rows: list[SceneImage]) -> list[SceneCard]:
     ]
 
 
+def _view_key(*parts: object) -> str:
+    """A short digest of everything a polled fragment shows. The fragment sends it back with
+    its poll (`?vue=`), and the route answers 204 while it is unchanged: htmx then swaps
+    nothing, so focus, taps and the scroll of the page are left alone."""
+    return hashlib.sha256(repr(parts).encode("utf-8")).hexdigest()[:16]
+
+
+def _strip_parts(context: dict[str, object]) -> tuple[object, ...]:
+    """What the strip reads (`scenes/_now.html`), as plain values (never object reprs)."""
+    state = cast("scenes.DisplayState", context["display"])
+    recap = state.recap
+    place = state.place
+    pending = cast("list[tuple[SceneImage, str]]", context["display_pending"])
+    return (
+        state.mode,
+        state.key,
+        state.curtain,
+        state.filter,
+        state.focus_text,
+        state.entrance,
+        state.scene.id if state.scene else None,
+        context["display_label"],
+        (recap.number, recap.position, recap.total, recap.moment_id, recap.label, recap.thumb_url)
+        if recap
+        else None,
+        (place.place_key, place.label, place.thumb_url) if place else None,
+        tuple((scene.id, label) for scene, label in pending),
+    )
+
+
 def now_context(db: DbSession) -> dict[str, object]:
     """The « Now on Display » strip and the Remote read the same state (also used by the
     Session Recap page, which shows the strip)."""
     state = scenes.display_state(db)
-    return {
+    context: dict[str, object] = {
         "display": state,
         "display_label": scenes.scene_label(db, state.scene) if state.scene else "",
         "display_pending": [
@@ -135,12 +166,14 @@ def now_context(db: DbSession) -> dict[str, object]:
         "entrance_labels": ENTRANCE_LABELS,
         "filter_labels": FILTER_LABELS,
     }
+    context["now_key"] = _view_key("strip", *_strip_parts(context))
+    return context
 
 
 def _remote_context(db: DbSession) -> dict[str, object]:
     latest = scenes.gallery(db, REMOTE_STRIP * 2)
     done = [scene for scene in latest if scene.status == "done"][:REMOTE_STRIP]
-    return {
+    context = {
         **now_context(db),
         "latest": _cards(db, done),
         "reel_count": len(scenes.reel_scenes(db)),
@@ -149,6 +182,30 @@ def _remote_context(db: DbSession) -> dict[str, object]:
             for recap in recaps.all_recaps(db)
         ],
     }
+    cards = cast("list[SceneCard]", context["latest"])
+    context["remote_key"] = _view_key(
+        "remote",
+        *_strip_parts(context),
+        tuple((card.scene.id, card.label) for card in cards),
+        context["reel_count"],
+        tuple(cast("list[tuple[int, str, int]]", context["session_recaps"])),
+    )
+    return context
+
+
+def _with_notice(context: dict[str, object], notice: str) -> dict[str, object]:
+    """A strip or Remote that carries a notice gets a key no poll can match: the next poll
+    brings the plain fragment back (the notice goes away, as it did before the 204 rule)."""
+    if notice:
+        for name in ("now_key", "remote_key"):
+            if name in context:
+                context[name] = f"{context[name]}-notice"
+    context["notice"] = notice
+    return context
+
+
+def _unchanged(vue: str, key: object) -> bool:
+    return bool(vue) and vue == key
 
 
 def _page(db: DbSession, **context: object) -> dict[str, object]:
@@ -639,10 +696,37 @@ def _scene_context(db: DbSession, scene: SceneImage) -> dict[str, object]:
 @dm_router.get("/scenes/{scene_id}")
 def scene_page(request: Request, db: DbSession, dm: CurrentDm, scene_id: int) -> Response:
     scene = _scene(db, scene_id)
+    target = request.headers.get("hx-target") if is_htmx(request) else None
+    if target == PENDING_TARGET:
+        # The small « Generating » box polls alone: 204 while the image is on its way (the
+        # folds, the caption field and the scroll are left alone), then the whole scene view
+        # once, in place of `#scene-view`, when the image is done or has failed.
+        if scenes.effective_status(scene) == "pending":
+            return Response(status_code=204)
+        return render(
+            request,
+            "scenes/_scene.html",
+            _scene_context(db, scene),
+            headers={"HX-Retarget": f"#{SCENE_TARGET}", "HX-Reswap": "outerHTML"},
+        )
     context = _scene_context(db, scene)
-    if is_htmx(request) and request.headers.get("hx-target") == SCENE_TARGET:
+    if target == SCENE_TARGET:
         return render(request, "scenes/_scene.html", context)
     return render(request, "scenes/scene.html", context)
+
+
+@dm_router.get("/scenes/{scene_id}/carte")
+def scene_card_poll(
+    request: Request, db: DbSession, dm: CurrentDm, scene_id: int, retour: str = ""
+) -> Response:
+    """Poll of one archive card that is generating: 204 while pending, then the card once."""
+    scene = _scene(db, scene_id)
+    if scenes.effective_status(scene) == "pending":
+        return Response(status_code=204)
+    back = retour[:300] if retour.startswith(ARCHIVES) and "//" not in retour else ARCHIVES
+    shown = scenes.displayed(db)
+    context = {"card": _cards(db, [scene])[0], "retour": back, "on_display": shown}
+    return render(request, "scenes/_card.html", context)
 
 
 @dm_router.post("/scenes/{scene_id}/regenerer")
@@ -669,7 +753,7 @@ def _display_answer(
     if target in (NOW_TARGET, REMOTE_TARGET):
         remote = target == REMOTE_TARGET
         context = _remote_context(db) if remote else now_context(db)
-        context["notice"] = message if level == "error" else ""
+        _with_notice(context, message if level == "error" else "")
         return render(request, "scenes/_remote.html" if remote else "scenes/_now.html", context)
     if message:
         flash(request, message, level)
@@ -825,14 +909,20 @@ def display_state(request: Request, db: DbSession, dm: CurrentDm) -> Response:
 
 
 @dm_router.get("/display/maintenant")
-def display_now(request: Request, db: DbSession, dm: CurrentDm) -> Response:
-    return render(request, "scenes/_now.html", now_context(db))
+def display_now(request: Request, db: DbSession, dm: CurrentDm, vue: str = "") -> Response:
+    """The strip's poll: 204 (nothing swapped) while what it shows is unchanged."""
+    context = now_context(db)
+    if _unchanged(vue, context["now_key"]):
+        return Response(status_code=204)
+    return render(request, "scenes/_now.html", context)
 
 
 @dm_router.get("/display/telecommande")
-def display_remote(request: Request, db: DbSession, dm: CurrentDm) -> Response:
+def display_remote(request: Request, db: DbSession, dm: CurrentDm, vue: str = "") -> Response:
     context = _remote_context(db)
     if is_htmx(request) and request.headers.get("hx-target") == REMOTE_TARGET:
+        if _unchanged(vue, context["remote_key"]):
+            return Response(status_code=204)
         return render(request, "scenes/_remote.html", context)
     return render(request, "scenes/remote.html", context)
 

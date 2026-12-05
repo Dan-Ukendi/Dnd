@@ -4453,6 +4453,13 @@ input[type="file"]:focus-visible {
   --tag-text: var(--section-monde-text);
 }
 
+.pill--inconnu,
+.tag-tile--inconnu,
+.tag-chip--inconnu {
+  --tag: var(--section-organisation);
+  --tag-text: var(--section-organisation-text);
+}
+
 .pill--lien,
 .tag-tile--liens,
 .tag-tile--group,
@@ -4464,6 +4471,7 @@ input[type="file"]:focus-visible {
 .pill--lore,
 .pill--character,
 .pill--encounter,
+.pill--inconnu,
 .pill--lien {
   border-color: color-mix(in srgb, var(--tag) 60%, transparent);
   background: color-mix(in srgb, var(--tag) 16%, transparent);

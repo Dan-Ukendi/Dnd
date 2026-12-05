@@ -1,0 +1,36 @@
+{% from "components/ui.html" import card %}
+{# An artifact of the Lore as a card: a World Anvil item keeps the article card; an app-only
+   artifact (imported by `import-lore`) gets the same look without an article. #}
+{% macro artefact_card(item, player_mode=False, boost=False) -%}
+{% if item.article %}
+{% call card(item.article, item.href, player_mode, boost=boost) %}{{ caller() if caller is defined }}{% endcall %}
+{% else %}
+<a class="card card--stub" href="{{ item.href }}" data-section="lore">
+  <div class="card__media">
+    <div class="placeholder placeholder--initial" aria-hidden="true"><span>{{ (item.title | trim)[:1] | upper }}</span></div>
+  </div>
+  <div class="card__body">
+    <h3 class="card__title">{{ item.title }}</h3>
+    <p class="card__subtitle">{{ item.artefact.tagline or item.artefact.object_type or "Artifact" }}</p>
+    <div class="card__meta">
+      <span class="pill">Lore</span>
+      {% if caller is defined %}{{ caller() }}{% endif %}
+    </div>
+  </div>
+</a>
+{% endif %}
+{%- endmacro %}
+
+{# The places, NPCs and organisations named by an imported tale or artifact (DM pages). #}
+{% macro related_block(related) -%}
+{% if related %}
+<section class="related lore-related" aria-labelledby="lore-lies">
+  <div class="related__head">
+    <h2 class="related__title" id="lore-lies">Related in the World</h2>
+  </div>
+  <div class="chips">
+    {% for link in related %}<a class="pill pill--muted" href="{{ link.href }}"><span class="visually-hidden">{{ link.label }}: </span>{{ link.name }}</a>{% endfor %}
+  </div>
+</section>
+{% endif %}
+{%- endmacro %}

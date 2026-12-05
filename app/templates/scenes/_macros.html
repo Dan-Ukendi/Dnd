@@ -37,7 +37,9 @@
 
 {% macro scene_card(card, retour, on_display_id=None) -%}
 {% set scene = card.scene %}
-<li class="scene-card" id="scene-card-{{ scene.id }}">
+{# A card still generating polls ALONE (204 while pending, then the finished card once): never
+   the whole gallery, so the pages loaded with « Show more » and the scroll stay. #}
+<li class="scene-card" id="scene-card-{{ scene.id }}"{% if card.status == "pending" %} hx-get="/mj/scenes/{{ scene.id }}/carte?retour={{ retour | urlencode }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerHTML"{% endif %}>
   <a class="scene-card__link" href="/mj/scenes/{{ scene.id }}" aria-label="Open the scene: {{ card.label }}">
     <span class="scene-card__media">
       {% if card.status == "done" %}

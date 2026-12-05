@@ -11,7 +11,7 @@
       {% set instance = row.instance %}
       <li class="mroster__row mroster__row--{{ row.hp_band }}{% if selected and instance.id == sid %} mroster__row--selected{% endif %}">
         <div class="mroster__head">
-          <a class="mroster__name" href="/mj/rencontres/{{ eid }}?creature={{ instance.id }}" hx-get="/mj/rencontres/{{ eid }}?creature={{ instance.id }}" hx-target="#encounter-play" hx-swap="outerHTML" hx-push-url="true"{% if selected and instance.id == sid %} aria-current="true"{% endif %}>{{ instance.label }}</a>
+          <a class="mroster__name" href="/mj/rencontres/{{ eid }}?creature={{ instance.id }}" hx-get="/mj/rencontres/{{ eid }}?creature={{ instance.id }}" hx-target="#encounter-play" hx-swap="outerHTML" hx-push-url="true" data-creature-pick{% if selected and instance.id == sid %} aria-current="true"{% endif %}>{{ instance.label }}</a>
           {% if instance.defeated %}<span class="pill pill--danger">Defeated</span>{% elif row.hp_band == "bloodied" %}<span class="pill pill--warn">Bloodied</span>{% endif %}
         </div>
         <p class="mroster__meta">AC {{ instance.monster.armor_class }} · CR {{ instance.monster.cr }}{% if instance.notes %} · {{ instance.notes }}{% endif %}</p>
@@ -41,7 +41,7 @@
   <section class="msheet" aria-label="{{ label }}">
     <header class="msheet__head">
       <div>
-        <h2 class="msheet__name">{{ label }}</h2>
+        <h2 class="msheet__name" tabindex="-1" data-creature-heading>{{ label }}</h2>
         <p class="msheet__meta">{{ monster.size }} {{ monster.creature_type }}, {{ monster.alignment }} · CR {{ sheet.challenge }} · <a href="/mj/monstres/{{ monster.key }}">Stat block</a></p>
       </div>
       <div class="msheet__turn">

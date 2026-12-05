@@ -17,6 +17,9 @@ from app.models import (
     LoreGroup,
     LoreStory,
     LoreType,
+    Npc,
+    Organisation,
+    Place,
     TimelineEvent,
     User,
     WaArticle,
@@ -174,7 +177,12 @@ def part_visible(entry: LoreEntry, scope: Scope) -> bool:
 def artefact_visible(artefact: Artefact, scope: Scope) -> bool:
     if scope.dm:
         return True
-    return not artefact.gm_only and artefact.wa_article_id in scope.accessible
+    # An app-only artefact (no WA article) has no sharing rule yet: players never see it.
+    return (
+        not artefact.gm_only
+        and artefact.wa_article_id is not None
+        and artefact.wa_article_id in scope.accessible
+    )
 
 
 def section_visible(entry: LoreEntry, artefact: Artefact, scope: Scope) -> bool:
@@ -446,6 +454,50 @@ def get_artefact(db: Session, wa_id: str) -> Artefact | None:
     return db.scalar(select(Artefact).where(Artefact.wa_article_id == wa_id))
 
 
+def get_app_artefact(db: Session, key: str) -> Artefact | None:
+    return db.scalar(select(Artefact).where(Artefact.key == key))
+
+
+@dataclass(frozen=True)
+class AppSection:
+    """A section of an app-only artefact (`artefacts.sections`, imported by `import-lore`)."""
+
+    anchor: str
+    title: str
+    text: str
+    placement: str
+    gm_only: bool
+
+
+def app_sections(artefact: Artefact, scope: Scope) -> list[AppSection]:
+    sections = []
+    for index, item in enumerate(artefact.sections or [], start=1):
+        placement = item.get("placement", "characteristic")
+        if placement not in FICHE_PLACEMENTS:
+            continue
+        gm_only = bool(item.get("gm_only", True))
+        if not scope.dm and (
+            gm_only or placement == "dm_note" or not artefact_visible(artefact, scope)
+        ):
+            continue
+        sections.append(
+            AppSection(
+                f"section-{index}",
+                str(item.get("title", "")),
+                str(item.get("text", "")),
+                placement,
+                gm_only,
+            )
+        )
+    return sections
+
+
+def artefact_href(artefact: Artefact, scope: Scope) -> str:
+    if artefact.wa_article_id is not None:
+        return f"{scope.base}/articles/{artefact.wa_article_id}"
+    return f"/mj/lore/artefacts/{artefact.key}"
+
+
 def rarity_keys(rarity: str) -> list[str]:
     found = {RARITY_WORDS[match.group(0)] for match in RARITY_RE.finditer(fold(rarity))}
     return [key for key, _ in RARITIES if key in found]
@@ -460,27 +512,42 @@ def type_key(object_type: str) -> tuple[str, str]:
 
 @dataclass(frozen=True)
 class ArtefactCard:
-    article: WaArticle
+    article: WaArticle | None
     artefact: Artefact
     type_key: str
     type_label: str
     rarities: list[str]
+    href: str = ""
+
+    @property
+    def title(self) -> str:
+        return self.article.title if self.article is not None else self.artefact.name
 
 
 def artefact_cards(db: Session, scope: Scope) -> list[ArtefactCard]:
     rows = db.execute(
-        select(Artefact, WaArticle)
-        .join(WaArticle, WaArticle.wa_id == Artefact.wa_article_id)
-        .where(WaArticle.removed_at.is_(None))
-        .order_by(WaArticle.title)
+        select(Artefact, WaArticle).outerjoin(WaArticle, WaArticle.wa_id == Artefact.wa_article_id)
     ).all()
     cards = []
     for artefact, article in rows:
+        if article is not None and article.removed_at is not None:
+            continue
+        if article is None and artefact.wa_article_id is not None:
+            continue
         if not artefact_visible(artefact, scope):
             continue
         key, label = type_key(artefact.object_type)
-        cards.append(ArtefactCard(article, artefact, key, label, rarity_keys(artefact.rarity)))
-    return cards
+        cards.append(
+            ArtefactCard(
+                article,
+                artefact,
+                key,
+                label,
+                rarity_keys(artefact.rarity),
+                artefact_href(artefact, scope),
+            )
+        )
+    return sorted(cards, key=lambda card: (fold(card.title), card.artefact.id))
 
 
 @dataclass(frozen=True)
@@ -505,7 +572,7 @@ class ArtefactFilters:
             return False
         if self.query:
             haystack = fold(
-                " ".join((card.article.title, card.artefact.other_names, card.artefact.object_type))
+                " ".join((card.title, card.artefact.other_names, card.artefact.object_type))
             )
             return fold(self.query) in haystack
         return True
@@ -1054,3 +1121,39 @@ def article_lore(db: Session, wa_id: str) -> LoreLinks:
         ).all()
     )
     return LoreLinks(stories, get_artefact(db, wa_id))
+
+
+RELATED_LABELS = {"place": "Place", "npc": "NPC", "organisation": "Organisation"}
+
+
+@dataclass(frozen=True)
+class RelatedLink:
+    kind: str
+    label: str
+    name: str
+    href: str
+
+
+def related_links(db: Session, links: Iterable[Mapping[str, str]]) -> list[RelatedLink]:
+    """The places, NPCs and organisations an imported story or artefact names (DM pages only)."""
+    models: dict[str, tuple[Any, str]] = {
+        "place": (Place, "lieux"),
+        "npc": (Npc, "pnj"),
+        "organisation": (Organisation, "organisations"),
+    }
+    found = []
+    for link in links:
+        model, segment = models.get(link.get("kind", ""), (None, ""))
+        if model is None:
+            continue
+        row = db.scalar(select(model).where(model.key == link.get("key")))
+        if row is not None:
+            found.append(
+                RelatedLink(
+                    link["kind"],
+                    RELATED_LABELS[link["kind"]],
+                    row.name,
+                    f"/mj/{segment}/{row.key}",
+                )
+            )
+    return found

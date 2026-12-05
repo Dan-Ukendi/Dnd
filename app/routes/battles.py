@@ -1,3 +1,4 @@
+import hashlib
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
@@ -13,6 +14,7 @@ from app.services.battles import (
     ENEMY_COLORS,
     MAX_ENEMIES_PER_COLOR,
     BattleError,
+    Window,
     active_battle,
     add_guest,
     create_battle,
@@ -42,6 +44,7 @@ IMAGE_CACHE = "private, max-age=3600"
 WIZARD = "/mj/combat/nouveau"
 PLACES_TARGET = "scene-places"
 MAP_TARGET = "battle-map-status"
+PENDING_TARGET = "battle-map-pending"
 STALE_MESSAGE = "This map took too long and was abandoned."
 
 
@@ -173,7 +176,15 @@ def _choose_map(request: Request, db: DbSession, context: dict[str, object]) -> 
         if place is None:
             raise HTTPException(status_code=404)
         cards = [_map_card(row) for row in maps.place_maps(db, place)]
+        # The list polls itself while a map is generating (`?vue=` = this key): 204 while no
+        # card changed, so a tap on a card or the Generate form is never cut by a swap.
+        maps_key = hashlib.sha256(
+            repr([(card["map"].id, card["status"], card["error"]) for card in cards]).encode()
+        ).hexdigest()[:16]
+        if is_htmx(request) and params.get("vue") == maps_key:
+            return Response(status_code=204)
         context.update(
+            maps_key=maps_key,
             mode="place",
             place=place,
             place_label=scenes.place_label(db, place),
@@ -262,7 +273,22 @@ def dm_map_page(request: Request, map_id: int, db: DbSession, dm: CurrentDm) -> 
         "used": maps.battles_using(db, battle_map),
         **_map_forms(),
     }
-    if is_htmx(request) and request.headers.get("hx-target") == MAP_TARGET:
+    target = request.headers.get("hx-target") if is_htmx(request) else None
+    if target == PENDING_TARGET:
+        # The « Generating » box polls alone: nothing is swapped while the map is on its way.
+        if card["status"] == "pending":
+            return Response(status_code=204)
+        if card["status"] == "done":
+            return Response(
+                status_code=204, headers={"HX-Redirect": f"{WIZARD}?carte={battle_map.id}"}
+            )
+        return render(
+            request,
+            "battle/_map_status.html",
+            context,
+            headers={"HX-Retarget": f"#{MAP_TARGET}", "HX-Reswap": "outerHTML"},
+        )
+    if target == MAP_TARGET:
         headers = {}
         if card["status"] == "done":
             # The picture just arrived: on to the enemies.
@@ -454,11 +480,50 @@ def dm_resume_battle(battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
 def _player_view(db: DbSession, player: User) -> dict[str, object]:
     token = player_token(db, player)
     if token is None:
-        return {"token": None}
+        return {"token": None, "view_key": _player_view_key(None, None, None, [])}
     battle = token.battle
     window = player_window(battle, token)
     tokens = visible_tokens(battle, window) if window is not None else []
-    return {"token": token, "battle": battle, "window": window, "tokens": tokens}
+    return {
+        "token": token,
+        "battle": battle,
+        "window": window,
+        "tokens": tokens,
+        "view_key": _player_view_key(battle, token, window, tokens),
+    }
+
+
+def _player_view_key(
+    battle: Battle | None,
+    token: BattleToken | None,
+    window: Window | None,
+    tokens: list[BattleToken],
+) -> str:
+    """Digest of everything the player's map shows (window, picture, grid, tokens in view)."""
+    parts: tuple[object, ...] = ("none",)
+    if battle is not None and token is not None:
+        parts = (
+            battle.id,
+            token.id,
+            window.key if window else None,
+            battle.map.image_sha256 if battle.map else None,
+            battle.map.grid_overlay if battle.map else None,
+            tuple(
+                (
+                    other.id,
+                    other.label,
+                    other.character_id,
+                    other.color,
+                    other.size,
+                    other.col,
+                    other.row,
+                    other.facing,
+                    other.defeated,
+                )
+                for other in tokens
+            ),
+        )
+    return hashlib.sha256(repr(parts).encode("utf-8")).hexdigest()[:16]
 
 
 @player_router.get("")
@@ -475,8 +540,14 @@ def player_battle(request: Request, db: DbSession, player: CurrentPlayer) -> Res
 
 
 @player_router.get("/vue")
-def player_battle_view(request: Request, db: DbSession, player: CurrentPlayer) -> Response:
-    return render(request, "battle/_player_view.html", _player_view(db, player))
+def player_battle_view(
+    request: Request, db: DbSession, player: CurrentPlayer, vue: str = ""
+) -> Response:
+    """The map's poll: 204 (nothing swapped) while the window and the tokens are unchanged."""
+    context = _player_view(db, player)
+    if vue and vue == context["view_key"]:
+        return Response(status_code=204)
+    return render(request, "battle/_player_view.html", context)
 
 
 @player_router.get("/carte")

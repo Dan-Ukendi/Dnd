@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Organisation, WaArticle
+from app.presentation import natural_title_key
 from app.services.fiches import FicheBuilder, SectionView
 from app.services.structures import Link, Structure, Viewer, _World, organisation_structure
 from app.worldanvil.bbcode import RenderContext, render_text_blocks, to_plain_text
@@ -32,10 +33,27 @@ class OrganisationCard:
     parent: str
     members: int
     visibility: str
+    # Landing view of the Organisation section: the territory the seat lies in (the
+    # group heading), the seat's city, and the names from the top organisation down
+    # (sort key: a parent comes right before its children).
+    group: str = ""
+    city: str = ""
+    lineage: tuple[str, ...] = ()
 
     @property
     def initial(self) -> str:
         return (self.name.strip()[:1] or "?").upper()
+
+
+@dataclass(frozen=True)
+class OrganisationGroup:
+    """Organisations whose seat lies in the same territory (« Other Organizations » last)."""
+
+    label: str
+    cards: list[OrganisationCard]
+
+
+OTHER_GROUP = "Other Organizations"
 
 
 @dataclass(frozen=True)
@@ -115,6 +133,7 @@ def section_entries(
         if needle and needle not in text:
             continue
         parent = world.organisations.get(organisation.parent_id) if organisation.parent_id else None
+        group, city = _whereabouts(world, organisation)
         cards.append(
             OrganisationCard(
                 key=organisation.key,
@@ -125,9 +144,74 @@ def section_entries(
                 parent=parent.name if parent and world.organisation_visible(parent) else "",
                 members=members.get(organisation.id, 0),
                 visibility=organisation.visibility if viewer.dm else "",
+                group=group,
+                city=city,
+                lineage=_lineage(world, organisation),
             )
         )
     return sorted(cards, key=lambda card: card.name.casefold())
+
+
+def _lineage(world: _World, organisation: Organisation) -> tuple[str, ...]:
+    """Visible organisation names from the top down to this one (a cycle stops the walk)."""
+    names: list[str] = []
+    seen: set[int] = set()
+    current: Organisation | None = organisation
+    while current is not None and current.id not in seen:
+        seen.add(current.id)
+        if world.organisation_visible(current):
+            names.insert(0, current.name.casefold())
+        current = world.organisations.get(current.parent_id) if current.parent_id else None
+    return tuple(names)
+
+
+def _whereabouts(world: _World, organisation: Organisation) -> tuple[str, str]:
+    """(territory, city) of the seat the viewer may see; an organisation without a seat
+    takes its parent's. The territory is the nearest place of kind `territoire` above the
+    seat (an enclave is its own territory); the city the nearest `ville`."""
+    seen: set[int] = set()
+    current: Organisation | None = organisation
+    while current is not None and current.id not in seen:
+        seen.add(current.id)
+        place = world.places.get(current.place_id) if current.place_id else None
+        if place is not None and world.place_visible(place):
+            territory = city = ""
+            walked: set[int] = set()
+            while place is not None and place.id not in walked:
+                walked.add(place.id)
+                if place.kind == "ville" and not city and not territory:
+                    city = place.name
+                if place.kind == "territoire" and not territory:
+                    territory = place.name
+                place = world.places.get(place.parent_id) if place.parent_id else None
+            return territory, city
+        current = world.organisations.get(current.parent_id) if current.parent_id else None
+    return "", ""
+
+
+def group_cards(cards: list[OrganisationCard]) -> list[OrganisationGroup]:
+    """The landing view: one group per territory (natural order), « Other Organizations »
+    last; inside a group by city, then parent before children."""
+    groups: dict[str, list[OrganisationCard]] = {}
+    for card in cards:
+        groups.setdefault(card.group or OTHER_GROUP, []).append(card)
+    ordered = sorted(
+        groups.items(),
+        key=lambda item: (item[0] == OTHER_GROUP, natural_title_key(item[0])),
+    )
+    return [
+        OrganisationGroup(
+            label,
+            sorted(
+                items,
+                key=lambda card: (
+                    natural_title_key(card.city) if card.city else [],
+                    [natural_title_key(name) for name in card.lineage or (card.name,)],
+                ),
+            ),
+        )
+        for label, items in ordered
+    ]
 
 
 def article_organisation_keys(db: Session) -> dict[str, str]:

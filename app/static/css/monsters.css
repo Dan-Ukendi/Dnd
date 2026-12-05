@@ -949,6 +949,20 @@
   font-size: 1.5rem;
 }
 
+/* A creature picked in the roster is scrolled to under the sticky header (app.js). */
+.msheet__name[data-creature-heading] {
+  scroll-margin-top: calc(var(--header-offset, 0px) + 1rem);
+}
+
+.msheet__name[data-creature-heading]:focus {
+  outline: none;
+}
+
+.msheet__name[data-creature-heading]:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
 .msheet__meta {
   margin: 0.15rem 0 0;
   color: var(--parchment-dim);

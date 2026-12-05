@@ -1,0 +1,27 @@
+{# Landing view of the Organisation section: the app organisations (organisations.OrganisationGroup),
+   one group per territory, a parent right before its children; same card look as a World Anvil
+   organisation. Rendered inside #article-results, so the HTMX search refreshes it too. #}
+{% from "components/icons.html" import section_icon %}
+{% for group in organisation_groups %}
+<h2 class="section-group__title" id="organisations-{{ loop.index }}">{{ group.label }}</h2>
+<ul class="card-grid stagger" aria-labelledby="organisations-{{ loop.index }}">
+  {% for item in group.cards %}
+  <li>
+    <a class="card" href="{{ item.href }}" data-section="organisation" data-app-organisation="{{ item.key }}">
+      <div class="card__media"><div class="placeholder" aria-hidden="true">{{ section_icon("organisation") }}</div></div>
+      <div class="card__body">
+        <h3 class="card__title">{{ item.name }}</h3>
+        <p class="card__subtitle">{{ item.tagline or item.kind or "Organization" }}</p>
+        <div class="card__meta">
+          {% if item.kind %}<span class="pill">{{ item.kind }}</span>{% endif %}
+          {% if item.city %}<span class="pill pill--muted">{{ item.city }}</span>{% endif %}
+          {% if item.parent %}<span class="pill pill--muted">Part of {{ item.parent }}</span>{% endif %}
+          {% if item.members %}<span class="pill pill--muted">{{ item.members }} member{{ "s" if item.members != 1 }}</span>{% endif %}
+          {% if item.visibility == "mj" %}<span class="pill pill--muted">DM Only</span>{% endif %}
+        </div>
+      </div>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% endfor %}

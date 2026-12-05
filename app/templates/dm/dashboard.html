@@ -12,7 +12,7 @@
     <span class="hub-card__icon">{{ section_icon(section.key) }}</span>
     <h2 class="hub-card__title">{{ section.label }}</h2>
     <p class="hub-card__desc">{{ section.description }}</p>
-    <span class="hub-card__count">{{ count }} article{{ "s" if count != 1 }}</span>
+    <span class="hub-card__count">{{ count }} {{ "entry" if count == 1 else "entries" }}</span>
   </a>
   {% endfor %}
 </nav>
@@ -25,7 +25,7 @@
   <section class="panel reveal reveal-delay-3" aria-labelledby="registre-titre">
     <h2 class="panel__title" id="registre-titre">Ledger</h2>
     <dl class="ledger">
-      <div><dt>Articles</dt><dd>{{ stats.articles }}</dd></div>
+      <div><dt>World Anvil Articles</dt><dd>{{ stats.articles }}</dd></div>
       <div><dt>Shareable</dt><dd>{{ stats.visible }}</dd></div>
       <div><dt>Players</dt><dd>{{ stats.players }}</dd></div>
       <div><dt>Characters</dt><dd>{{ stats.characters }}</dd></div>

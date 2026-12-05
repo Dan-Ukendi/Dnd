@@ -36,6 +36,7 @@ CATEGORY_LABELS = {
     "character": "Character",
     "encounter": "Campaign Encounter",
     "lien": "Connections",
+    "inconnu": "Not Yet Met",
 }
 ATTACK_RE = re.compile(
     r"^((?:Melee or Ranged|Melee|Ranged) (?:Weapon|Spell) Attack)(\s*[:,])", re.IGNORECASE

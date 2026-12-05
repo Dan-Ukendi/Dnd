@@ -1,7 +1,7 @@
 {% from "components/icons.html" import ui %}
 {# One slim line on every scene page: what the TV shows and the few buttons. The large picture
    lives on the Display and on the Remote, never here. #}
-<aside id="scene-now" class="scene-now scene-now--{{ display.mode }}" aria-label="Display" hx-get="/mj/display/maintenant" hx-trigger="every 5s" hx-target="#scene-now" hx-swap="outerHTML">
+<aside id="scene-now" class="scene-now scene-now--{{ display.mode }}" aria-label="Display" hx-get="/mj/display/maintenant?vue={{ now_key }}" hx-trigger="every 5s" hx-target="#scene-now" hx-swap="outerHTML">
   <span class="scene-now__media">
     {% if display.mode == "scene" %}<img src="/mj/scenes/{{ display.scene.id }}/vignette" alt="" width="480">
     {% elif display.recap and display.recap.thumb_url %}<img src="{{ display.recap.thumb_url }}" alt="" width="480">

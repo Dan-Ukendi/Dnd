@@ -568,10 +568,10 @@ def test_app_npcs_join_the_lore_tag_for_the_dm_only(
     run_import(db)
     dm_client(client)
     tiles = client.get("/mj/articles?section=personnage").text
-    assert "2 articles" in tiles
+    assert "2 people" in tiles
     lore = client.get("/mj/articles?section=personnage&tag=lore").text
     assert 'href="/mj/pnj/erdene"' in lore and 'href="/mj/pnj/maren"' in lore
-    assert "2 articles" in lore
+    assert "2 people" in lore
     found = client.get("/mj/articles?section=personnage&tag=lore&q=intendante").text
     assert 'href="/mj/pnj/maren"' in found and 'href="/mj/pnj/erdene"' not in found
     encounter = client.get("/mj/articles?section=personnage&tag=encounter").text

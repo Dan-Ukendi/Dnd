@@ -1,6 +1,34 @@
 {% extends "base.html" %}
 {% from "components/icons.html" import section_icon, ui %}
 {% from "components/ui.html" import page_head, breadcrumb, empty_state, map_banner, person_card, faces %}
+{% macro people_search(tag_key, label) -%}
+<form method="get" action="/mj/articles" class="toolbar reveal reveal-delay-1" role="search"
+  hx-get="/mj/articles" hx-target="#person-results" hx-select="#person-results" hx-swap="outerHTML" hx-push-url="true"
+  hx-trigger="input delay:300ms, submit">
+  <input type="hidden" name="section" value="personnage">
+  {% if tag_key %}<input type="hidden" name="tag" value="{{ tag_key }}">{% endif %}
+  <div class="search-field">
+    {{ ui("search") }}
+    <label class="visually-hidden" for="recherche-personne">Search {{ label }}</label>
+    <input id="recherche-personne" type="search" name="q" value="{{ q }}" placeholder="Search a name, a title, an organisation, a place…" maxlength="200" autocomplete="off">
+  </div>
+  <noscript><button type="submit" class="btn">Search</button></noscript>
+</form>
+{%- endmacro %}
+{% macro people_results(people, empty_title, empty_text) -%}
+<section id="person-results" class="results" aria-live="polite">
+  <p class="result-count">{{ people | length }} {{ "person" if people | length == 1 else "people" }}{% if q %} for “{{ q }}”{% endif %}</p>
+  {% if people %}
+  <ul class="card-grid stagger">
+    {% for entry in people %}
+    <li>{{ person_card(entry) }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ empty_state(empty_title, empty_text, "search" if q else "mask") }}
+  {% endif %}
+</section>
+{%- endmacro %}
 {% set section = SECTIONS_BY_KEY["personnage"] %}
 {% set section_key = section.key %}
 {% set section_href = base ~ "/articles?section=personnage" %}
@@ -28,6 +56,12 @@
 {% endif %}
 {% if banner and not current %}{{ map_banner(banner) }}{% endif %}
 
+{% if view == "tiles" and dm %}
+{{ people_search("", "the people") }}
+{% if q %}
+{{ people_results(find_people(q), "Nobody Found", "No person matches this search. Try another word.") }}
+{% else %}<section id="person-results" hidden></section>{% endif %}
+{% endif %}
 {% if view == "tiles" %}
 <nav class="tag-tiles stagger" aria-label="Tags of the {{ section.label }} section">
   {% for tile in tiles %}
@@ -36,7 +70,7 @@
     <span class="tag-tile__body">
       <span class="tag-tile__title">{{ tile.label }}</span>
       <span class="tag-tile__desc">{{ tile.description }}</span>
-      <span class="tag-tile__count">{% if tile.count %}{{ tile.count }} article{{ "s" if tile.count > 1 }}{% else %}No articles yet{% endif %}</span>
+      <span class="tag-tile__count">{% if tile.count %}{{ tile.count }} {{ "person" if tile.count == 1 else "people" }}{% else %}Nobody yet{% endif %}</span>
     </span>
     <span class="tag-tile__chevron" aria-hidden="true">{{ ui("chevron") }}</span>
   </a>
@@ -50,7 +84,8 @@
 </nav>
 
 {% if view == "list" and dm %}
-{% include "dm/_article_search.html" %}
+{{ people_search(tag, current.label) }}
+{{ people_results(find_people(q), "Nobody Found" if q else "Nobody with This Tag", "No person matches this search. Try another word." if q else "No person has this tag yet. Change a person's tag from its page or in its NPC file.") }}
 {% elif view == "list" %}
 {% if entries %}
 <ul class="card-grid stagger">

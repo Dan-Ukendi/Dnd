@@ -208,10 +208,10 @@ def test_dm_personnage_page_opens_on_one_tile_per_tag(
     login(client, "maitre")
     page = client.get("/mj/articles?section=personnage").text
     titles = [part.split("</span>")[0] for part in page.split('<span class="tag-tile__title">')[1:]]
-    assert titles == ["Lore", "Character", "Connections", "Campaign Encounter"]
-    assert "No articles yet" in page
-    assert "4 articles" in page
-    assert "2 articles" in page
+    assert titles == ["Lore", "Character", "Connections", "Campaign Encounter", "Not Yet Met"]
+    assert "Nobody yet" in page
+    assert "4 people" in page
+    assert "2 people" in page
     assert "krateros.png" in page
     assert 'href="/mj/articles?section=personnage&amp;tag=encounter"' in page
     assert "Khüchniin Khöndii" not in page
@@ -371,8 +371,8 @@ def test_player_personnage_section_has_character_and_liens_only(
     titles = [part.split("</span>")[0] for part in page.split('<span class="tag-tile__title">')[1:]]
     assert titles == ["Character", "Connections"]
     assert "Campaign Encounter" not in page
-    assert "1 article<" in page
-    assert "2 articles" in page
+    assert "1 person<" in page
+    assert "2 people" in page
     assert 'href="/joueur/articles?section=personnage"' in page
     for tag in ("lore", "encounter", "autre"):
         assert client.get(f"/joueur/articles?section=personnage&tag={tag}").status_code == 404

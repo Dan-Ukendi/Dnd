@@ -1,12 +1,14 @@
 {% from "components/icons.html" import ui %}
 {% from "scenes/_macros.html" import place_nav with context %}
-<div id="scene-view" class="scene-view"
-  {% if status == "pending" %}hx-get="/mj/scenes/{{ scene.id }}" hx-trigger="every 2s" hx-target="#scene-view" hx-swap="outerHTML"{% endif %}>
+{# Only the small « Generating » box polls (204 while pending): the folds, the caption field and
+   the scroll of the page are never re-rendered under the DM. When the image is done (or failed)
+   the answer replaces the whole `#scene-view` once (HX-Retarget). #}
+<div id="scene-view" class="scene-view">
   <div class="scene-view__stage">
     {% if status == "done" %}
     <a href="/mj/scenes/{{ scene.id }}/image" target="_blank" rel="noopener" aria-label="Open the full image in a new tab"><img class="scene-view__image" src="/mj/scenes/{{ scene.id }}/image" alt="{{ (scene.message or label) | truncate(160) }}" width="{{ scene.width }}" height="{{ scene.height }}"></a>
     {% elif status == "pending" %}
-    <div class="scene-view__pending">{{ ui("sync", "icon spin") }}<span>Generating the image. This usually takes under a minute.{% if scene.show_when_ready %} It will go to the Display by itself.{% endif %}</span></div>
+    <div id="scene-pending" class="scene-view__pending" hx-get="/mj/scenes/{{ scene.id }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML">{{ ui("sync", "icon spin") }}<span>Generating the image. This usually takes under a minute.{% if scene.show_when_ready %} It will go to the Display by itself.{% endif %}</span></div>
     {% else %}
     <div class="alert alert--error" role="alert"><strong>The image could not be generated.</strong> {{ error }}</div>
     {% endif %}

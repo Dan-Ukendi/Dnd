@@ -660,10 +660,16 @@ def test_the_organisation_section_lists_app_organisations(
         "/mj/articles?section=organisation&q=guard",
         headers={"HX-Request": "true", "HX-Target": "article-results"},
     ).text
-    assert 'id="article-results"' in partial and 'hx-swap-oob="true"' in partial
+    # the Organisation section keeps its cards inside the results block (no out-of-band part)
+    assert 'id="article-results"' in partial and 'hx-swap-oob="true"' not in partial
     assert 'data-app-organisation="garde-test"' in partial and "<html" not in partial
     everything = client.get("/mj/articles?q=court").text
     assert 'data-app-organisation="cour-test"' in everything
+    archive_partial = client.get(
+        "/mj/articles?q=court", headers={"HX-Request": "true", "HX-Target": "article-results"}
+    ).text
+    assert 'hx-swap-oob="true"' in archive_partial
+    assert 'data-app-organisation="cour-test"' in archive_partial
     assert "data-app-organisation" not in client.get("/mj/articles").text
     assert "data-app-organisation" not in client.get("/mj/articles?section=lore").text
     # players: nothing while hidden, then only the revealed one
@@ -692,3 +698,99 @@ def test_an_npc_card_names_its_organisation(client: TestClient, db: Session, dm:
     assert "Captain · Guard of the Test" in page  # an app organisation
     assert "Elder · Plain Guild" in page  # a World Anvil one, the same way
     assert '<p class="card__subtitle">Court of the Test</p>' in page  # no title: the name alone
+
+
+# --- the landing view of the Organisation section: groups by territory ----------------------
+
+
+LANDING: dict[str, Any] = {
+    "places": [
+        {"key": "pays-test", "name": "Le Pays du Test", "kind": "territoire"},
+        {"key": "ville-a", "name": "Alphaville", "kind": "ville", "parent": "pays-test"},
+        {"key": "fort-a", "name": "Fort A", "kind": "batiment", "parent": "ville-a"},
+        {
+            "key": "enclave-test",
+            "name": "Enclave du Test",
+            "kind": "territoire",
+            "parent": "pays-test",
+            "enclave": True,
+        },
+        {"key": "autre-pays", "name": "Another Land", "kind": "territoire"},
+    ],
+    "organisations": [
+        {"key": "zz-ordre", "name": "Zeta Order", "kind": "Order", "place": "fort-a"},
+        {"key": "aa-bras", "name": "Alpha Arm", "parent": "zz-ordre"},
+        {"key": "mm-clan", "name": "Mid Clan", "kind": "Clan", "place": "enclave-test"},
+        {"key": "nn-faction", "name": "North Faction", "place": "autre-pays"},
+        {"key": "ss-sans-lieu", "name": "Seatless Society"},
+    ],
+    "positions": [
+        {"key": "zz-chef", "organisation_key": "zz-ordre", "name": "Head Ana", "head": True},
+        {
+            "key": "zz-second",
+            "organisation_key": "zz-ordre",
+            "name": "Second Bo",
+            "superior": "zz-chef",
+        },
+    ],
+}
+
+
+def test_group_cards_by_territory_with_the_parent_before_its_children(db: Session) -> None:
+    lines = run_import(db, [("landing.toml", copy.deepcopy(LANDING))])
+    assert not any(line.failed for line in lines), lines
+    cards = service.section_entries(db, Viewer(dm=True))
+    by_key = {card.key: card for card in cards}
+    assert (by_key["zz-ordre"].group, by_key["zz-ordre"].city) == ("Le Pays du Test", "Alphaville")
+    # no seat: the parent's; an enclave is its own territory; nothing at all: no group
+    assert (by_key["aa-bras"].group, by_key["aa-bras"].city) == ("Le Pays du Test", "Alphaville")
+    assert (by_key["mm-clan"].group, by_key["mm-clan"].city) == ("Enclave du Test", "")
+    assert by_key["ss-sans-lieu"].group == ""
+    assert by_key["zz-ordre"].members == 2
+    groups = service.group_cards(cards)
+    assert [(group.label, [card.key for card in group.cards]) for group in groups] == [
+        ("Another Land", ["nn-faction"]),
+        ("Enclave du Test", ["mm-clan"]),
+        ("Le Pays du Test", ["zz-ordre", "aa-bras"]),  # parent first, whatever the names
+        (service.OTHER_GROUP, ["ss-sans-lieu"]),
+    ]
+    # a player sees no seat that is hidden: the revealed organisation lands in « Other »
+    db.execute(update(Organisation).values(visibility="joueurs"))
+    db.commit()
+    db.expire_all()
+    shown = service.group_cards(service.section_entries(db, Viewer(dm=False)))
+    assert [group.label for group in shown] == [service.OTHER_GROUP]
+
+
+def test_the_section_landing_shows_the_groups_first(
+    client: TestClient, db: Session, dm: None
+) -> None:
+    make_article(db, "Plain Guild", template_type="organization")
+    run_import(db, [("landing.toml", copy.deepcopy(LANDING))])
+    login(client, "maitre")
+    page = client.get("/mj/articles?section=organisation").text
+    assert "5 organizations · 1 article" in page
+    headings = [
+        "Another Land</h2>",
+        "Enclave du Test</h2>",
+        "Le Pays du Test</h2>",
+        "Other Organizations</h2>",
+        "World Anvil Articles</h2>",
+    ]
+    positions = [page.find(heading) for heading in headings]
+    assert -1 not in positions and positions == sorted(positions)
+    assert page.find('data-app-organisation="zz-ordre"') < page.find(
+        'data-app-organisation="aa-bras"'
+    )
+    assert page.find('data-app-organisation="aa-bras"') < page.find("Plain Guild</h3>")
+    assert "Part of Zeta Order" in page and "Alphaville" in page and "2 members" in page
+    assert 'id="organisation-results"' not in page  # no second, flat list below
+    assert page.count('data-app-organisation="zz-ordre"') == 1
+    assert bare_numbers(page) == []
+    found = client.get(
+        "/mj/articles?section=organisation&q=alpha",
+        headers={"HX-Request": "true", "HX-Target": "article-results"},
+    ).text
+    assert 'data-app-organisation="aa-bras"' in found and "Le Pays du Test</h2>" in found
+    assert 'data-app-organisation="zz-ordre"' not in found
+    assert "World Anvil Articles" not in found  # no article matches: no second heading

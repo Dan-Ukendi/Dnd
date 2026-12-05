@@ -2,6 +2,7 @@
 {% from "components/icons.html" import ui %}
 {% from "components/ui.html" import breadcrumb, card, empty_state %}
 {% from "lore/_story_form.html" import story_fields %}
+{% from "lore/_macros.html" import artefact_card, related_block %}
 {% set is_book = story.kind == "ouvrage" %}
 {% block title %}{{ (current.entry.title ~ " · " if current and parts | length > 1 else "") ~ story.title }}{% endblock %}
 {% block main_attrs %}data-section="lore"{% endblock %}
@@ -91,7 +92,7 @@
     {% if artefact_link %}
     <li>
       <p class="lore-related__label">Related Artifact</p>
-      {% call card(artefact_link.article, artefact_link.href, not dm, boost=True) %}{% if artefact_link.artefact.rarity %}<span class="pill pill--lore">{{ artefact_link.artefact.rarity | truncate(40) }}</span>{% endif %}{% endcall %}
+      {% call artefact_card(artefact_link, not dm, boost=True) %}{% if artefact_link.artefact.rarity %}<span class="pill pill--lore">{{ artefact_link.artefact.rarity | truncate(40) }}</span>{% endif %}{% endcall %}
     </li>
     {% endif %}
     {% if legend_link %}
@@ -111,6 +112,8 @@
 {% endif %}
 
 {% if dm %}
+{{ related_block(related) }}
+{% if story.key %}<p class="field__hint">Imported from source/lore/{{ story.source_file }} (key « {{ story.key }} »): an edit made here is replaced at the next import of that file.</p>{% endif %}
 <div class="lore-entry__admin">
   <details class="relation-edit">
     <summary class="btn">Add a Part</summary>

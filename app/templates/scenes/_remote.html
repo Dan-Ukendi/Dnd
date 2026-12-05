@@ -7,7 +7,7 @@
   <button type="submit" class="btn{% if primary %} btn--primary{% endif %}{% if big %} remote__big{% endif %}"{% if pressed is not none %} aria-pressed="{{ 'true' if pressed else 'false' }}"{% endif %}{% if disabled %} disabled{% endif %}>{{ label }}</button>
 </form>
 {%- endmacro %}
-<div id="display-remote" class="remote" hx-get="/mj/display/telecommande" hx-trigger="every 5s" hx-target="#display-remote" hx-swap="outerHTML">
+<div id="display-remote" class="remote" hx-get="/mj/display/telecommande?vue={{ remote_key }}" hx-trigger="every 5s" hx-target="#display-remote" hx-swap="outerHTML">
   {% if notice %}<p class="alert alert--error" role="alert">{{ notice }}</p>{% endif %}
 
   <section class="remote__now" aria-labelledby="remote-now">

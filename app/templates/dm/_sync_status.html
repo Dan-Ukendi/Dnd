@@ -1,6 +1,6 @@
 {% from "components/icons.html" import ui %}
 <div id="sync-status" class="sync-status"
-  {% if running %}hx-get="/mj/synchronisation" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  {% if running %}hx-get="/mj/synchronisation?vue={{ sync_key }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   {% if error %}<div class="alert alert--error" role="alert">{{ error }}</div>{% endif %}
   {% if not world_anvil_configured %}
   <div class="alert alert--error">The World Anvil keys are not configured on the server.</div>

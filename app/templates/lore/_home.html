@@ -26,8 +26,8 @@
     <span class="lore-half__desc">Their properties as they are played, without their history.</span>
     <span class="lore-half__preview lore-half__preview--faces">
       {% for card in artefact_preview %}
-      {% set image = card.article | article_image(not dm) %}
-      <span class="lore-gem">{% if image %}<img src="{{ image }}" alt="" loading="lazy" decoding="async">{% else %}{{ (card.article.title | trim)[:1] | upper }}{% endif %}</span>
+      {% set image = (card.article | article_image(not dm)) if card.article else none %}
+      <span class="lore-gem">{% if image %}<img src="{{ image }}" alt="" loading="lazy" decoding="async">{% else %}{{ (card.title | trim)[:1] | upper }}{% endif %}</span>
       {% else %}
       <span class="lore-half__placeholder" aria-hidden="true">{{ ui("pouch") }}</span>
       {% endfor %}

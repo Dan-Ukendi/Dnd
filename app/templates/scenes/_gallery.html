@@ -1,7 +1,8 @@
 {% from "components/ui.html" import empty_state %}
 {% set gallery_query = "etat=" ~ gallery_state ~ (("&lieu=" ~ gallery_place.key) if gallery_place else "") %}
-<div id="scene-gallery" class="scene-gallery-block"
-  {% if gallery_pending %}hx-get="/mj/scenes/archives?{{ gallery_query }}" hx-trigger="every 3s" hx-target="#scene-gallery" hx-swap="outerHTML"{% endif %}>
+{# Never polled as a whole (it holds the pages added by « Show more »): each card still
+   generating polls itself (`scene_card`). #}
+<div id="scene-gallery" class="scene-gallery-block">
   {% if days %}
   {% include "scenes/_gallery_page.html" %}
   {% elif gallery_state or gallery_place %}

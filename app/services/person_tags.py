@@ -1,3 +1,5 @@
+import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -12,12 +14,14 @@ from app.models import (
     CharacterRelation,
     Npc,
     Organisation,
+    Place,
     User,
     WaArticle,
 )
 from app.presentation import article_image, media_url, natural_order
 from app.sections import article_section_key, section_key
 from app.services.access import accessible_article_ids
+from app.services.articles import search_articles
 from app.services.characters import characters_of
 from app.services.dossiers import mark_relations_edited
 
@@ -26,8 +30,14 @@ DEFAULT_CATEGORY = "encounter"
 CHARACTER_CATEGORY = "character"
 LINKS_TAG = "liens"
 LINK_CATEGORY = "autres"
-CATEGORY_LABELS = {"lore": "Lore", "character": "Character", "encounter": "Campaign Encounter"}
-TAG_ORDER = ("lore", "character", LINKS_TAG, "encounter")
+NOT_MET_CATEGORY = "inconnu"
+CATEGORY_LABELS = {
+    "lore": "Lore",
+    "character": "Character",
+    "encounter": "Campaign Encounter",
+    NOT_MET_CATEGORY: "Not Yet Met",
+}
+TAG_ORDER = ("lore", "character", LINKS_TAG, "encounter", NOT_MET_CATEGORY)
 TAG_LABELS = {**CATEGORY_LABELS, LINKS_TAG: "Connections"}
 PLAYER_TAGS = ("character", LINKS_TAG)
 DM_DESCRIPTIONS = {
@@ -35,6 +45,7 @@ DM_DESCRIPTIONS = {
     "character": "The articles of the party's player characters.",
     LINKS_TAG: "The people tied to a player character's backstory.",
     "encounter": "The characters met during the campaign.",
+    NOT_MET_CATEGORY: "People the party has not met yet, too minor for Lore.",
 }
 PLAYER_DESCRIPTIONS = {
     "character": "Your character's article.",
@@ -194,12 +205,34 @@ def _previews(entries: Iterable[PersonEntry]) -> list[Preview]:
 GM_BADGE = Badge("DM Only", "muted")
 
 
-def app_npc_entries(db: Session, category: str, query: str = "") -> list[PersonEntry]:
-    needle = query.strip().casefold()
-    rows = db.scalars(
-        select(Npc).where(Npc.category == category, Npc.wa_article_id.is_(None)).order_by(Npc.name)
-    )
-    rows = list(rows)
+def fold(text: str) -> str:
+    """Lower case without accents, punctuation as spaces: « Pürev » is found by « purev »."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    bare = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return " ".join(re.sub(r"[^\w]+", " ", bare).split())
+
+
+def _matches(needle: str, *texts: str) -> bool:
+    if not needle:
+        return True
+    haystack = fold(" ".join(texts))
+    return all(word in haystack for word in needle.split())
+
+
+def app_npc_entries(
+    db: Session, category: str | None, query: str = "", *, with_category: bool = True
+) -> list[PersonEntry]:
+    """App NPCs without World Anvil article, as person cards (`category` None = every tag).
+
+    The card names the NPC's title, organisation and place; the search (accents ignored, every
+    word must match) reads the name, title, race, organisation, place and description.
+    """
+    needle = fold(query)
+    statement = select(Npc).where(Npc.wa_article_id.is_(None)).order_by(Npc.name)
+    if category is not None:
+        statement = statement.where(Npc.category == category)
+    rows = list(db.scalars(statement))
+    places = dict(db.execute(select(Place.id, Place.name)).all())
     organisations = dict(db.execute(select(Organisation.id, Organisation.name)).all())
     wa_ids = {npc.organisation_id for npc in rows if npc.organisation_id}
     titles = (
@@ -223,19 +256,28 @@ def app_npc_entries(db: Session, category: str, query: str = "") -> list[PersonE
     titles.update(by_article)
     entries = []
     for npc in rows:
-        text = " ".join((npc.name, npc.title, npc.race, npc.description)).casefold()
-        if needle and needle not in text:
+        organisation = _organisation_name(npc, organisations, titles)
+        place = places.get(npc.place_id, "") if npc.place_id else ""
+        if not _matches(
+            needle, npc.name, npc.title, npc.race, organisation, place, npc.description
+        ):
             continue
-        badges = [category_badge(category)]
+        badges = []
+        if with_category:
+            badges.append(npc_badge(npc.category))
         if npc.visibility == "mj":
             badges.append(GM_BADGE)
-        role = " · ".join(
-            part for part in (npc.title, _organisation_name(npc, organisations, titles)) if part
-        )
+        role = " · ".join(part for part in (npc.title, organisation, place) if part)
         entries.append(
             PersonEntry(npc.name, None, f"/mj/pnj/{npc.key}", role or None, badges, None)
         )
     return entries
+
+
+def npc_badge(category: str) -> Badge:
+    if category == "lien":
+        return Badge(TAG_LABELS[LINKS_TAG], "liens")
+    return category_badge(category)
 
 
 def _organisation_name(npc: Npc, organisations: dict[int, str], titles: dict[str, str]) -> str:
@@ -391,6 +433,50 @@ def dm_tiles(db: Session) -> list[Tile]:
         )
         for key in TAG_ORDER
     ]
+
+
+def _sort_key(entry: PersonEntry) -> tuple[str, str]:
+    return (fold(entry.name), entry.name)
+
+
+def dm_people(db: Session, query: str, tag: str = "") -> list[PersonEntry]:
+    """Every person of the Characters section matching `query`, World Anvil and app alike.
+
+    One list in name order: World Anvil persons (full-text search), app NPCs (every tag, the
+    Connections included) and app-kept played characters. `tag` keeps one tag only.
+    """
+    if not query.strip():
+        return []
+    badges = dm_badge_index(db)
+    categories = category_map(db)
+    articles = [
+        article
+        for article in search_articles(db, query=query, limit=500)
+        if is_person(article) and (not tag or category_of(categories, article.wa_id) == tag)
+    ]
+    entries = [_dm_entry(article, badges) for article in articles]
+    if tag in ("", *PERSON_CATEGORIES):
+        entries += app_npc_entries(db, tag or None, query)
+    if tag in ("", CHARACTER_CATEGORY):
+        entries += app_character_entries(db, query)
+    return sorted(entries, key=_sort_key)
+
+
+def dm_tag_entries(db: Session, tag: str, query: str = "") -> list[PersonEntry]:
+    """The people of one tag in one name-ordered list (World Anvil and app cards mixed)."""
+    if query.strip():
+        return dm_people(db, query, tag)
+    categories = category_map(db)
+    badges = dm_badge_index(db)
+    entries = [
+        _dm_entry(article, badges)
+        for article in person_articles(db)
+        if category_of(categories, article.wa_id) == tag
+    ]
+    entries += app_npc_entries(db, tag)
+    if tag == CHARACTER_CATEGORY:
+        entries += app_character_entries(db)
+    return sorted(entries, key=_sort_key)
 
 
 @dataclass(frozen=True)

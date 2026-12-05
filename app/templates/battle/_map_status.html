@@ -1,8 +1,9 @@
 {% from "components/icons.html" import ui %}
-{# One generated battle map: polled every 2 s while it is being generated; when the picture
-   arrives the poll answers with HX-Redirect to step 2 of the wizard. #}
-<div id="battle-map-status" class="map-page"
-  {% if status == "pending" %}hx-get="/mj/combat/cartes/{{ map.id }}" hx-trigger="every 2s" hx-target="#battle-map-status" hx-swap="outerHTML"{% endif %}>
+{# One generated battle map. While it is being generated only the small « Generating » box
+   polls (204 while pending: the « Exact prompt sent » fold and the scroll stay); when the
+   picture arrives the poll answers with HX-Redirect to step 2 of the wizard, and a failure
+   replaces this whole block once (HX-Retarget). #}
+<div id="battle-map-status" class="map-page">
   <div class="map-page__stage">
     {% if status == "done" %}
     <div class="battle-map">
@@ -10,7 +11,7 @@
       <div class="battle-grid" data-battle-grid data-cols="{{ map.cols }}" data-rows="{{ map.rows }}"{% if map.grid_overlay %} data-grid-overlay{% endif %}></div>
     </div>
     {% elif status == "pending" %}
-    <div class="scene-view__pending" role="status">{{ ui("sync", "icon spin") }}<span>Generating the map. This usually takes under a minute; the next step opens by itself.</span></div>
+    <div id="battle-map-pending" class="scene-view__pending" role="status" hx-get="/mj/combat/cartes/{{ map.id }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML">{{ ui("sync", "icon spin") }}<span>Generating the map. This usually takes under a minute; the next step opens by itself.</span></div>
     {% else %}
     <div class="alert alert--error" role="alert"><strong>The map could not be generated.</strong> {{ error }}</div>
     {% endif %}

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import ui %}
+{% from "components/ui.html" import breadcrumb %}
+{% from "lore/_macros.html" import related_block %}
+{% block title %}{{ artefact.title }}{% endblock %}
+{% block main_attrs %}data-section="lore"{% endblock %}
+{% macro section_block(item, gm=False) -%}
+<section class="artefact-block{% if gm %} panel panel--gm prose-panel{% endif %}" aria-labelledby="{{ item.section.anchor }}">
+  <h3 class="{{ 'panel__title' if gm else 'artefact-block__title' }}" id="{{ item.section.anchor }}">{{ item.section.title }}</h3>
+  <div class="prose">{{ item.html }}</div>
+</section>
+{%- endmacro %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Lore", lore_home), ("Artifacts", list_href), (artefact.title, "")]) }}
+<article class="lore-reader reveal">
+  <header class="lore-reader__head">
+    <p class="eyebrow">Artifact{% if artefact.object_type %} · {{ artefact.object_type }}{% endif %}</p>
+    <h1 class="lore-reader__title">{{ artefact.title }}</h1>
+    {% if artefact.tagline %}<p class="lore-entry__date">{{ artefact.tagline }}</p>{% endif %}
+    <div class="chips">
+      {% if artefact.rarity %}<span class="pill pill--lore">{{ artefact.rarity | truncate(60) }}</span>{% endif %}
+      {% if artefact.gm_only %}<span class="pill pill--danger">DM Only</span>{% endif %}
+    </div>
+  </header>
+
+  <div class="artefact">
+    {% set rows = [
+      ("Item Type", artefact.object_type),
+      ("Other Names", artefact.other_names),
+      ("Rarity", artefact.rarity),
+      ("Attunement", artefact.attunement),
+      ("Charges", artefact.charges),
+      ("Recharge", artefact.recharge),
+      ("Restriction or Curse", artefact.curse),
+      ("Current Holder", artefact.holder),
+      ("Current Location", artefact.location),
+      ("Status", artefact.status),
+    ] %}
+    <section class="artefact-sheet" aria-labelledby="caracteristiques">
+      <h2 class="artefact-sheet__title" id="caracteristiques">Properties</h2>
+      {% set filled = rows | selectattr(1) | list %}
+      {% if filled %}
+      <dl class="artefact-stats">
+        {% for label, value in filled %}
+        <div class="artefact-stats__row"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+        {% endfor %}
+      </dl>
+      {% endif %}
+      {% if properties_html | trim %}
+      <section class="artefact-block" aria-labelledby="proprietes">
+        <h3 class="artefact-block__title" id="proprietes">Properties and Effects</h3>
+        <div class="prose">{{ properties_html }}</div>
+      </section>
+      {% endif %}
+      {% if bonuses_html | trim %}
+      <section class="artefact-block" aria-labelledby="bonus">
+        <h3 class="artefact-block__title" id="bonus">Bonus</h3>
+        <div class="prose">{{ bonuses_html }}</div>
+      </section>
+      {% endif %}
+      {% for item in sections.characteristic %}{{ section_block(item) }}{% endfor %}
+      {% if not filled and not properties_html | trim and not bonuses_html | trim and not sections.characteristic %}
+      <p class="muted">No property is filled in yet.</p>
+      {% endif %}
+    </section>
+
+    {% if sections.physical %}
+    <section class="artefact-sheet" aria-labelledby="description-physique">
+      <h2 class="artefact-sheet__title" id="description-physique">Physical Description</h2>
+      {% for item in sections.physical %}{{ section_block(item) }}{% endfor %}
+    </section>
+    {% endif %}
+
+    {% if legends or books %}
+    <section class="lore-links" aria-labelledby="lore-associe">
+      <h2 class="artefact-sheet__title" id="lore-associe">In the Lore</h2>
+      <ul class="lore-related__list">
+        {% for item in legends %}
+        <li>
+          <p class="lore-related__label">Related Legend</p>
+          <a class="lore-linked" href="{{ item.href }}"><span class="lore-linked__icon" aria-hidden="true">{{ ui("quill") }}</span><span class="lore-linked__title">{{ item.story.title }}</span>{{ ui("chevron", "icon lore-link__chevron") }}</a>
+        </li>
+        {% endfor %}
+        {% for item in books %}
+        <li>
+          <p class="lore-related__label">Related Book</p>
+          <a class="lore-linked" href="{{ item.href }}"><span class="lore-linked__icon" aria-hidden="true">{{ ui("scroll") }}</span><span class="lore-linked__title">{{ item.story.title }}</span>{{ ui("chevron", "icon lore-link__chevron") }}</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% for item in sections.dm_note %}{{ section_block(item, True) }}{% endfor %}
+  </div>
+</article>
+{{ related_block(related) }}
+<p class="field__hint">Imported from source/lore/{{ artefact.source_file }} (key « {{ artefact.key }} »): edit that file and run import-lore to change this entry.</p>
+<p class="chrono-page__back"><a class="btn" href="{{ list_href }}">{{ ui("back") }}Back to Artifacts</a></p>
+{% endblock %}

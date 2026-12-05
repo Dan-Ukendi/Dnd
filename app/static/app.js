@@ -533,6 +533,21 @@ document.addEventListener("htmx:afterSwap", (event) => {
       target.scrollIntoView({ block: "start", behavior: prefersReducedMotion.matches ? "auto" : "smooth" });
     }
   }
+  // Encounter: a creature picked in the roster. On a phone its sheet sits under the roster, off
+  // screen: bring its heading into view and give it the focus (only for a pick, not after a
+  // Damage or Heal posted from the roster, which keeps the DM where he is).
+  // (`detail.elt` is the swapped element; the element that asked is `requestConfig.elt`.)
+  const picker = event.detail && event.detail.requestConfig ? event.detail.requestConfig.elt : null;
+  if (target.id === "encounter-play" && picker instanceof Element && picker.matches("[data-creature-pick]")) {
+    const heading = target.querySelector("[data-creature-heading]");
+    if (heading) {
+      heading.focus({ preventScroll: true });
+      const top = heading.getBoundingClientRect().top;
+      if (top < 0 || top > window.innerHeight - 96) {
+        heading.scrollIntoView({ block: "start", behavior: prefersReducedMotion.matches ? "auto" : "smooth" });
+      }
+    }
+  }
   if (target.id === "chrono-panel") {
     target.classList.remove("chrono-panel--idle");
     const heading = target.querySelector("h2[tabindex]");
@@ -2228,18 +2243,28 @@ document.addEventListener("htmx:afterSwap", (event) => {
     return places.querySelector(field.dataset.firstResult);
   };
   // The place asked for (`?dans=`), else the current place, is scrolled into view inside the
-  // tree's own box (the page itself does not move).
+  // tree's own box (the page itself does not move). Runs at load and after a swap of
+  // `#scene-places` only (see the afterSettle listener below), never on a timer.
   const showSelected = () => {
-    const node =
-      document.querySelector("#scene-places .place-tree__node--selected") ||
-      document.querySelector("#scene-places .place-tree__node--here");
+    const selected = document.querySelector("#scene-places .place-tree__node--selected");
+    const node = selected || document.querySelector("#scene-places .place-tree__node--here");
     const body = node ? node.closest(".place-tree__body") : null;
     const row = node ? node.querySelector(":scope > summary") || node : null;
-    if (row && body) {
-      const top = row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
-      if (top < body.scrollTop || top + row.offsetHeight > body.scrollTop + body.clientHeight) {
-        body.scrollTop = Math.max(0, top - body.clientHeight / 3);
+    // A row inside a folded branch has no box: never move the tree for it.
+    if (!row || !body || !row.getClientRects().length) {
+      return;
+    }
+    if (body.scrollHeight <= body.clientHeight) {
+      // Phones: the tree flows in the page (no box of its own). Only a place asked for by
+      // `?dans=` brings the page to it; the current place alone never moves the page.
+      if (selected) {
+        row.scrollIntoView({ block: "center" });
       }
+      return;
+    }
+    const top = row.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
+    if (top < body.scrollTop || top + row.offsetHeight > body.scrollTop + body.clientHeight) {
+      body.scrollTop = Math.max(0, top - body.clientHeight / 3);
     }
   };
   showSelected();
@@ -2268,7 +2293,14 @@ document.addEventListener("htmx:afterSwap", (event) => {
       waiting = true;
     }
   });
-  document.addEventListener("htmx:afterSettle", () => {
+  // Only a swap of the places themselves (search, « Show all places ») may move the tree or
+  // touch the search field: the strip and the other polls settle every few seconds, and the
+  // DM may be scrolling the tree right then (2026-12-05: it snapped back every 5 s).
+  document.addEventListener("htmx:afterSettle", (event) => {
+    const swapped = event.detail && event.detail.target;
+    if (!(swapped instanceof Element) || swapped.id !== "scene-places") {
+      return;
+    }
     const field = document.querySelector("[data-first-result]");
     const shown = document.getElementById("scene-places");
     showSelected();
@@ -2533,23 +2565,63 @@ document.addEventListener("htmx:afterSwap", (event) => {
   const TV_SETTLE_MS = 2500;
   let tvLinked = Boolean(root.dataset.recapTvScreen);
   let tvMovedAt = 0;
+  // Posts to the TV go one at a time, in order; while one is on its way the poll below does not
+  // read the TV (it would pull the page back to the screen the TV had before the post).
+  let tvQueue = Promise.resolve();
+  let tvPending = 0;
+  const TV_LOST_TEXT = "Not on the Display: press to try again";
 
-  function setLinked(linked) {
+  function setLinked(linked, lost) {
     tvLinked = linked;
     if (tvButton) {
       tvButton.setAttribute("aria-pressed", linked ? "true" : "false");
-      tvButton.textContent = linked ? "On the Display" : "Play on the Display";
+      tvButton.textContent = linked ? "On the Display" : lost ? TV_LOST_TEXT : "Play on the Display";
     }
   }
 
-  function tvPost(url, body) {
+  // One POST, retried once; resolves true when the server took it (2xx).
+  async function tvSend(url, body) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-CSRF-Token": csrf, "X-Recap-Sync": "1" },
+          body,
+        });
+        if (response.ok) {
+          return true;
+        }
+      } catch (error) {
+        // Offline for a moment: one more try.
+      }
+    }
+    return false;
+  }
+
+  // `latest`: a move superseded by a newer one is skipped (only the last screen matters).
+  function tvPost(url, body, latest) {
     tvMovedAt = Date.now();
-    return fetch(url, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "X-CSRF-Token": csrf, "X-Recap-Sync": "1" },
-      body,
-    }).catch(() => null);
+    tvPending += 1;
+    const ticket = tvPending;
+    tvQueue = tvQueue.then(async () => {
+      try {
+        if (latest && ticket !== tvPending) {
+          return;
+        }
+        const sent = await tvSend(url, body);
+        tvMovedAt = Date.now();
+        if (!sent && tvLinked && url === (tvForm && tvForm.action)) {
+          // The TV did not follow: say so instead of silently drifting apart.
+          setLinked(false, true);
+        }
+      } finally {
+        if (ticket === tvPending) {
+          tvPending = 0;
+        }
+      }
+    });
+    return tvQueue;
   }
 
   function tvPush(position) {
@@ -2559,7 +2631,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
     const body = new FormData();
     body.set("numero", number);
     body.set("ecran", String(position + 1));
-    tvPost(tvForm.action, body);
+    tvPost(tvForm.action, body, true);
   }
 
   function show(target, fromHash, fromTv) {
@@ -2586,7 +2658,8 @@ document.addEventListener("htmx:afterSwap", (event) => {
     if (!fromHash) {
       history.replaceState(null, "", `#${index + 1}`);
     }
-    const content = slides[index].querySelector(".recap-slide__content");
+    // A new screen starts at its top; the same screen (a poll, a repeated hash) keeps its scroll.
+    const content = moved ? slides[index].querySelector(".recap-slide__content") : null;
     if (content) {
       content.scrollTop = 0;
     }
@@ -2615,7 +2688,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
     });
     // Follow the TV: a move from the Remote or the strip, or the recap stopped elsewhere.
     window.setInterval(async () => {
-      if (!tvLinked || document.hidden || Date.now() - tvMovedAt < TV_SETTLE_MS) {
+      if (!tvLinked || tvPending || document.hidden || Date.now() - tvMovedAt < TV_SETTLE_MS) {
         return;
       }
       const started = tvMovedAt;
@@ -2625,7 +2698,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
           cache: "no-store",
         });
         const playing = response.ok ? response.headers.get("X-Display-Recap") : null;
-        if (playing === null || started !== tvMovedAt || !tvLinked) {
+        if (playing === null || started !== tvMovedAt || tvPending || !tvLinked) {
           return;
         }
         const [shown, position] = playing.split(":");

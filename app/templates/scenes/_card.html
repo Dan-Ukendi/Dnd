@@ -1,0 +1,3 @@
+{% from "scenes/_macros.html" import scene_card with context %}
+{# One archive card, answered to its own poll once it is no longer generating. #}
+{{ scene_card(card, retour, on_display.id if on_display else None) }}

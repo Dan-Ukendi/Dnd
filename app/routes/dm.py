@@ -143,6 +143,8 @@ def _sync_context(request: Request, db: DbSession) -> dict[str, object]:
         "run": run,
         "running": run is not None and run.status == SyncStatus.RUNNING,
         "world_anvil_configured": get_settings().world_anvil_configured,
+        # Polling key (`?vue=`): the block shows nothing else that changes while a sync runs.
+        "sync_key": f"{run.id}-{run.status}" if run is not None else "none",
     }
 
 
@@ -165,7 +167,7 @@ def dashboard(request: Request, db: DbSession, dm: CurrentDm) -> Response:
     return render(
         request,
         "dm/dashboard.html",
-        {"stats": stats, "section_counts": section_counts(db), **_sync_context(request, db)},
+        {"stats": stats, "section_counts": section_counts(db, dm), **_sync_context(request, db)},
     )
 
 
@@ -196,8 +198,16 @@ def trigger_sync(
 
 
 @router.get("/synchronisation")
-def sync_status(request: Request, db: DbSession, dm: CurrentDm) -> Response:
-    return render(request, "dm/_sync_status.html", _sync_context(request, db))
+def sync_status(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    vue: Annotated[str, Query(max_length=80)] = "",
+) -> Response:
+    context = _sync_context(request, db)
+    if vue and vue == context["sync_key"]:
+        return Response(status_code=204)
+    return render(request, "dm/_sync_status.html", context)
 
 
 def _matching_places(
@@ -241,6 +251,19 @@ def article_list(
         articles, organisation_cards = organisation_service.listing(
             db, Viewer(dm=True), section, q, list(articles)
         )
+    if tag in person_service.CATEGORY_LABELS and type in ("", "person"):
+        app_people = (
+            person_service.app_character_entries(db, q)
+            if tag == person_service.CHARACTER_CATEGORY
+            else []
+        ) + person_service.app_npc_entries(db, tag, q)
+    elif section == "" and q.strip() and type in ("", "person"):
+        # The archive-wide search also finds app NPCs (every tag) and app-kept characters.
+        app_people = person_service.app_character_entries(db, q) + person_service.app_npc_entries(
+            db, None, q
+        )
+    else:
+        app_people = []
     context = {
         "organisation_cards": organisation_cards,
         "articles": articles,
@@ -249,18 +272,18 @@ def article_list(
         "types": article_service.template_type_counts(db),
         "tag": tag,
         "person_badges": person_service.dm_badge_index(db),
-        "app_people": (
-            person_service.app_character_entries(db, q)
-            if tag == person_service.CHARACTER_CATEGORY
-            else []
-        )
-        + person_service.app_npc_entries(db, tag, q)
-        if tag in person_service.CATEGORY_LABELS and type in ("", "person")
-        else [],
+        "app_people": app_people,
         "places": _matching_places(db, q, type, tag),
+        # The Organisation section shows the app organisations FIRST, grouped by territory,
+        # inside the results block (an archive-wide search keeps the cards below).
+        "organisation_groups": (
+            organisation_service.group_cards(organisation_cards)
+            if section == organisation_service.ORGANISATION_SECTION
+            else []
+        ),
     }
     if is_htmx(request) and request.headers.get("hx-target") == "article-results":
-        if section in ("", organisation_service.ORGANISATION_SECTION):
+        if section == "":
             return render(request, "fiches/_organisation_results.html", context)
         return render(request, "dm/_article_results.html", context)
     banner = media_service.section_banner(db, section)
