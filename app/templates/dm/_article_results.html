@@ -1,12 +1,15 @@
-{% from "components/ui.html" import card, empty_state, person_card %}
+{% from "components/ui.html" import card, empty_state, person_card, place_card %}
 {% set results_section = request.query_params.get("section", "") %}
 {% set visible_articles = articles | in_section(results_section) %}
 {% if results_section == "lore" %}{% set visible_articles = visible_articles | rejectattr("template_type", "equalto", "item") | list %}{% endif %}
 {% if not q %}{% set visible_articles = visible_articles | natural_order %}{% endif %}
 {% set extra_people = app_people if app_people is defined else [] %}
+{# App places matching the search, minus those whose own article is already a card above. #}
+{% set shown_ids = visible_articles | map(attribute="wa_id") | list %}
+{% set found_places = (places if places is defined else []) | rejectattr("wa_id", "in", shown_ids) | list %}
 {% set total = visible_articles | length + extra_people | length %}
 <section id="article-results" class="results" aria-live="polite">
-  <p class="result-count">{{ total }} article{{ "s" if total != 1 }}{% if q %} for “{{ q }}”{% endif %}</p>
+  <p class="result-count">{{ total }} article{{ "s" if total != 1 }}{% if found_places %} · {{ found_places | length }} place{{ "s" if found_places | length != 1 }}{% endif %}{% if q %} for “{{ q }}”{% endif %}</p>
   {% if total %}
   <ul class="card-grid stagger">
     {% for article in visible_articles %}
@@ -16,11 +19,20 @@
     <li>{{ person_card(entry) }}</li>
     {% endfor %}
   </ul>
+  {% elif found_places or (organisation_cards is defined and organisation_cards) %}
   {% elif q or selected_type %}
   {{ empty_state("Nothing in the Archives", "No article matches this search. Try another word or remove the filter.", "search") }}
   {% elif tag %}
   {{ empty_state("No Articles with This Tag", "No article of the Characters section has this tag yet. Change an article's tag from its page.", "mask") }}
   {% else %}
   {{ empty_state("Empty Section", "No article is filed here yet. Sync World Anvil or adjust how sections are sorted.") }}
+  {% endif %}
+  {% if found_places %}
+  <h2 class="section-group__title" id="resultats-lieux">Places</h2>
+  <ul class="card-grid stagger" aria-labelledby="resultats-lieux">
+    {% for place in found_places %}
+    <li>{{ place_card(place) }}</li>
+    {% endfor %}
+  </ul>
   {% endif %}
 </section>

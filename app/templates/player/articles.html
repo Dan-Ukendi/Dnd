@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/ui.html" import page_head, card, empty_state, breadcrumb, map_banner %}
+{% from "components/ui.html" import page_head, card, empty_state, breadcrumb, map_banner, place_card %}
 {% from "components/journal.html" import journal_shelf %}
 {% from "recap/_shelf.html" import recap_shelf %}
 {% set section_key = request.query_params.get("section", "") %}
@@ -30,11 +30,22 @@
   </ul>
 </section>
 {% endfor %}
+{% elif places %}
 {% elif section and section.key == ADVENTURE_KEY and (journals or recaps) %}
 <p class="journal-shelf__lead">No session report has been shared with you yet.</p>
 {% elif section and section.key == ADVENTURE_KEY %}
 {{ empty_state("The Log Is Still Blank", "No session report has been shared with you yet.", "compass") }}
 {% else %}
 {{ empty_state("No Shared Articles", "Your DM has not shared any page with you yet.", "scroll") }}
+{% endif %}
+{% if places %}
+<section class="section-group" data-section="monde" aria-labelledby="groupe-lieux">
+  <h2 class="section-group__title" id="groupe-lieux">Places matching « {{ q }} »</h2>
+  <ul class="card-grid stagger">
+    {% for place in places %}
+    <li>{{ place_card(place) }}</li>
+    {% endfor %}
+  </ul>
+</section>
 {% endif %}
 {% endblock %}

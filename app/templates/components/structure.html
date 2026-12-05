@@ -9,7 +9,7 @@
 {% call tab_panel("structure", "architecture", "Architecture") %}
 <div class="structure">
 {% if building.rooms %}
-{{ architecture_view(building.rooms, structure.article.title) }}
+{{ architecture_view(building.rooms, structure.title) }}
 {% else %}
 {{ empty_state("No Rooms Recorded", "No room or area of this building is recorded yet." ~ dm_hint, "map") }}
 {% endif %}
@@ -19,7 +19,7 @@
 {% call tab_panel("structure", "habitants", "Residents") %}
 <div class="structure">
 {% if building.household %}
-{{ household_view(building.household, structure.article.title) }}
+{{ household_view(building.household, structure.title) }}
 {% else %}
 {{ empty_state("No Residents Recorded", "No one is tied to this dwelling yet." ~ dm_hint, "users") }}
 {% endif %}
@@ -29,7 +29,7 @@
 {% call tab_panel("structure", "hierarchie", "Hierarchy") %}
 <div class="structure">
 {% if not hierarchy.empty %}
-{{ hierarchy_view(hierarchy, structure.article.title, False, 3) }}
+{{ hierarchy_view(hierarchy, structure.title, False, 3) }}
 {% else %}
 {{ empty_state("No Hierarchy Recorded", "No one is tied to this building yet." ~ dm_hint, "users") }}
 {% endif %}
@@ -47,7 +47,7 @@
 {% call tab_panel("structure", "habitants", "Inhabitants") %}
 <div class="structure">
 {% if structure.inhabitants.count %}
-{{ inhabitants_view(structure.inhabitants, structure.article.title) }}
+{{ inhabitants_view(structure.inhabitants, structure.title) }}
 {% else %}
 {{ empty_state("No Inhabitants Recorded", "No one is tied to this city yet." ~ dm_hint, "users") }}
 {% endif %}
@@ -57,7 +57,7 @@
 {% call tab_panel("structure", "hierarchie", "Hierarchy") %}
 <div class="structure">
 {% if not hierarchy.empty %}
-{{ hierarchy_view(hierarchy, structure.article.title, structure.mode == "organisation", 3) }}
+{{ hierarchy_view(hierarchy, structure.title, structure.mode == "organisation", 3) }}
 {% else %}
 {{ empty_state("No Hierarchy Recorded", "No one is tied to this " ~ ("organization." if structure.mode == "organisation" else "entry.") ~ dm_hint, "users") }}
 {% endif %}

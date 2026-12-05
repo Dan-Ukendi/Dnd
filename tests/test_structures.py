@@ -389,7 +389,7 @@ def test_prune_refuses_to_drop_a_referenced_row(db: Session, world: World) -> No
         ("places", 0, {"parent": "cave"}, "cycle"),
         ("places", 2, {"kind": "chateau"}, "kind must be"),
         ("positions", 0, {"place": "cite"}, "exactly one"),
-        ("places", 0, {"source": ""}, "'source' is required"),
+        ("places", 0, {"source": "", "anchor": "Géographie"}, "'anchor' needs a 'source'"),
         ("places", 0, {"colour": "rouge"}, "unknown fields"),
     ],
 )

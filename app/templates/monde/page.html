@@ -21,45 +21,32 @@
 {{ page_head(section.label, eyebrow=eyebrow, lead=section.description) }}
 {% endif %}
 
+{% macro search_form(placeholder, category="") -%}
+<form method="get" action="{{ base }}/articles" class="toolbar world-search reveal reveal-delay-1" role="search"
+  hx-get="{{ base }}/articles" hx-target="#monde-results" hx-swap="outerHTML" hx-push-url="true"
+  hx-trigger="input delay:300ms from:#monde-q, submit">
+  <input type="hidden" name="section" value="monde">
+  {% if category %}<input type="hidden" name="categorie" value="{{ category }}">{% endif %}
+  <div class="search-field">
+    {{ ui("search") }}
+    <label class="visually-hidden" for="monde-q">{{ placeholder }}</label>
+    <input id="monde-q" type="search" name="q" value="{{ q }}" placeholder="{{ placeholder }}…" maxlength="200" autocomplete="off">
+  </div>
+  <noscript><button type="submit" class="btn">Search</button></noscript>
+</form>
+{%- endmacro %}
+
 {% if current %}
 <nav class="lore-filters world-bar reveal reveal-delay-1" aria-label="World categories">
   {% for tile in tiles %}
   <a class="lore-filter world-chip world-chip--{{ tile.key }}" href="{{ tile.href }}"{% if tile.key == current.key %} aria-current="true"{% endif %}>{{ tile.label }}</a>
   {% endfor %}
 </nav>
-<form method="get" action="{{ base }}/articles" class="toolbar world-search reveal reveal-delay-1" role="search"
-  hx-get="{{ base }}/articles" hx-target="#monde-results" hx-swap="outerHTML" hx-push-url="true"
-  hx-trigger="input delay:300ms from:#monde-q, submit">
-  <input type="hidden" name="section" value="monde">
-  <input type="hidden" name="categorie" value="{{ slug }}">
-  <div class="search-field">
-    {{ ui("search") }}
-    <label class="visually-hidden" for="monde-q">Search by name</label>
-    <input id="monde-q" type="search" name="q" value="{{ q }}" placeholder="Search by name…" maxlength="200" autocomplete="off">
-  </div>
-  <noscript><button type="submit" class="btn">Search</button></noscript>
-</form>
+{{ search_form("Search places by name or by the place they are in" if current.key == "lieux" else "Search by name", slug) }}
 {% include "monde/_results.html" %}
 {% else %}
-<nav class="world-tiles stagger" aria-label="Categories of the {{ section.label }} section">
-  {% for tile in tiles %}
-  <a class="world-tile world-tile--{{ tile.key }}{% if not tile.count %} is-empty{% endif %}" href="{{ tile.href }}">
-    <span class="world-tile__preview" aria-hidden="true">
-      {% for image in tile.images %}
-      <span class="world-tile__image"><img src="{{ image }}" alt="" loading="lazy" decoding="async"></span>
-      {% else %}
-      <span class="world-tile__placeholder">{{ section_icon("monde") }}</span>
-      {% endfor %}
-    </span>
-    <span class="world-tile__title">{{ tile.label }}</span>
-    <span class="world-tile__desc">{{ tile.description }}</span>
-    <span class="world-tile__foot">
-      <span class="world-tile__count">{% if tile.count %}{{ tile.count }} article{{ "s" if tile.count > 1 }}{% else %}{{ tile.empty_label }}{% endif %}</span>
-      <span class="world-tile__chevron" aria-hidden="true">{{ ui("chevron") }}</span>
-    </span>
-  </a>
-  {% endfor %}
-</nav>
-{% if banner %}<div class="world-banner">{{ map_banner(banner) }}</div>{% endif %}
+{{ search_form("Search every country, city, building and place") }}
+{% include "monde/_results.html" %}
+{% if banner and not q %}<div class="world-banner">{{ map_banner(banner) }}</div>{% endif %}
 {% endif %}
 {% endblock %}

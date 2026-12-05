@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "fiches/_macros.html" import crumbs, hero, facts_panel, sections, gm_notes, gm_pill, link_to %}
+{% from "components/icons.html" import ui %}
+{% from "components/tabs.html" import tabs, tab_panel %}
+{% block title %}{{ page.name }}{% endblock %}
+{% block main_attrs %}data-section="organisation"{% endblock %}
+{% block content %}
+<div data-section="organisation" class="fiche-page" data-organisation="{{ page.key }}">
+  {% set trail = [{"label": "Organizations", "href": home ~ "/articles?section=organisation"}] %}
+  {% for crumb in page.crumbs %}{% set _ = trail.append(crumb) %}{% endfor %}
+  {{ crumbs(home if dm else "/joueur/profil", "Home" if dm else "Profile", trail, page.name) }}
+  {% set pills %}{% if page.kind %}<span class="pill">{{ page.kind }}</span>{% endif %}{{ gm_pill(page.visibility) }}{% endset %}
+  {{ hero("Organization", page.name, page.tagline, pills, "users") }}
+  {% set facts = [] %}
+  {% if page.kind %}{% set _ = facts.append(("Type", {"label": page.kind})) %}{% endif %}
+  {% if page.parent %}{% set _ = facts.append(("Part of", page.parent)) %}{% endif %}
+  {% if page.seat %}{% set _ = facts.append(("Seat", page.seat)) %}{% endif %}
+  {% if page.article %}{% set _ = facts.append(("World Anvil article", page.article)) %}{% endif %}
+  <div class="fiche-layout">
+    {{ facts_panel(facts) }}
+    <div class="fiche-main reveal reveal-delay-2">
+      {% call tabs("structure", "Sections of " ~ page.name, [("fiche", "Article"), ("territoire", "Territory"), ("hierarchie", "Hierarchy")]) %}
+      {% call tab_panel("structure", "fiche", "Article", "fiche") %}
+      {% if page.description %}<div class="prose fiche-summary">{{ page.description }}</div>{% endif %}
+      {{ sections(page.sections) }}
+      {% if page.children %}
+      <section class="fiche-section" aria-labelledby="sous-organisations">
+        <h2 class="fiche-section__title" id="sous-organisations">Organizations Within</h2>
+        <ul class="chip-list" aria-label="Organizations within {{ page.name }}">
+          {% for child in page.children %}<li class="chip">{{ link_to(child) }}</li>{% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% if not (page.description or page.sections or page.children) %}
+      <p class="structure-empty">Nothing is written about this organization yet.</p>
+      {% endif %}
+      {{ gm_notes(page.gm_notes) }}
+      {% endcall %}
+      {% include "components/structure.html" %}
+      {% endcall %}
+    </div>
+  </div>
+</div>
+{% endblock %}

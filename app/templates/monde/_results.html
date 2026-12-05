@@ -1,14 +1,89 @@
-{% from "components/ui.html" import card, place_city_card, empty_state %}
+{% from "components/icons.html" import section_icon, ui %}
+{% from "components/ui.html" import card, place_card, empty_state %}
+{% from "components/structure_macros.html" import disclosure_toolbar %}
+{# The World section below its search field: the four tiles (home, no query), the cards of a
+   tile or of a search (World Anvil articles and app places, `entry.place`), or the Places tile's
+   dropdown tree (`tree`, world.PlaceTreeNode). Every app place links to its place page. #}
+{% set glyphs = {"territoire": "compass", "region": "compass", "terre": "compass", "ville": "map", "quartier": "map", "batiment": "hearth", "niveau": "candle", "piece": "candle"} %}
+{% macro identity(entry) -%}
+<span class="place-card__glyph" aria-hidden="true">{{ ui(glyphs.get(entry.kind, "compass")) }}</span>
+<span class="place-card__identity">
+  <span class="place-node__name">{{ entry.name }}</span>
+  <span class="place-card__meta">{{ entry.kind_label }}</span>
+</span>
+{%- endmacro %}
+{% macro tree_node(node) -%}
+{% set entry = node.entry %}
+{% if node.children %}
+<details class="place-card place-tree__node" data-world-place="{{ entry.key }}">
+  <summary>
+    {{ identity(entry) }}
+    <span class="place-card__pills">
+      <span class="place-card__count">{{ node.count_label }}</span>
+      <a class="place-row__go" href="{{ entry.href }}" aria-label="Open the page of {{ entry.name }}">Open</a>
+    </span>
+    {{ ui("chevron", "icon place-card__chevron") }}
+  </summary>
+  <ul class="place-list place-list--nested place-tree__inside" aria-label="Inside {{ entry.name }}">
+    {% for child in node.children %}<li>{{ tree_node(child) }}</li>{% endfor %}
+  </ul>
+</details>
+{% else %}
+<a class="place-card place-tree__node place-tree__leaf" data-world-place="{{ entry.key }}" href="{{ entry.href }}" aria-label="Open the page of {{ entry.name }}">
+  {{ identity(entry) }}
+  <span class="place-card__pills"><span class="place-row__go" aria-hidden="true">Open</span></span>
+</a>
+{% endif %}
+{%- endmacro %}
 <section id="monde-results" class="results" aria-live="polite">
-  {% if entries %}
+  {% if tree is defined %}
+  {% if tree %}
+  <div class="place-tree world-place-tree">
+    <div class="place-tree__head">
+      {{ disclosure_toolbar("world-place-tree", "All places") }}
+      <span class="place-tree__note">{{ category_total }} place{{ "" if category_total == 1 else "s" }} in all.</span>
+    </div>
+    <ul class="place-list place-tree__body" id="world-place-tree" aria-label="Every place of the world">
+      {% for node in tree %}<li>{{ tree_node(node) }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  {{ empty_state(current.empty_label, "No place has been recorded yet.", "map") }}
+  {% endif %}
+  {% elif entries is defined and entries %}
+  {% if searching is defined and searching %}<p class="result-count">{{ entries | length }} result{{ "" if entries | length == 1 else "s" }} for “{{ q }}”</p>{% endif %}
   <ul class="card-grid stagger">
     {% for entry in entries %}
-    <li>{% if entry.place %}{{ place_city_card(entry.place) }}{% else %}{{ card(entry.article, entry.href, not dm) }}{% endif %}</li>
+    <li>{% if entry.place %}{{ place_card(entry.place) }}{% else %}{{ card(entry.article, entry.href, not dm) }}{% endif %}</li>
     {% endfor %}
   </ul>
-  {% elif q %}
-  {{ empty_state(current.empty_label, "No article of this category has this name.", "search") }}
+  {% elif current %}
+  {% if q %}
+  {{ empty_state(current.empty_label, "Nothing of this category has this name.", "search") }}
   {% else %}
-  {{ empty_state(current.empty_label, "This category has no articles.", "map") }}
+  {{ empty_state(current.empty_label, "This category is empty.", "map") }}
+  {% endif %}
+  {% elif q %}
+  {{ empty_state("Nothing Found", "No country, city, building or place matches this search. Accents and capitals do not matter.", "search") }}
+  {% else %}
+  <nav class="world-tiles world-tiles--four stagger" aria-label="Categories of the World section">
+    {% for tile in tiles %}
+    <a class="world-tile world-tile--{{ tile.key }}{% if not tile.count %} is-empty{% endif %}" href="{{ tile.href }}">
+      <span class="world-tile__preview" aria-hidden="true">
+        {% for image in tile.images %}
+        <span class="world-tile__image"><img src="{{ image }}" alt="" loading="lazy" decoding="async"></span>
+        {% else %}
+        <span class="world-tile__placeholder">{{ section_icon("monde") }}</span>
+        {% endfor %}
+      </span>
+      <span class="world-tile__title">{{ tile.label }}</span>
+      <span class="world-tile__desc">{{ tile.description }}</span>
+      <span class="world-tile__foot">
+        <span class="world-tile__count">{% if tile.count %}{{ tile.count_label }}{% else %}{{ tile.empty_label }}{% endif %}</span>
+        <span class="world-tile__chevron" aria-hidden="true">{{ ui("chevron") }}</span>
+      </span>
+    </a>
+    {% endfor %}
+  </nav>
   {% endif %}
 </section>

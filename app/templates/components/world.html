@@ -1,12 +1,15 @@
-{% from "components/ui.html" import card, place_city_card %}
+{% from "components/ui.html" import card, place_card %}
 {% set enclaves_label, enclaves_description, enclaves_empty = "Enclaves", "Independent territories inside its borders", "No enclaves" %}
+{% if world_fiche.place %}
+<p class="world-place-link"><a class="btn btn--compact" href="{{ world_fiche.place.href }}"{{ world_fiche.place.href | boost }}>Place Page · {{ world_fiche.place.kind_label }}</a></p>
+{% endif %}
 {% if world_fiche.has_children %}
 <section class="world-children" aria-labelledby="monde-rattaches">
   <h2 class="world-children__title" id="monde-rattaches">{{ world_fiche.children_label }}</h2>
   {% if world_fiche.children %}
   <ul class="card-grid">
     {% for relation in world_fiche.children %}
-    <li>{% if relation.place %}{{ place_city_card(relation.place, boost=True, show_country=False) }}{% else %}{{ card(relation.article, relation.href, player_mode, boost=True) }}{% endif %}</li>
+    <li>{% if relation.place %}{{ place_card(relation.place, boost=True, show_country=False) }}{% else %}{{ card(relation.article, relation.href, player_mode, boost=True) }}{% endif %}</li>
     {% endfor %}
   </ul>
   {% else %}

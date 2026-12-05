@@ -40,27 +40,36 @@
 </a>
 {%- endmacro %}
 
-{# A city kept only as an app place (world.PlaceCity): same look as a World Anvil city card. #}
-{% macro place_city_card(city, boost=False, show_country=True) -%}
+{# An app place of any kind (world.PlaceEntry), linked to its place page: same look as a World
+   Anvil card. A city shows its country; any other place its path « Parent · Grand-parent ». #}
+{% macro place_card(place, boost=False, show_country=True) -%}
 {% set section = SECTIONS_BY_KEY["monde"] %}
-<a class="card" href="{{ city.href }}" data-section="monde" data-place-city="{{ city.key }}"{% if boost %}{{ city.href | boost }}{% endif %}>
+{% set kind_label = place.kind_label or "City" %}
+<a class="card" href="{{ place.href }}" data-section="monde" data-app-place="{{ place.key }}"{% if place.kind == "ville" %} data-place-city="{{ place.key }}"{% endif %}{% if boost %}{{ place.href | boost }}{% endif %}>
   <div class="card__media">
-    {% if city.image %}
-    <img src="{{ city.image }}" alt="" loading="lazy" decoding="async">
+    {% if place.image %}
+    <img src="{{ place.image }}" alt="" loading="lazy" decoding="async">
     {% else %}
     <div class="placeholder" aria-hidden="true">{{ section_icon("monde") }}</div>
     {% endif %}
   </div>
   <div class="card__body">
-    <h3 class="card__title">{{ city.name }}</h3>
-    <p class="card__subtitle">{{ city.description | truncate(180) if city.description else "City" }}</p>
+    <h3 class="card__title">{{ place.name }}</h3>
+    <p class="card__subtitle">{{ place.description | truncate(180) if place.description else kind_label }}</p>
     <div class="card__meta">
       <span class="pill">{{ section.label }}</span>
-      <span class="pill pill--muted">City</span>
-      {% if show_country and city.country %}<span class="pill pill--muted">{{ city.country }}</span>{% endif %}
+      <span class="pill pill--muted">{{ kind_label }}</span>
+      {% if place.kind == "ville" %}
+      {% if show_country and place.country %}<span class="pill pill--muted">{{ place.country }}</span>{% endif %}
+      {% elif place.path %}<span class="pill pill--muted" title="{{ place.path }}">{{ place.path | truncate(60) }}</span>{% endif %}
     </div>
   </div>
 </a>
+{%- endmacro %}
+
+{# The former name: an app-only city. #}
+{% macro place_city_card(city, boost=False, show_country=True) -%}
+{{ place_card(city, boost, show_country) }}
 {%- endmacro %}
 
 {% macro person_card(entry, player_mode=False) -%}

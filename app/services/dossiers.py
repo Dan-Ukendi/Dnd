@@ -9,7 +9,7 @@ from typing import Any
 
 from markupsafe import Markup
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.chronology import format_year
 from app.models import (
@@ -30,6 +30,8 @@ from app.services import dice, rules_reference
 from app.services import play as play_rules
 from app.services import rolls as roll_rules
 from app.services.media import find_article
+from app.services.place_links import PlaceResolver
+from app.services.structures import Viewer
 from app.services.units import metric
 from app.worldanvil.bbcode import RenderContext, render_bbcode, to_plain_text
 
@@ -982,11 +984,20 @@ def event_view(
     *,
     dm: bool = False,
     people_hrefs: dict[str, str] | None = None,
+    places: PlaceResolver | None = None,
 ) -> EventView:
     def href(article: WaArticle | None) -> str | None:
         return article_href(article) if article is not None else None
 
-    place = EventLinkView(event.place_name, href(event.place_article)) if event.place_name else None
+    place = None
+    if event.place_name:
+        # The place fiche first (when the viewer may open it), the article only as a fallback.
+        place_href = (
+            places.resolve(event.place_name, article_id=event.place_article_id).href
+            if places is not None
+            else None
+        )
+        place = EventLinkView(event.place_name, place_href or href(event.place_article))
     return EventView(
         id=event.id,
         title=event.title,
@@ -1007,7 +1018,15 @@ def event_view(
             for person in event.people
         ],
         organizations=[
-            EventLinkView(organization.name, href(organization.article))
+            EventLinkView(
+                organization.name,
+                (
+                    places.organisation(organization.name, organization.wa_article_id).href
+                    if places is not None
+                    else None
+                )
+                or href(organization.article),
+            )
             for organization in event.organizations
         ],
         consequences_html=render_bbcode(event.consequences, context),
@@ -1085,8 +1104,16 @@ def build_dossier(
         for relation in character.relations
         if relation.npc is not None
     }
+    session = object_session(character)
+    places = None
+    if session is not None and any(event.place_name or event.organizations for event in ordered):
+        if dm:
+            places = PlaceResolver(session, Viewer(dm=True))
+        elif character.player is not None:
+            places = PlaceResolver.for_user(session, character.player)
     events = [
-        event_view(event, context, article_href, dm=dm, people_hrefs=npc_hrefs) for event in ordered
+        event_view(event, context, article_href, dm=dm, people_hrefs=npc_hrefs, places=places)
+        for event in ordered
     ]
     grouped: dict[str, list[RelationView]] = {}
     labels: dict[str, str] = {}

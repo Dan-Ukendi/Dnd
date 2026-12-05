@@ -49,6 +49,7 @@ from app.services.media_processing import (
     detect_kind,
     process_raster,
 )
+from app.services.place_links import PlaceResolver, name_key
 from app.services.structures import Link, Viewer, _World
 from app.worldanvil.bbcode import ImageRef, RenderContext, render_bbcode, render_text_blocks
 
@@ -229,18 +230,30 @@ class _Reader:
                 row.label or npc.name, self.world.npc_href(npc), self.article_portrait(article)
             )
         if row.article is not None:
+            org_href = (
+                self._places().organisation(row.label or row.article.title, row.article.wa_id).href
+            )
             return PersonView(
                 row.label or row.article.title,
-                self.viewer.href(row.article),
+                org_href or self.viewer.href(row.article),
                 self.article_portrait(row.article),
             )
-        return PersonView(row.label)
+        # A plain name: an app organisation of that exact name gets its fiche.
+        rows = self._places().orgs_by_name.get(name_key(row.label), [])
+        href = self.world.organisation_href(rows[0]) if len(rows) == 1 else None
+        return PersonView(row.label, href)
 
     def place(self, moment: RecapMoment) -> Link | None:
         label = moment.place_name or (moment.place.name if moment.place else "")
         if not label:
             return None
-        return Link(label, self.world.place_href(moment.place) if moment.place else None)
+        return Link(label, self._places().resolve(moment.place_name, moment.place_id).href)
+
+    def _places(self) -> PlaceResolver:
+        resolver = self.__dict__.get("_resolver")
+        if resolver is None:
+            resolver = self.__dict__["_resolver"] = PlaceResolver(self.db, self.viewer, self.world)
+        return resolver
 
 
 def _reader(db: Session, user: User) -> _Reader:

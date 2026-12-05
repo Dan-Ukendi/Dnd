@@ -5,6 +5,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.deps import CurrentDm, DbSession
 from app.models import WaArticle
+from app.presentation import natural_title_key
 from app.services import world as service
 from app.templating import flash, is_htmx, render
 
@@ -27,14 +28,21 @@ def page_context(
     query: str,
     *,
     dm: bool,
-    cities: list[service.PlaceCity] | None = None,
+    places: list[service.PlaceEntry] | None = None,
+    cities: list[service.PlaceEntry] | None = None,
 ) -> dict[str, Any]:
-    """`cities` = the app-only city places the viewer may reach (`service.place_cities`)."""
+    """`places` = every app place the viewer may reach (`service.place_entries`).
+
+    Without a category, a query searches the whole section: countries, cities and buildings by
+    title, and every place by name, key or ancestor (`service.search_place_entries`). The Places
+    tile (`lieux`) is the dropdown tree, or the matching places when a query is typed.
+    `cities` is the former argument (app-only cities only), kept for older callers.
+    """
     if slug and slug not in service.CATEGORY_BY_SLUG:
         raise HTTPException(status_code=404)
     category = service.CATEGORY_BY_SLUG.get(slug)
-    cities = cities or []
-    tiles = service.tiles(articles, base, player_mode=not dm, cities=cities)
+    legacy_cities = (cities or []) if places is None else []
+    tiles = service.tiles(articles, base, player_mode=not dm, cities=legacy_cities, places=places)
     context: dict[str, Any] = {
         "dm": dm,
         "base": base,
@@ -42,18 +50,54 @@ def page_context(
         "current": next((tile for tile in tiles if tile.key == category), None),
         "q": query,
         "section_href": f"{base}/articles?section={WORLD_SECTION}",
+        "slug": "",
     }
+    if category == service.PLACES:
+        everything = places or []
+        context["slug"] = service.SLUGS[category]
+        context["category_total"] = len(everything)
+        if query:
+            context["entries"] = [
+                service.Relation(None, entry.href, entry)
+                for entry in service.search_place_entries(everything, query)
+            ]
+        else:
+            context["tree"] = service.place_tree(everything)
+        return context
     if category is not None:
+        extra = (
+            service.tile_places(places, category, articles)
+            if places is not None
+            else (legacy_cities if category == service.CITY else [])
+        )
         members = service.merged(
             [
                 service.Relation(article, f"{base}/articles/{article.wa_id}")
                 for article in service.categorised(articles, category)
             ],
-            cities if category == service.CITY else (),
+            extra,
         )
         context["entries"] = [entry for entry in members if service.matches_name(entry, query)]
         context["category_total"] = len(members)
         context["slug"] = service.SLUGS[category]
+    elif query:
+        found = [
+            service.Relation(article, f"{base}/articles/{article.wa_id}")
+            for category_key in service.WORLD_CATEGORIES
+            for article in service.categorised(articles, category_key)
+            if service.matches_name(article, query)
+        ]
+        shown = {relation.article.wa_id for relation in found if relation.article}
+        matching = [
+            entry
+            for entry in service.search_place_entries(places or [], query)
+            if entry.wa_id not in shown
+        ]
+        context["entries"] = [
+            *sorted(found, key=lambda relation: natural_title_key(relation.title)),
+            *(service.Relation(None, entry.href, entry) for entry in matching),
+        ]
+        context["searching"] = True
     return context
 
 

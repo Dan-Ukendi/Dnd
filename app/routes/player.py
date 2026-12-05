@@ -13,6 +13,7 @@ from app.routes.lore import LORE_SECTION, artefact_fiche, lore_page_context
 from app.routes.personnage import PERSON_SECTION, player_page_context
 from app.routes.structures import territory_response
 from app.sections import ADVENTURE_KEY
+from app.services import organisations as organisation_service
 from app.services import recaps
 from app.services.access import (
     accessible_article_ids,
@@ -34,7 +35,12 @@ from app.services.media import player_section_banner
 from app.services.person_tags import player_badge_index, player_view
 from app.services.session import SessionView, build_session
 from app.services.structures import Viewer, build_structure
-from app.services.world import place_cities, player_articles, world_fiche
+from app.services.world import (
+    place_entries,
+    player_articles,
+    search_place_entries,
+    world_fiche,
+)
 from app.templating import flash, render
 from app.worldanvil.bbcode import render_bbcode
 
@@ -163,7 +169,7 @@ def shared_articles(
             categorie,
             q.strip(),
             dm=False,
-            cities=place_cities(db, Viewer(dm=False, accessible=frozenset(accessible))),
+            places=place_entries(db, Viewer(dm=False, accessible=frozenset(accessible))),
         )
         return monde.render_page(request, {**context, "banner": banner})
     if section == PERSON_SECTION:
@@ -187,15 +193,31 @@ def shared_articles(
         if section == ADVENTURE_KEY
         else []
     )
+    articles, organisation_cards = organisation_service.listing(
+        db, Viewer(dm=False), section, q, player_shared_articles(db, player)
+    )
     return render(
         request,
-        "player/articles.html",
+        "fiches/player_organisations.html" if organisation_cards else "player/articles.html",
         {
-            "articles": player_shared_articles(db, player),
+            "organisation_cards": organisation_cards,
+            "articles": articles,
             "banner": banner,
             "journals": journals,
             "recaps": recaps.recap_cards(db, player) if section == ADVENTURE_KEY else [],
             "person_badges": player_badge_index(db, player),
+            "q": q.strip(),
+            "places": (
+                search_place_entries(
+                    place_entries(
+                        db,
+                        Viewer(dm=False, accessible=frozenset(accessible_article_ids(db, player))),
+                    ),
+                    q,
+                )
+                if q.strip()
+                else []
+            ),
         },
     )
 

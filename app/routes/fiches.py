@@ -6,6 +6,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.credits import CATALOGUE_NAME, CATALOGUE_URL, CREDITS
 from app.deps import CurrentDm, CurrentPlayer, DbSession, OptionalUser
+from app.services import organisations
 from app.services.access import accessible_article_ids, dm_render_context, player_render_context
 from app.services.characters import characters_of
 from app.services.fiches import FicheBuilder
@@ -39,8 +40,8 @@ def _dm_builder(db: DbSession) -> FicheBuilder:
     return FicheBuilder(db, Viewer(dm=True), dm_render_context(db))
 
 
-def _player_builder(db: DbSession, player: CurrentPlayer) -> FicheBuilder:
-    viewer = Viewer(
+def player_viewer(db: DbSession, player: CurrentPlayer) -> Viewer:
+    return Viewer(
         dm=False,
         accessible=frozenset(accessible_article_ids(db, player)),
         linked_npcs=frozenset(
@@ -50,7 +51,43 @@ def _player_builder(db: DbSession, player: CurrentPlayer) -> FicheBuilder:
             if relation.npc_id is not None
         ),
     )
-    return FicheBuilder(db, viewer, player_render_context(db, player))
+
+
+def _player_builder(db: DbSession, player: CurrentPlayer) -> FicheBuilder:
+    return FicheBuilder(db, player_viewer(db, player), player_render_context(db, player))
+
+
+def _organisation(
+    request: Request, page: organisations.OrganisationPage | None, dm: bool
+) -> Response:
+    if page is None:
+        raise HTTPException(status_code=404)
+    context: dict[str, Any] = {
+        "page": page,
+        "structure": page.structure,
+        "dm": dm,
+        "player_mode": not dm,
+        "home": "/mj" if dm else "/joueur",
+    }
+    return render(request, "fiches/organisation.html", context)
+
+
+@dm_router.get("/organisations/{key}")
+def dm_organisation(request: Request, key: str, db: DbSession, dm: CurrentDm) -> Response:
+    _check_key(key)
+    page = organisations.build_page(db, key, Viewer(dm=True), dm_render_context(db))
+    return _organisation(request, page, True)
+
+
+@player_router.get("/organisations/{key}")
+def player_organisation(
+    request: Request, key: str, db: DbSession, player: CurrentPlayer
+) -> Response:
+    _check_key(key)
+    page = organisations.build_page(
+        db, key, player_viewer(db, player), player_render_context(db, player)
+    )
+    return _organisation(request, page, False)
 
 
 @dm_router.get("/lieux/{key}")

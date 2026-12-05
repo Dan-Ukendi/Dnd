@@ -10,7 +10,7 @@
     <span class="pill {{ 'pill--ok' if event.visibility == 'joueurs' else 'pill--muted' }}">{{ VISIBILITY_LABELS[event.visibility] }}</span>
     {% endif %}
   </div>
-  {% if event.place %}<p class="chrono-detail__place">{{ ui("map") }}<span>{{ event.place }}</span></p>{% endif %}
+  {% if event.place %}<p class="chrono-detail__place">{{ ui("map") }}<span>{% if detail.place_href %}<a href="{{ detail.place_href }}">{{ event.place }}</a>{% else %}{{ event.place }}{% endif %}</span></p>{% endif %}
   {% if event.summary %}
   <div class="prose chrono-detail__summary">
     {{ autolink(event.summary, paragraphs=True) }}

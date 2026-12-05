@@ -1,4 +1,6 @@
 import json
+import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -19,25 +21,36 @@ from app.models import (
 from app.presentation import article_image, natural_order, natural_title_key
 from app.sections import WORLD_KEY, section_key
 from app.services.artefact_split import fold
-from app.services.structures import BUILDING_TYPE_LABELS, Viewer, _World
+from app.services.structures import BUILDING_TYPE_LABELS, KIND_LABELS, Viewer, _World
 from app.worldanvil.bbcode import RenderContext
 
 COUNTRY, CITY, BUILDING = WORLD_CATEGORIES
+PLACES = "lieux"  # fourth tile: every app place as a dropdown tree (no World category behind it)
 CATEGORY_LABELS = {COUNTRY: "Country", CITY: "City", BUILDING: "Building"}
-TILE_LABELS = {COUNTRY: "Countries", CITY: "Cities", BUILDING: "Buildings"}
-SLUGS = {COUNTRY: "pays", CITY: "villes", BUILDING: "batiments"}
+TILE_LABELS = {COUNTRY: "Countries", CITY: "Cities", BUILDING: "Buildings", PLACES: "Places"}
+SLUGS = {COUNTRY: "pays", CITY: "villes", BUILDING: "batiments", PLACES: "lieux"}
 CATEGORY_BY_SLUG = {slug: category for category, slug in SLUGS.items()}
+TILE_ORDER = (*WORLD_CATEGORIES, PLACES)
 DESCRIPTIONS = {
     COUNTRY: "The nations and states of the world.",
     CITY: "The cities, towns and settlements.",
     BUILDING: "The temples, taverns, homes and other buildings.",
+    PLACES: "Every territory, city, district, building, floor, room and place, as a tree.",
 }
-EMPTY_LABELS = {COUNTRY: "No countries", CITY: "No cities", BUILDING: "No buildings"}
+EMPTY_LABELS = {
+    COUNTRY: "No countries",
+    CITY: "No cities",
+    BUILDING: "No buildings",
+    PLACES: "No places",
+}
+# The kind of app place (`places.kind`) listed in each tile, next to the World Anvil articles.
+TILE_KINDS = {COUNTRY: "territoire", CITY: "ville", BUILDING: "batiment"}
 ELIGIBLE_SECTIONS = frozenset({WORLD_KEY, "organisation"})
 TEMPLATE_DEFAULTS = {"settlement": CITY, "landmark": BUILDING}
 COUNTRY_TEMPLATE = "organization"
 COUNTRY_VARIANT = "country"
 MAX_PREVIEWS = 4
+LEADING_ARTICLE_RE = re.compile(r"^(?:le|la|les|l|un|une) ")
 
 
 class WorldCategoryError(Exception):
@@ -139,10 +152,20 @@ class Tile:
     href: str
     empty_label: str
 
+    @property
+    def count_label(self) -> str:
+        if self.key == PLACES:
+            return f"{self.count} place{'' if self.count == 1 else 's'}"
+        return f"{self.count} entr{'y' if self.count == 1 else 'ies'}"
+
 
 @dataclass(frozen=True)
-class PlaceCity:
-    """A city kept only as an app place (kind `ville`, no World Anvil article)."""
+class PlaceEntry:
+    """One app place (`places` row) as the viewer may reach it, whatever its kind.
+
+    `href` is always the place page (`/mj|joueur/lieux/<key>`); `wa_id` is the place's own World
+    Anvil article (None for most), used only so a place is never listed twice next to it.
+    """
 
     key: str
     name: str
@@ -151,13 +174,24 @@ class PlaceCity:
     country: str
     country_id: str | None
     image: str | None
+    kind: str = CITY
+    kind_label: str = "City"
+    path: str = ""  # « Parent · Grand-parent » (nearest first)
+    wa_id: str | None = None
+    city_id: str | None = None  # nearest ancestor whose World Anvil article is a city
+    depth: int = 0
+    ancestor_keys: tuple[str, ...] = ()  # nearest first
+    position: int = 0
+
+
+PlaceCity = PlaceEntry  # the former name (app-only cities), kept for callers
 
 
 @dataclass(frozen=True)
 class Relation:
     article: WaArticle | None
     href: str | None
-    place: PlaceCity | None = None
+    place: PlaceEntry | None = None
 
     @property
     def title(self) -> str:
@@ -166,9 +200,22 @@ class Relation:
         return self.place.name if self.place is not None else ""
 
 
-def merged(articles: list[Relation], places: Iterable[PlaceCity]) -> list[Relation]:
+def merged(articles: list[Relation], places: Iterable[PlaceEntry]) -> list[Relation]:
     entries = [*articles, *(Relation(None, place.href, place) for place in places)]
     return sorted(entries, key=lambda entry: natural_title_key(entry.title))
+
+
+@dataclass(frozen=True)
+class PlaceTreeNode:
+    """One place of the Places tile's dropdown tree, with what it holds."""
+
+    entry: PlaceEntry
+    children: list["PlaceTreeNode"]
+
+    @property
+    def count_label(self) -> str:
+        count = len(self.children)
+        return f"{count} place{'' if count == 1 else 's'}"
 
 
 @dataclass(frozen=True)
@@ -187,6 +234,7 @@ class WorldFiche:
     cities: list[Relation] = field(default_factory=list)
     buildings: list[Relation] = field(default_factory=list)
     enclaves: list[EnclaveLink] = field(default_factory=list)
+    place: PlaceEntry | None = None  # the article's own app place: « Place Page » link
 
     @property
     def tile_label(self) -> str:
@@ -312,18 +360,41 @@ def world_fiche(db: Session, article: WaArticle, viewer: Viewer) -> WorldFiche |
         return None
     graph = _Graph(db, viewer)
     fiche = WorldFiche(category, CATEGORY_LABELS[category])
+    entries = place_entries(db, viewer)
+    fiche.place = next((entry for entry in entries if entry.wa_id == article.wa_id), None)
     if category in (CITY, BUILDING):
         fiche.country = graph.relation(graph.ancestor(article.wa_id, COUNTRY))
     if category == BUILDING:
         fiche.city = graph.relation(graph.ancestor(article.wa_id, CITY))
     if category == COUNTRY:
+        cities = graph.children(article.wa_id, CITY, COUNTRY)
+        listed = {relation.article.wa_id for relation in cities if relation.article}
         fiche.cities = merged(
-            graph.children(article.wa_id, CITY, COUNTRY),
-            (city for city in place_cities(db, viewer) if city.country_id == article.wa_id),
+            cities,
+            (
+                entry
+                for entry in entries
+                if entry.kind == TILE_KINDS[CITY]
+                and entry.country_id == article.wa_id
+                and entry.wa_id not in listed
+                and entry.wa_id != article.wa_id
+            ),
         )
         fiche.enclaves = graph.enclaves(article.wa_id)
     if category == CITY:
-        fiche.buildings = graph.children(article.wa_id, BUILDING, CITY)
+        buildings = graph.children(article.wa_id, BUILDING, CITY)
+        listed = {relation.article.wa_id for relation in buildings if relation.article}
+        fiche.buildings = merged(
+            buildings,
+            (
+                entry
+                for entry in entries
+                if entry.kind == TILE_KINDS[BUILDING]
+                and entry.city_id == article.wa_id
+                and entry.wa_id not in listed
+                and entry.wa_id != article.wa_id
+            ),
+        )
     return fiche
 
 
@@ -372,21 +443,39 @@ def _pinned_looks(db: Session, place_ids: list[int]) -> dict[int, str]:
     return {place_id: f"/mj/scenes/{scene_id}/vignette" for place_id, scene_id in rows}
 
 
-def place_cities(db: Session, viewer: Viewer) -> list[PlaceCity]:
-    """Cities kept only as app places, as the viewer may reach them (never opens anything)."""
-    context = RenderContext(
+def _render_context(viewer: Viewer) -> RenderContext:
+    return RenderContext(
         lambda _title: None, lambda _title: None, lambda _id: None, player_mode=not viewer.dm
     )
-    world = _World(db, viewer, context)
-    candidates = [
-        place
-        for place in world.places.values()
-        if place.kind == CITY and place.wa_article_id is None and world.place_reachable(place)
-    ]
+
+
+def _ancestors(world: _World, place: Place) -> list[Place]:
+    """Nearest first."""
+    chain: list[Place] = []
+    seen = {place.id}
+    current = world.places.get(place.parent_id) if place.parent_id else None
+    while current is not None and current.id not in seen:
+        seen.add(current.id)
+        chain.append(current)
+        current = world.places.get(current.parent_id) if current.parent_id else None
+    return chain
+
+
+def place_entries(db: Session, viewer: Viewer) -> list[PlaceEntry]:
+    """Every app place the viewer may reach (`_World.place_reachable`), any kind, any source.
+
+    Built from the `places` rows alone: no World Anvil article, World category or Sync is needed
+    for a place to be listed. Never opens anything: a player gets only the places his shared
+    articles already let him open. Sorted in natural title order.
+    """
+    world = _World(db, viewer, _render_context(viewer))
+    candidates = [place for place in world.places.values() if world.place_reachable(place)]
     if not candidates:
         return []
+    articles = [article for article in dm_articles(db) if article.world_category in (COUNTRY, CITY)]
+    categories = {article.wa_id: article.world_category for article in articles}
     countries = {
-        article.wa_id: article for article in dm_articles(db) if article.world_category == COUNTRY
+        article.wa_id: article for article in articles if categories[article.wa_id] == COUNTRY
     }
     images = _pinned_looks(db, [place.id for place in candidates]) if viewer.dm else {}
     found = []
@@ -394,19 +483,108 @@ def place_cities(db: Session, viewer: Viewer) -> list[PlaceCity]:
         href = world.place_href(place)
         if href is None:
             continue
+        ancestors = _ancestors(world, place)
         country, country_id = _country_of(world, place, countries)
+        city_id = next(
+            (
+                row.wa_article_id
+                for row in ancestors
+                if row.wa_article_id and categories.get(row.wa_article_id) == CITY
+            ),
+            None,
+        )
         found.append(
-            PlaceCity(
-                place.key,
-                place.name,
-                place.description,
-                href,
-                country,
-                country_id,
-                images.get(place.id),
+            PlaceEntry(
+                key=place.key,
+                name=place.name,
+                description=place.description,
+                href=href,
+                country=country,
+                country_id=country_id,
+                image=images.get(place.id),
+                kind=place.kind,
+                kind_label=KIND_LABELS.get(place.kind, place.kind),
+                path=" · ".join(row.name for row in ancestors),
+                wa_id=place.wa_article_id,
+                city_id=city_id,
+                depth=len(ancestors),
+                ancestor_keys=tuple(row.key for row in ancestors),
+                position=place.position,
             )
         )
-    return sorted(found, key=lambda city: natural_title_key(city.name))
+    return sorted(found, key=lambda entry: natural_title_key(entry.name))
+
+
+def place_cities(db: Session, viewer: Viewer) -> list[PlaceEntry]:
+    """Cities kept only as app places (kind `ville`, no World Anvil article of their own)."""
+    return [
+        entry
+        for entry in place_entries(db, viewer)
+        if entry.kind == TILE_KINDS[CITY] and entry.wa_id is None
+    ]
+
+
+def tile_places(
+    entries: Iterable[PlaceEntry], category: str, articles: Iterable[WaArticle]
+) -> list[PlaceEntry]:
+    """The app places of a tile's kind that the tile does not already list as an article."""
+    kind = TILE_KINDS.get(category)
+    if kind is None:
+        return []
+    listed = {article.wa_id for article in categorised(articles, category)}
+    return [entry for entry in entries if entry.kind == kind and entry.wa_id not in listed]
+
+
+def _sort_key(entry: PlaceEntry) -> tuple[int, str]:
+    return entry.position, LEADING_ARTICLE_RE.sub("", fold_words(entry.name))
+
+
+def place_tree(entries: Iterable[PlaceEntry]) -> list[PlaceTreeNode]:
+    """The places as a nested tree: a place hangs under its nearest listed ancestor.
+
+    `entries` are already filtered for the viewer, so a player's tree holds only the places he
+    may reach; one whose parent he cannot reach hangs under the nearest one he can, else at the
+    top.
+    """
+    entries = list(entries)
+    by_key = {entry.key: entry for entry in entries}
+    children: dict[str | None, list[PlaceEntry]] = {}
+    for entry in entries:
+        parent = next((key for key in entry.ancestor_keys if key in by_key), None)
+        children.setdefault(parent, []).append(entry)
+    for rows in children.values():
+        rows.sort(key=_sort_key)
+
+    def node(entry: PlaceEntry, seen: frozenset[str]) -> PlaceTreeNode:
+        inside = [child for child in children.get(entry.key, []) if child.key not in seen]
+        return PlaceTreeNode(entry, [node(child, seen | {child.key}) for child in inside])
+
+    return [node(entry, frozenset({entry.key})) for entry in children.get(None, [])]
+
+
+def fold_words(text: str) -> str:
+    """Lower case, no accents, punctuation as spaces (as the Scenes search)."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]+", " ", stripped.casefold()).strip()
+
+
+def search_place_entries(entries: Iterable[PlaceEntry], query: str) -> list[PlaceEntry]:
+    """Places whose name, key or ancestors' names hold every word of `query`.
+
+    Accents, capitals and punctuation do not matter; places whose own name matches come first,
+    then the nearest to the top, then natural title order.
+    """
+    tokens = fold_words(query).split()
+    if not tokens:
+        return []
+    found = []
+    for entry in entries:
+        own = f"{fold_words(entry.name)} {fold_words(entry.key)}"
+        if all(token in f"{own} {fold_words(entry.path)}" for token in tokens):
+            found.append((not all(token in own for token in tokens), entry.depth, entry))
+    found.sort(key=lambda row: (row[0], row[1], natural_title_key(row[2].name)))
+    return [entry for _own, _depth, entry in found]
 
 
 def tiles(
@@ -414,28 +592,44 @@ def tiles(
     base: str,
     *,
     player_mode: bool,
-    cities: Iterable[PlaceCity] = (),
+    cities: Iterable[PlaceEntry] = (),
+    places: Iterable[PlaceEntry] | None = None,
 ) -> list[Tile]:
-    cities = list(cities)
+    """The four tiles. `places` = every app place the viewer may reach (`place_entries`);
+    without it only `cities` (the former app-only cities) are counted, and no Places tile."""
+    places = list(places) if places is not None else None
     result = []
     for category in WORLD_CATEGORIES:
         members = categorised(articles, category)
         images = [
             image for image in (article_image(article, player_mode) for article in members) if image
         ]
-        count = len(members)
-        if category == CITY:
-            images += [city.image for city in cities if city.image]
-            count += len(cities)
+        if places is not None:
+            extra = tile_places(places, category, articles)
+        else:
+            extra = list(cities) if category == CITY else []
+        images += [entry.image for entry in extra if entry.image]
         result.append(
             Tile(
                 category,
                 TILE_LABELS[category],
                 DESCRIPTIONS[category],
-                count,
+                len(members) + len(extra),
                 images[:MAX_PREVIEWS],
                 f"{base}/articles?section={WORLD_KEY}&categorie={SLUGS[category]}",
                 EMPTY_LABELS[category],
+            )
+        )
+    if places is not None:
+        result.append(
+            Tile(
+                PLACES,
+                TILE_LABELS[PLACES],
+                DESCRIPTIONS[PLACES],
+                len(places),
+                [entry.image for entry in places if entry.image][:MAX_PREVIEWS],
+                f"{base}/articles?section={WORLD_KEY}&categorie={SLUGS[PLACES]}",
+                EMPTY_LABELS[PLACES],
             )
         )
     return result

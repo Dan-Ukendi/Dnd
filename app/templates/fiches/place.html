@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "fiches/_macros.html" import crumbs, hero, facts_panel, sections, gm_notes, gm_pill, position_list, link_to %}
 {% from "components/icons.html" import ui %}
-{% from "components/structure_macros.html" import hierarchy_view, architecture_view, household_view %}
+{% from "components/structure_macros.html" import hierarchy_view, architecture_view, household_view, inhabitants_view %}
 {% block title %}{{ page.name }}{% endblock %}
 {% block main_attrs %}data-section="monde"{% endblock %}
 {% block content %}
@@ -88,6 +88,12 @@
         {{ position_list(page.presences, "People present at " ~ page.name) }}
       </section>
       {% endif %}
+      {% endif %}
+      {% if page.inhabitants and page.inhabitants.count %}
+      <section class="fiche-section" id="habitants-ville" aria-labelledby="habitants-ville-titre">
+        <h2 class="fiche-section__title" id="habitants-ville-titre">People by Organization</h2>
+        <div class="structure">{{ inhabitants_view(page.inhabitants, page.name) }}</div>
+      </section>
       {% endif %}
       {{ gm_notes(page.gm_notes) }}
     </div>

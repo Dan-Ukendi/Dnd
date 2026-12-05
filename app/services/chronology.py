@@ -34,6 +34,7 @@ from app.models import (
     WaArticle,
     utcnow,
 )
+from app.services.place_links import PlaceResolver
 
 DATASET_PATH = Path(__file__).resolve().parent.parent / "data" / "timeline_events.json"
 COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -445,15 +446,27 @@ def get_visible_event(db: Session, event_id: int, *, dm: bool) -> TimelineEvent 
 class EventView:
     event: TimelineEvent
     era: EraView
+    place_href: str | None = None  # the place fiche the viewer may open, resolved at render time
 
     @property
     def id(self) -> int:
         return self.event.id
 
 
-def to_views(events: Iterable[TimelineEvent], eras: list[EraView]) -> list[EventView]:
+def to_views(
+    events: Iterable[TimelineEvent],
+    eras: list[EraView],
+    places: PlaceResolver | None = None,
+) -> list[EventView]:
     by_slug = {era.slug: era for era in eras}
-    return [EventView(event, by_slug[era_of(event.start_year).slug]) for event in events]
+    return [
+        EventView(
+            event,
+            by_slug[era_of(event.start_year).slug],
+            places.resolve(event.place).href if places is not None and event.place else None,
+        )
+        for event in events
+    ]
 
 
 @dataclass(frozen=True)

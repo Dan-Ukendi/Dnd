@@ -11,6 +11,7 @@ from app.models import (
     FicheSection,
     Npc,
     NpcRole,
+    Organisation,
     Place,
     Position,
     WaArticle,
@@ -79,6 +80,26 @@ class Viewer:
     @property
     def root(self) -> str:
         return "/mj" if self.dm else "/joueur"
+
+
+@dataclass(frozen=True)
+class Owner:
+    """Who a position, an NPC, a role or a place belongs to.
+
+    Either an app organisation (`organisations.id`, the target model) or, legacy, a World
+    Anvil article (`wa_id`). Build it with `_World.owner` / `_World.owner_of` only: they turn a
+    WA id into the app organisation that carries it as `wa_article_id`, so both spellings of
+    the same organisation compare equal.
+    """
+
+    organisation_id: int | None = None
+    wa_id: str | None = None
+
+    @property
+    def token(self) -> str:
+        if self.organisation_id is not None:
+            return f"org:{self.organisation_id}"
+        return f"wa:{self.wa_id}"
 
 
 @dataclass
@@ -234,7 +255,7 @@ class Building:
 @dataclass
 class Structure:
     mode: str
-    article: WaArticle
+    article: WaArticle | None
     territory: Territory
     hierarchy: Hierarchy
     fragment_url: str
@@ -242,6 +263,8 @@ class Structure:
     show_tabs: bool
     building: Building | None = None
     inhabitants: Inhabitants | None = None
+    title: str = ""
+    organisation: Organisation | None = None
 
 
 class _World:
@@ -253,11 +276,15 @@ class _World:
         self.positions = {row.id: row for row in db.scalars(select(Position))}
         self.npcs = {row.id: row for row in db.scalars(select(Npc))}
         self.roles = {row.id: row for row in db.scalars(select(NpcRole))}
+        self.organisations = {row.id: row for row in db.scalars(select(Organisation))}
+        self._organisation_of_article = {
+            row.wa_article_id: row for row in self.organisations.values() if row.wa_article_id
+        }
         ids = {
             wa_id
             for row in [*self.places.values(), *self.positions.values()]
             for wa_id in _article_ids(row)
-        }
+        } | set(self._organisation_of_article)
         self.articles = (
             {
                 row.wa_id: row
@@ -279,6 +306,55 @@ class _World:
 
     def article(self, wa_id: str | None) -> WaArticle | None:
         return self.articles.get(wa_id) if wa_id else None
+
+    def owner(self, wa_id: str | None = None, organisation_id: int | None = None) -> Owner | None:
+        if organisation_id is not None:
+            return Owner(organisation_id=organisation_id)
+        if not wa_id:
+            return None
+        row = self._organisation_of_article.get(wa_id)
+        return Owner(organisation_id=row.id) if row is not None else Owner(wa_id=wa_id)
+
+    def owner_of(self, row: Place | Position | Npc | NpcRole) -> Owner | None:
+        """The organisation a row belongs to (a place: its owner), app or World Anvil."""
+        if isinstance(row, Place):
+            return self.owner(row.owner_id, row.app_owner_id)
+        return self.owner(row.organisation_id, row.app_organisation_id)
+
+    def organisation_visible(self, organisation: Organisation | None) -> bool:
+        if organisation is None:
+            return False
+        return self.viewer.dm or organisation.visibility == "joueurs"
+
+    def organisation_href(self, organisation: Organisation | None) -> str | None:
+        if organisation is None or not self.organisation_visible(organisation):
+            return None
+        return f"{self.viewer.root}/organisations/{organisation.key}"
+
+    def owner_readable(self, owner: Owner | None) -> bool:
+        if owner is None:
+            return False
+        if owner.organisation_id is not None:
+            return self.organisation_visible(self.organisations.get(owner.organisation_id))
+        return self.viewer.can_read(self.article(owner.wa_id))
+
+    def owner_link(self, owner: Owner | None) -> Link | None:
+        if owner is None:
+            return None
+        if owner.organisation_id is None:
+            return self.link(owner.wa_id)
+        organisation = self.organisations.get(owner.organisation_id)
+        if organisation is None or not self.organisation_visible(organisation):
+            return None
+        return Link(organisation.name, self.organisation_href(organisation), organisation.key)
+
+    def owner_is_organisation(self, owner: Owner | None) -> bool:
+        if owner is None:
+            return False
+        if owner.organisation_id is not None:
+            return True
+        article = self.article(owner.wa_id)
+        return article is not None and section_of(article).key == ORGANISATION
 
     def place_visible(self, place: Place | None) -> bool:
         if place is None:
@@ -305,8 +381,9 @@ class _World:
                 visible = self.position_visible(self.positions.get(position.superior_id))
             if visible and position.place_id is not None:
                 visible = self.place_visible(self.places.get(position.place_id))
-            if visible and position.organisation_id is not None:
-                visible = self.viewer.can_read(self.article(position.organisation_id))
+            owner = self.owner_of(position)
+            if visible and owner is not None:
+                visible = self.owner_readable(owner)
             self._position_visible[position.id] = visible
         return self._position_visible[position.id]
 
@@ -319,9 +396,10 @@ class _World:
         current: Place | None = place
         while current is not None and current.id not in seen:
             seen.add(current.id)
-            for wa_id in (current.wa_article_id, current.owner_id):
-                if self.viewer.can_read(self.article(wa_id)):
-                    return True
+            if self.viewer.can_read(self.article(current.wa_article_id)):
+                return True
+            if self.owner_readable(self.owner_of(current)):
+                return True
             current = self.places.get(current.parent_id) if current.parent_id else None
         return False
 
@@ -405,7 +483,7 @@ class _World:
             or (role.name if role else "")
             or UNNAMED
         )
-        organisation = self.link(position.organisation_id) if with_organisation else None
+        organisation = self.owner_link(self.owner_of(position)) if with_organisation else None
         href = self.viewer.href(article) or self.npc_href(npc) or self.role_href(role)
         return Member(
             key=position.key,
@@ -447,9 +525,9 @@ class _World:
         ]
 
     def default_building_type(self, place: Place) -> str | None:
-        owner = self.article(place.owner_id)
-        if owner is not None and section_of(owner).key == ORGANISATION:
+        if self.owner_is_organisation(self.owner_of(place)):
             return BRANCH
+        owner = self.article(place.owner_id)
         if owner is not None and (owner.template_type or "").lower() == PERSON_TEMPLATE:
             return DWELLING
         if any(
@@ -543,7 +621,7 @@ class _World:
         for position in self.ordered:
             if (
                 position.place_id == city.id
-                and position.organisation_id is None
+                and self.owner_of(position) is None
                 and position.is_head
                 and not position.is_group
                 and self.position_visible(position)
@@ -555,15 +633,17 @@ class _World:
                     in_city = position.site_id in scope and position.site_id != city.id
                     site = self.places.get(position.site_id) if in_city else None
                     leaders.append(self._located_member(position, site))
-        organisations: dict[str, str] = {}
+        organisations: dict[str, Owner] = {}
         ranks: dict[str, int] = {}
         for rank, position in enumerate(self.ordered):
-            if position.organisation_id and self.position_visible(position):
-                organisations.setdefault(self.identity(position), position.organisation_id)
+            owner = self.owner_of(position)
+            if owner is not None and self.position_visible(position):
+                organisations.setdefault(self.identity(position), owner)
                 ranks.setdefault(self.identity(position), rank)
         for npc in sorted(self.npcs.values(), key=lambda row: (row.position, row.id)):
-            if npc.organisation_id and self.npc_visible(npc):
-                organisations.setdefault(self.identity(npc=npc), npc.organisation_id)
+            owner = self.owner_of(npc)
+            if owner is not None and self.npc_visible(npc):
+                organisations.setdefault(self.identity(npc=npc), owner)
         found: list[tuple[str, Member]] = []
         for position in self.ordered:
             if position.is_group or not self.position_visible(position):
@@ -597,9 +677,8 @@ class _World:
         order = {identity: index for index, (identity, _) in enumerate(found)}
         found.sort(key=lambda item: (ranks.get(item[0], len(self.ordered)), order[item[0]]))
         for identity, member in found:
-            organisation = organisations.get(identity)
-            link = self.link(organisation) if organisation else None
-            key = organisation if link is not None else ""
+            link = self.owner_link(organisations.get(identity))
+            key = organisations[identity].token if link is not None else ""
             if link is not None:
                 links[key] = link
             grouped[key].append(member)
@@ -614,12 +693,11 @@ class _World:
         place: Place,
         *,
         mode: str,
-        organisation_id: str | None = None,
         explore: str | None = None,
         depth: int = 0,
     ) -> PlaceCard:
         parent = self.places.get(place.parent_id) if place.parent_id else None
-        owner = self.link(place.owner_id)
+        owner = self.owner_link(self.owner_of(place))
         members = self._members_at(place, mode)
         organisations: list[Link] = []
         if mode == MONDE:
@@ -659,7 +737,6 @@ class _World:
                 self.card(
                     child,
                     mode=mode,
-                    organisation_id=organisation_id,
                     explore=explore,
                     depth=depth - 1,
                 )
@@ -766,15 +843,17 @@ class _World:
         if not self.place_visible(place):
             return []
         scope = {place.id} | {row.id for row in self.descendants(place.id)}
+        place_owner = self.owner_of(place)
         found = []
         for position in self.ordered:
             if not self.position_visible(position):
                 continue
-            if position.organisation_id is None:
+            owner = self.owner_of(position)
+            if owner is None:
                 matches = position.place_id in scope or position.site_id == place.id
             else:
                 matches = position.site_id == place.id or (
-                    position.site_id in scope and position.organisation_id == place.owner_id
+                    position.site_id in scope and owner == place_owner
                 )
             if matches:
                 found.append(position)
@@ -782,6 +861,17 @@ class _World:
 
     def local_hierarchy(self, place: Place) -> Hierarchy:
         return self.tree(self.local_positions(place), place)
+
+    def organisation_hierarchy(self, owner: Owner) -> Hierarchy:
+        """The hierarchy of an organisation, app or World Anvil: same depth, staff apart."""
+        positions = [
+            position
+            for position in self.ordered
+            if self.owner_of(position) == owner
+            and in_tree(position)
+            and self.position_visible(position)
+        ]
+        return self.tree(positions, None, ORGANISATION_DEPTH)
 
 
 def in_tree(position: Position) -> bool:
@@ -827,15 +917,9 @@ def build_structure(
     world = _World(db, viewer, context)
     page_url = f"{viewer.base}/{article.wa_id}"
     if mode == ORGANISATION:
-        territory = _organisation_territory(world, article)
-        positions = [
-            position
-            for position in world.ordered
-            if position.organisation_id == article.wa_id
-            and in_tree(position)
-            and world.position_visible(position)
-        ]
-        hierarchy = world.tree(positions, None, ORGANISATION_DEPTH)
+        owner = world.owner(wa_id=article.wa_id)
+        territory = _organisation_territory(world, owner)
+        hierarchy = world.organisation_hierarchy(owner)
     else:
         root = next(
             (place for place in world.places.values() if place.wa_article_id == article.wa_id),
@@ -870,26 +954,38 @@ def build_structure(
         show_tabs=show,
         building=building,
         inhabitants=inhabitants,
+        title=article.title,
     )
 
 
-def _organisation_territory(world: _World, article: WaArticle) -> Territory:
+def organisation_structure(world: _World, organisation: Organisation) -> Structure:
+    """Territory and hierarchy of an app organisation, as `build_structure` does for a WA one."""
+    owner = Owner(organisation_id=organisation.id)
+    page_url = f"{world.viewer.root}/organisations/{organisation.key}"
+    return Structure(
+        mode=ORGANISATION,
+        article=None,
+        territory=_organisation_territory(world, owner),
+        hierarchy=world.organisation_hierarchy(owner),
+        fragment_url=f"{page_url}/territoire",
+        page_url=page_url,
+        show_tabs=True,
+        title=organisation.name,
+        organisation=organisation,
+    )
+
+
+def _organisation_territory(world: _World, owner: Owner) -> Territory:
     owned = [
         place
         for place in sorted(world.places.values(), key=lambda row: (row.position, row.id))
-        if place.owner_id == article.wa_id and world.place_visible(place)
+        if world.owner_of(place) == owner and world.place_visible(place)
     ]
     owned_ids = {place.id for place in owned}
     tops = [place for place in owned if not _has_ancestor_in(world, place, owned_ids)]
-    entries = [
-        world.card(place, mode=ORGANISATION, organisation_id=article.wa_id)
-        for place in tops
-        if place.wa_article_id
-    ]
+    entries = [world.card(place, mode=ORGANISATION) for place in tops if place.wa_article_id]
     cards = [
-        world.card(place, mode=ORGANISATION, organisation_id=article.wa_id, depth=-1)
-        for place in tops
-        if not place.wa_article_id
+        world.card(place, mode=ORGANISATION, depth=-1) for place in tops if not place.wa_article_id
     ]
     total = len(entries) + sum(1 + card.descendant_count for card in cards)
     return Territory(ORGANISATION, cards, None, [], total, True, entries)

@@ -1,0 +1,6 @@
+{# The player's Organisation section: the shared articles, then the revealed app organisations. #}
+{% extends "player/articles.html" %}
+{% block content %}
+{{ super() }}
+{% include "fiches/_organisation_cards.html" %}
+{% endblock %}

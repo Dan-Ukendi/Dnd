@@ -86,13 +86,14 @@ def world(db: Session) -> MondeWorld:
     return MondeWorld(dm, alice, nation, city, house, hidden_shop, guild, empire)
 
 
-def test_section_opens_on_three_tiles_with_counts(client: TestClient, world: MondeWorld) -> None:
+def test_section_opens_on_four_tiles_with_counts(client: TestClient, world: MondeWorld) -> None:
     login(client, "maitre")
     page = client.get("/mj/articles?section=monde").text
     tiles = re.findall(r'class="world-tile world-tile--(\w+)', page)
-    assert tiles == ["pays", "ville", "batiment"]
+    assert tiles == ["pays", "ville", "batiment", "lieux"]
     assert ">Countries</span>" in page and ">Cities</span>" in page and ">Buildings</span>" in page
-    assert "1 article<" in page and "2 articles<" in page
+    assert ">Places</span>" in page
+    assert "1 entry<" in page and "2 entries<" in page and "5 places<" in page
     assert "La Guilde" not in page
     assert bare_numbers(page) == []
 
@@ -322,7 +323,7 @@ def test_dm_sees_app_cities_in_the_tile_list_and_country(
     _app_cities(db)
     login(client, "maitre")
     home = client.get("/mj/articles?section=monde").text
-    assert "3 articles<" in home
+    assert "3 entries<" in home
     cities = client.get("/mj/articles?section=monde&categorie=villes").text
     assert 'href="/mj/lieux/boo-uul"' in cities and 'href="/mj/lieux/aeloria"' in cities
     assert "Boo Uul" in cities and "Une ville de yourtes au bord du lac." in cities
@@ -346,7 +347,7 @@ def test_player_sees_no_app_city_while_dm_only(
     _app_cities(db)
     login(client, "alice")
     home = client.get("/joueur/articles?section=monde").text
-    assert "1 article<" in home and "Boo Uul" not in home
+    assert "1 entry<" in home and "Boo Uul" not in home
     cities = client.get("/joueur/articles?section=monde&categorie=villes").text
     assert "data-place-city" not in cities and "Boo Uul" not in cities
     fiche = client.get(f"/joueur/articles/{world.nation.wa_id}").text
@@ -382,3 +383,224 @@ def test_app_city_hidden_when_no_article_of_its_tree_is_shared(
     _app_cities(db, visibility="joueurs")
     viewer = Viewer(dm=False, accessible=frozenset({world.city.wa_id}))
     assert service.place_cities(db, viewer) == []
+
+
+def _app_places(db: Session, visibility: str = "mj") -> dict[str, Place]:
+    """A city without any World Anvil article, World category or Sync, and what it holds."""
+    root = db.scalar(select(Place).where(Place.key == "khaanat"))
+    rows: dict[str, Place] = {}
+    for key, name, kind, parent in (
+        ("khara-suld", "Khara Suld", "ville", root),
+        ("tertre-rouge", "Le Tertre Rouge", "batiment", "khara-suld"),
+        ("tertre-terrasses", "Les terrasses", "lieu", "tertre-rouge"),
+        ("tertre-etage", "L'étage haut", "niveau", "tertre-rouge"),
+        ("tertre-salle", "La salle des Échos", "piece", "tertre-etage"),
+        ("steppe", "La steppe grise", "region", root),
+        ("champs", "Les champs", "terre", "steppe"),
+    ):
+        parent_row = rows[parent] if isinstance(parent, str) else parent
+        rows[key] = _place(db, key, kind, parent_row, None, visibility=visibility)
+        rows[key].name = name
+    db.commit()
+    return rows
+
+
+def test_dm_finds_every_kind_of_place_in_the_places_tile(
+    client: TestClient, db: Session, world: MondeWorld
+) -> None:
+    _app_places(db)
+    login(client, "maitre")
+    home = client.get("/mj/articles?section=monde").text
+    assert "12 places<" in home
+    page = client.get("/mj/articles?section=monde&categorie=lieux").text
+    assert 'aria-current="true">Places</a>' in page
+    for key in (
+        "khaanat",
+        "vallee",
+        "quartier",
+        "demeure",
+        "cellier",
+        "khara-suld",
+        "tertre-rouge",
+        "tertre-terrasses",
+        "tertre-etage",
+        "tertre-salle",
+        "steppe",
+        "champs",
+    ):
+        assert f'data-world-place="{key}"' in page
+        assert f'href="/mj/lieux/{key}"' in page
+    for label in (
+        "Territory",
+        "Region",
+        "City",
+        "District",
+        "Building",
+        "Land",
+        "Floor",
+        "Room",
+        "Place",
+    ):
+        assert f'class="place-card__meta">{label}<' in page
+    assert 'data-disclosure-all="open" aria-controls="world-place-tree"' in page
+    assert bare_numbers(page) == []
+    for key in ("tertre-rouge", "tertre-salle", "champs"):
+        assert client.get(f"/mj/lieux/{key}").status_code == 200
+
+
+def test_places_tree_nests_each_place_under_its_parent(db: Session, world: MondeWorld) -> None:
+    _app_places(db)
+    tree = service.place_tree(service.place_entries(db, Viewer(dm=True)))
+    assert [node.entry.key for node in tree] == ["khaanat"]
+
+    def find(nodes: list[service.PlaceTreeNode], key: str) -> service.PlaceTreeNode:
+        for node in nodes:
+            if node.entry.key == key:
+                return node
+            found = find(node.children, key) if node.children else None
+            if found is not None:
+                return found
+        return None
+
+    tertre = find(tree, "tertre-rouge")
+    assert sorted(child.entry.key for child in tertre.children) == [
+        "tertre-etage",
+        "tertre-terrasses",
+    ]
+    assert [child.entry.key for child in find(tree, "tertre-etage").children] == ["tertre-salle"]
+    assert find(tree, "khaanat").count_label == "3 places"
+    salle = find(tree, "tertre-salle").entry
+    assert salle.kind_label == "Room"
+    assert salle.path == "L'étage haut · Le Tertre Rouge · Khara Suld · khaanat"
+
+
+def test_app_buildings_join_the_buildings_tile_and_the_city(
+    client: TestClient, db: Session, world: MondeWorld
+) -> None:
+    _app_places(db)
+    vallee = db.scalar(select(Place).where(Place.key == "vallee"))
+    forge = _place(db, "forge", "batiment", vallee, None, visibility="mj")
+    forge.name = "La forge"
+    db.commit()
+    login(client, "maitre")
+    page = client.get("/mj/articles?section=monde&categorie=batiments").text
+    assert 'href="/mj/lieux/tertre-rouge"' in page and "La demeure" in page
+    assert 'data-app-place="demeure"' not in page and 'data-app-place="cellier"' not in page
+    assert page.count(f'href="/mj/articles/{world.house.wa_id}"') == 1
+    titles = re.findall(r'class="card__title">([^<]+)<', page)
+    assert titles == ["Le cellier", "La demeure", "La forge", "Le Tertre Rouge"]
+    city = client.get(f"/mj/articles/{world.city.wa_id}").text
+    assert 'href="/mj/lieux/forge"' in city and 'href="/mj/lieux/tertre-rouge"' not in city
+    assert 'href="/mj/lieux/vallee"' in city  # the article fiche links to its place page
+
+
+def test_monde_search_finds_places_with_or_without_accents(
+    client: TestClient, db: Session, world: MondeWorld
+) -> None:
+    _app_places(db)
+    login(client, "maitre")
+    for query in ("tertre", "TERTRE rouge", "echos", "Échos", "khara terrasses"):
+        page = client.get(f"/mj/articles?section=monde&q={query}").text
+        assert "world-tile--" not in page
+        assert "data-app-place" in page, query
+    page = client.get("/mj/articles?section=monde&q=tertre").text
+    assert 'href="/mj/lieux/tertre-rouge"' in page and 'href="/mj/lieux/tertre-salle"' in page
+    assert 'href="/mj/lieux/steppe"' not in page
+    assert bare_numbers(page) == []
+    echoes = client.get("/mj/articles?section=monde&q=echos").text
+    assert 'href="/mj/lieux/tertre-salle"' in echoes and "Le Tertre Rouge" in echoes
+    # A WA-backed place is listed once: as its article card.
+    valley = client.get("/mj/articles?section=monde&q=vallee").text
+    assert valley.count(f'href="/mj/articles/{world.city.wa_id}"') == 1
+    assert 'data-app-place="vallee"' not in valley
+    nothing = client.get("/mj/articles?section=monde&q=zzz").text
+    assert "Nothing Found" in nothing
+    partial = client.get(
+        "/mj/articles?section=monde&q=tertre",
+        headers={"HX-Request": "true", "HX-Target": "monde-results"},
+    ).text
+    assert partial.lstrip().startswith("<section") and "data-app-place" in partial
+    tile = client.get("/mj/articles?section=monde&categorie=lieux&q=echos").text
+    assert 'href="/mj/lieux/tertre-salle"' in tile and "place-tree__body" not in tile
+
+
+def test_archive_search_lists_matching_places(
+    client: TestClient, db: Session, world: MondeWorld
+) -> None:
+    _app_places(db)
+    login(client, "maitre")
+    page = client.get("/mj/articles?q=Tértre").text
+    assert 'href="/mj/lieux/tertre-rouge"' in page and 'href="/mj/lieux/tertre-terrasses"' in page
+    assert bare_numbers(page) == []
+    partial = client.get(
+        "/mj/articles?q=tertre", headers={"HX-Request": "true", "HX-Target": "article-results"}
+    ).text
+    assert 'href="/mj/lieux/tertre-rouge"' in partial
+    demeure = client.get("/mj/articles?q=demeure").text
+    assert f'href="/mj/articles/{world.house.wa_id}"' in demeure
+    assert 'data-app-place="demeure"' not in demeure
+    assert "data-app-place" not in client.get("/mj/articles").text
+
+
+def test_player_never_gets_a_dm_only_place(
+    client: TestClient, db: Session, world: MondeWorld
+) -> None:
+    _app_places(db)
+    login(client, "alice")
+    assert client.get("/joueur/lieux/tertre-rouge").status_code == 404
+    home = client.get("/joueur/articles?section=monde").text
+    assert "4 places<" in home
+    tree = client.get("/joueur/articles?section=monde&categorie=lieux").text
+    assert "tertre" not in tree.lower() and 'data-world-place="cellier"' not in tree
+    assert 'href="/joueur/lieux/quartier"' in tree and "/mj/" not in tree
+    for url in (
+        "/joueur/articles?section=monde&q=tertre",
+        "/joueur/articles?section=monde&categorie=lieux&q=tertre",
+        "/joueur/articles?q=tertre",
+        "/joueur/articles?section=monde&categorie=batiments",
+    ):
+        page = client.get(url).text
+        assert "Tertre" not in page and "/lieux/tertre" not in page, url
+    found = client.get("/joueur/articles?q=quartier").text
+    assert 'href="/joueur/lieux/quartier"' in found
+    assert bare_numbers(found) == []
+
+
+def test_player_sees_a_revealed_reachable_app_place(
+    client: TestClient, db: Session, world: MondeWorld
+) -> None:
+    _app_places(db, visibility="joueurs")
+    login(client, "alice")
+    assert client.get("/joueur/lieux/tertre-salle").status_code == 200
+    tree = client.get("/joueur/articles?section=monde&categorie=lieux").text
+    assert 'href="/joueur/lieux/tertre-salle"' in tree
+    found = client.get("/joueur/articles?section=monde&q=echos").text
+    assert 'href="/joueur/lieux/tertre-salle"' in found and "/mj/" not in found
+    # Nothing of its tree shared: nothing listed.
+    viewer = Viewer(dm=False, accessible=frozenset({world.guild.wa_id}))
+    assert service.place_entries(db, viewer) == []
+
+
+def test_place_without_article_or_category_is_listed_found_and_opens(
+    client: TestClient, db: Session
+) -> None:
+    make_user(db, "maitre", Role.DM)
+    alone = _place(db, "ile-perdue", "territoire", None, None, visibility="mj")
+    alone.name = "L'Île perdue"
+    hut = _place(db, "hutte", "batiment", alone, None, visibility="mj")
+    hut.name = "La hutte"
+    db.commit()
+    assert db.scalar(select(WorldCategory)) is None and db.scalar(select(WaArticle)) is None
+    login(client, "maitre")
+    home = client.get("/mj/articles?section=monde").text
+    assert "1 entry<" in home and "2 places<" in home  # the territory counts as a country
+    countries = client.get("/mj/articles?section=monde&categorie=pays").text
+    assert 'href="/mj/lieux/ile-perdue"' in countries
+    buildings = client.get("/mj/articles?section=monde&categorie=batiments").text
+    assert 'href="/mj/lieux/hutte"' in buildings
+    assert 'href="/mj/lieux/hutte"' in client.get("/mj/articles?section=monde&q=ile hutte").text
+    assert 'href="/mj/lieux/hutte"' in client.get("/mj/articles?q=hutte").text
+    tree = client.get("/mj/articles?section=monde&categorie=lieux").text
+    assert 'data-world-place="ile-perdue"' in tree and 'data-world-place="hutte"' in tree
+    assert client.get("/mj/lieux/hutte").status_code == 200
+    assert client.get("/mj/lieux/ile-perdue").status_code == 200

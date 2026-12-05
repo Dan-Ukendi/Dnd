@@ -1,7 +1,7 @@
 import html
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from markupsafe import Markup
 from sqlalchemy import select
@@ -22,6 +22,7 @@ from app.services.structures import (
     KIND_LABELS,
     Building,
     Hierarchy,
+    Inhabitants,
     Link,
     Member,
     Viewer,
@@ -41,6 +42,7 @@ ATTACK_RE = re.compile(
 )
 HIT_RE = re.compile(r"\bHit:")
 BUILDING_KIND = "batiment"
+CITY_KIND = "ville"
 
 
 @dataclass(frozen=True)
@@ -108,6 +110,8 @@ class PlaceScenes:
     picture_id: int | None
     strip: list[PlaceSceneThumb]
     inside: list[tuple[str, str]]
+    # « People usually present »: (name, NPC key or "", where / doing what).
+    occupants: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -134,6 +138,8 @@ class PlacePage:
     # DM only (0043): the place's Display text to read aloud, and whether the TV shows it.
     read_aloud: Markup | None = None
     read_aloud_on_display: bool = False
+    # A city: its people grouped by organisation (app or World Anvil), as on a WA city fiche.
+    inhabitants: Inhabitants | None = None
 
 
 @dataclass(frozen=True)
@@ -311,7 +317,7 @@ class FicheBuilder:
                     member=world.member(position),
                     scope=position.scope,
                     site=self._place_link(world.places.get(site_id) if site_id else None),
-                    organisation=world.link(position.organisation_id),
+                    organisation=world.owner_link(world.owner_of(position)),
                     reports_to=reports_to,
                 )
             )
@@ -354,7 +360,7 @@ class FicheBuilder:
             kind_label=KIND_LABELS.get(place.kind, place.kind),
             location=place.location,
             parent=self._place_link(parent),
-            owner=world.link(place.owner_id),
+            owner=world.owner_link(world.owner_of(place)),
             article=world.link(place.wa_article_id),
             description=render_text_blocks(place.description, self.context),
             sections=self._sections("place_id", place.id),
@@ -374,6 +380,7 @@ class FicheBuilder:
                 else None
             ),
             read_aloud_on_display=self.viewer.dm and self._place_on_display(place),
+            inhabitants=world.inhabitants(place) if place.kind == CITY_KIND else None,
         )
 
     def _place_on_display(self, place: Place) -> bool:
@@ -393,6 +400,15 @@ class FicheBuilder:
             strip=[
                 PlaceSceneThumb(row.id, row.message, row.id == pinned_id, row.on_display)
                 for row in rows
+            ],
+            occupants=[
+                (
+                    row.label or (row.npc.name if row.npc else ""),
+                    row.npc.key if row.npc else "",
+                    " · ".join(part for part in (row.spot, row.activity) if part),
+                )
+                for row in scene_images.occupants_of(self.db, place)
+                if row.present
             ],
             inside=[
                 (child.key, child.name)
@@ -428,7 +444,7 @@ class FicheBuilder:
             )
             if value
         ]
-        organisation = world.link(npc.organisation_id)
+        organisation = world.owner_link(world.owner_of(npc))
         if organisation is not None:
             facts.append(("Organization", organisation))
         place = self._place_link(world.places.get(npc.place_id) if npc.place_id else None)
@@ -493,7 +509,7 @@ class FicheBuilder:
         if role is None or not world.role_visible(role):
             return None
         facts: list[tuple[str, Link]] = []
-        organisation = world.link(role.organisation_id)
+        organisation = world.owner_link(world.owner_of(role))
         if organisation is not None:
             facts.append(("Organization", organisation))
         place = self._place_link(world.places.get(role.place_id) if role.place_id else None)

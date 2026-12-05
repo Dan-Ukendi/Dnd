@@ -16,6 +16,7 @@
       <div class="field"><label for="moment-place">Place (as shown)</label><input id="moment-place" type="text" name="lieu" value="{{ moment.place_name }}" maxlength="200"></div>
       <div class="field"><label for="moment-place-key">Link to the place page (key)</label>
         <input id="moment-place-key" type="text" name="lieu_cle" value="{{ moment.place.key if moment.place else '' }}" maxlength="100" list="recap-places" autocomplete="off">
+        {% if moment.place %}<p class="muted">Opens <a href="/mj/lieux/{{ moment.place.key }}">{{ moment.place.name }}</a>.</p>{% endif %}
         <datalist id="recap-places">{% for key, name in places %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</datalist>
       </div>
     </div>

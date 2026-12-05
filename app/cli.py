@@ -373,7 +373,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     structures = commands.add_parser(
         "import-structures",
-        help="Import places, positions, NPCs, roles and stat blocks (TOML and JSON files)",
+        help="Import organisations, places, positions, NPCs, roles and stat blocks (TOML, JSON)",
     )
     structures.add_argument("paths", nargs="+", help="Folders or .toml files to import")
     structures.add_argument(

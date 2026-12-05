@@ -1,0 +1,28 @@
+{# App organisations (organisations.OrganisationCard) of a listing: same card look as a World
+   Anvil organisation. `oob` re-renders the block next to an HTMX search answer. #}
+{% from "components/icons.html" import section_icon %}
+{% set organisation_cards = organisation_cards if organisation_cards is defined else [] %}
+<section id="organisation-results" class="section-group" data-section="organisation"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}{% if organisation_cards %} aria-labelledby="groupe-organisations"{% endif %}>
+  {% if organisation_cards %}
+  <h2 class="section-group__title" id="groupe-organisations">Organizations</h2>
+  <ul class="card-grid stagger">
+    {% for item in organisation_cards %}
+    <li>
+      <a class="card" href="{{ item.href }}" data-section="organisation" data-app-organisation="{{ item.key }}">
+        <div class="card__media"><div class="placeholder" aria-hidden="true">{{ section_icon("organisation") }}</div></div>
+        <div class="card__body">
+          <h3 class="card__title">{{ item.name }}</h3>
+          <p class="card__subtitle">{{ item.tagline or item.kind or "Organization" }}</p>
+          <div class="card__meta">
+            <span class="pill">{{ SECTIONS_BY_KEY["organisation"].label }}</span>
+            {% if item.kind %}<span class="pill pill--muted">{{ item.kind }}</span>{% endif %}
+            {% if item.parent %}<span class="pill pill--muted">{{ item.parent }}</span>{% endif %}
+            {% if item.visibility == "mj" %}<span class="pill pill--muted">DM Only</span>{% endif %}
+          </div>
+        </div>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>

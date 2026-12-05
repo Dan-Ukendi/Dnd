@@ -65,6 +65,7 @@ TABLES = (
     "npcs",
     "stat_blocks",
     "places",
+    "organisations",
     "article_categories",
     "lore_entries",
     "artefacts",

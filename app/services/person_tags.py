@@ -11,6 +11,7 @@ from app.models import (
     Character,
     CharacterRelation,
     Npc,
+    Organisation,
     User,
     WaArticle,
 )
@@ -198,6 +199,28 @@ def app_npc_entries(db: Session, category: str, query: str = "") -> list[PersonE
     rows = db.scalars(
         select(Npc).where(Npc.category == category, Npc.wa_article_id.is_(None)).order_by(Npc.name)
     )
+    rows = list(rows)
+    organisations = dict(db.execute(select(Organisation.id, Organisation.name)).all())
+    wa_ids = {npc.organisation_id for npc in rows if npc.organisation_id}
+    titles = (
+        dict(
+            db.execute(
+                select(WaArticle.wa_id, WaArticle.title).where(
+                    WaArticle.wa_id.in_(wa_ids), WaArticle.removed_at.is_(None)
+                )
+            ).all()
+        )
+        if wa_ids
+        else {}
+    )
+    by_article = dict(
+        db.execute(
+            select(Organisation.wa_article_id, Organisation.name).where(
+                Organisation.wa_article_id.in_(wa_ids)
+            )
+        ).all()
+    )
+    titles.update(by_article)
     entries = []
     for npc in rows:
         text = " ".join((npc.name, npc.title, npc.race, npc.description)).casefold()
@@ -206,10 +229,20 @@ def app_npc_entries(db: Session, category: str, query: str = "") -> list[PersonE
         badges = [category_badge(category)]
         if npc.visibility == "mj":
             badges.append(GM_BADGE)
+        role = " · ".join(
+            part for part in (npc.title, _organisation_name(npc, organisations, titles)) if part
+        )
         entries.append(
-            PersonEntry(npc.name, None, f"/mj/pnj/{npc.key}", npc.title or None, badges, None)
+            PersonEntry(npc.name, None, f"/mj/pnj/{npc.key}", role or None, badges, None)
         )
     return entries
+
+
+def _organisation_name(npc: Npc, organisations: dict[int, str], titles: dict[str, str]) -> str:
+    """The NPC's organisation as its card names it: an app organisation or a World Anvil one."""
+    if npc.app_organisation_id is not None:
+        return organisations.get(npc.app_organisation_id, "")
+    return titles.get(npc.organisation_id or "", "")
 
 
 def is_app_character(character: Character) -> bool:

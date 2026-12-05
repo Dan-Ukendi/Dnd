@@ -863,6 +863,49 @@ STRUCTURE_VISIBILITIES = ("mj", "joueurs")
 HOUSEHOLD_ROLES = ("owner", "resident", "employee")
 
 
+class Organisation(Base):
+    """An organisation owned by the app (0044): no World Anvil article is needed.
+
+    `wa_article_id` is an optional legacy link to a WA organisation article; it is never read to
+    build the page. Positions, NPCs, roles and places point here through `app_organisation_id` /
+    `app_owner_id`.
+    """
+
+    __tablename__ = "organisations"
+    __table_args__ = (
+        CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_organisations_parent"),
+        CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_organisations_visibility"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    tagline: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organisations.id", ondelete="SET NULL"), index=True
+    )
+    place_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "places.id", ondelete="SET NULL", name="fk_organisations_place_id", use_alter=True
+        ),
+        index=True,
+    )
+    wa_article_id: Mapped[str | None] = mapped_column(
+        ForeignKey("wa_articles.wa_id", ondelete="SET NULL"), unique=True
+    )
+    gm_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    visibility: Mapped[str] = mapped_column(String(10), default="mj", server_default="mj")
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
+    )
+
+
 class Place(Base):
     __tablename__ = "places"
     __table_args__ = (
@@ -873,6 +916,7 @@ class Place(Base):
         ),
         CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_places_parent"),
         CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_places_visibility"),
+        CheckConstraint("num_nonnulls(owner_id, app_owner_id) <= 1", name="ck_places_owner"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -887,6 +931,10 @@ class Place(Base):
     )
     owner_id: Mapped[str | None] = mapped_column(
         ForeignKey("wa_articles.wa_id", ondelete="SET NULL"), index=True
+    )
+    # 0044: the owning app organisation (`owner_id` is the legacy World Anvil one).
+    app_owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organisations.id", ondelete="SET NULL"), index=True
     )
     location: Mapped[str] = mapped_column(String(300), default="", server_default="")
     source_article_id: Mapped[str | None] = mapped_column(
@@ -912,7 +960,8 @@ class Position(Base):
     __tablename__ = "positions"
     __table_args__ = (
         CheckConstraint(
-            "num_nonnulls(organisation_id, place_id) = 1", name="ck_positions_attachment"
+            "num_nonnulls(organisation_id, app_organisation_id, place_id) = 1",
+            name="ck_positions_attachment",
         ),
         CheckConstraint("superior_id IS NULL OR superior_id <> id", name="ck_positions_superior"),
         CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_positions_visibility"),
@@ -925,6 +974,10 @@ class Position(Base):
     key: Mapped[str] = mapped_column(String(80), unique=True)
     organisation_id: Mapped[str | None] = mapped_column(
         ForeignKey("wa_articles.wa_id", ondelete="CASCADE"), index=True
+    )
+    # 0044: the app organisation (`organisation_id` is the legacy World Anvil one).
+    app_organisation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organisations.id", ondelete="CASCADE"), index=True
     )
     place_id: Mapped[int | None] = mapped_column(
         ForeignKey("places.id", ondelete="CASCADE"), index=True
@@ -1016,6 +1069,9 @@ class Npc(Base):
             "category IN ('lore', 'character', 'encounter', 'lien')", name="ck_npcs_category"
         ),
         CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_npcs_visibility"),
+        CheckConstraint(
+            "num_nonnulls(organisation_id, app_organisation_id) <= 1", name="ck_npcs_organisation"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1034,6 +1090,9 @@ class Npc(Base):
     )
     organisation_id: Mapped[str | None] = mapped_column(
         ForeignKey("wa_articles.wa_id", ondelete="SET NULL"), index=True
+    )
+    app_organisation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organisations.id", ondelete="SET NULL"), index=True
     )
     place_id: Mapped[int | None] = mapped_column(
         ForeignKey("places.id", ondelete="SET NULL"), index=True
@@ -1055,6 +1114,10 @@ class NpcRole(Base):
     __tablename__ = "npc_roles"
     __table_args__ = (
         CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_npc_roles_visibility"),
+        CheckConstraint(
+            "num_nonnulls(organisation_id, app_organisation_id) <= 1",
+            name="ck_npc_roles_organisation",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1068,6 +1131,9 @@ class NpcRole(Base):
     )
     organisation_id: Mapped[str | None] = mapped_column(
         ForeignKey("wa_articles.wa_id", ondelete="SET NULL"), index=True
+    )
+    app_organisation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organisations.id", ondelete="SET NULL"), index=True
     )
     place_id: Mapped[int | None] = mapped_column(
         ForeignKey("places.id", ondelete="SET NULL"), index=True
@@ -1086,7 +1152,8 @@ class FicheSection(Base):
     __tablename__ = "fiche_sections"
     __table_args__ = (
         CheckConstraint(
-            "num_nonnulls(place_id, npc_id, npc_role_id) = 1", name="ck_fiche_sections_owner"
+            "num_nonnulls(place_id, npc_id, npc_role_id, organisation_id) = 1",
+            name="ck_fiche_sections_owner",
         ),
         CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_fiche_sections_visibility"),
     )
@@ -1100,6 +1167,9 @@ class FicheSection(Base):
     )
     npc_role_id: Mapped[int | None] = mapped_column(
         ForeignKey("npc_roles.id", ondelete="CASCADE"), index=True
+    )
+    organisation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organisations.id", ondelete="CASCADE"), index=True
     )
     title: Mapped[str] = mapped_column(String(200))
     text: Mapped[str] = mapped_column(Text, default="", server_default="")

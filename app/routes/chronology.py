@@ -11,6 +11,7 @@ from app.models import TimelineEvent, User
 from app.services import chronology as service
 from app.services.access import accessible_article_ids, dm_render_context, player_render_context
 from app.services.articles import all_available_articles
+from app.services.place_links import PlaceResolver
 from app.templating import flash, is_htmx, render
 from app.worldanvil.bbcode import render_plain_text
 
@@ -58,7 +59,7 @@ def _autolink(db: DbSession, user: User, *, dm: bool) -> Callable[..., Markup]:
 def _detail_context(
     db: DbSession, event: TimelineEvent, eras: list[service.EraView], user: User, *, dm: bool
 ) -> dict[str, Any]:
-    view = service.to_views([event], eras)[0]
+    view = service.to_views([event], eras, PlaceResolver.for_user(db, user))[0]
     accessible = None if dm else accessible_article_ids(db, user)
     context: dict[str, Any] = {
         "detail": view,
@@ -78,7 +79,9 @@ def _page(request: Request, db: DbSession, user: User, *, dm: bool) -> Response:
     base = DM_BASE if dm else PLAYER_BASE
     eras = service.era_views(db)
     filters = service.Filters.parse(request.query_params, dm=dm)
-    views = service.to_views(service.visible_events(db, dm=dm), eras)
+    views = service.to_views(
+        service.visible_events(db, dm=dm), eras, PlaceResolver.for_user(db, user)
+    )
     shown = [view for view in views if filters.matches(view.event, dm=dm)]
     context: dict[str, Any] = {
         "dm": dm,

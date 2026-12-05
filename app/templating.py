@@ -190,7 +190,7 @@ templates.env.globals.update(
         "SECTIONS_BY_KEY": SECTIONS_BY_KEY,
         "ADVENTURE_KEY": ADVENTURE_KEY,
         "section_types": section_types,
-        "ASSET_VERSION": "51",
+        "ASSET_VERSION": "52",
         "token_mark": _token_mark,
         "token_ink": _token_ink,
         "year_label": format_year,

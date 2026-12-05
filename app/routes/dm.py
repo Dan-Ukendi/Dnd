@@ -44,6 +44,7 @@ from app.services import characters as character_service
 from app.services import dossiers as dossier_service
 from app.services import guests as guest_service
 from app.services import media as media_service
+from app.services import organisations as organisation_service
 from app.services import person_tags as person_service
 from app.services import recaps
 from app.services import world as world_service
@@ -199,6 +200,15 @@ def sync_status(request: Request, db: DbSession, dm: CurrentDm) -> Response:
     return render(request, "dm/_sync_status.html", _sync_context(request, db))
 
 
+def _matching_places(
+    db: DbSession, q: str, template_type: str, tag: str
+) -> list[world_service.PlaceEntry]:
+    """App places whose name, key or ancestors match `q` (the archive search lists them too)."""
+    if not q.strip() or tag or template_type not in ("", *world_service.WORLD_CATEGORIES):
+        return []
+    return world_service.search_place_entries(world_service.place_entries(db, Viewer(dm=True)), q)
+
+
 @router.get("/articles")
 def article_list(
     request: Request,
@@ -218,7 +228,7 @@ def article_list(
             categorie,
             q.strip(),
             dm=True,
-            cities=world_service.place_cities(db, Viewer(dm=True)),
+            places=world_service.place_entries(db, Viewer(dm=True)),
         )
         context["banner"] = media_service.section_banner(db, section)
         return monde.render_page(request, context)
@@ -226,7 +236,13 @@ def article_list(
     tag = tag if section == PERSON_SECTION else ""
     if tag in person_service.CATEGORY_LABELS:
         articles = person_service.dm_articles_in(db, articles, tag)
+    organisation_cards: list[organisation_service.OrganisationCard] = []
+    if type in ("", "organization"):
+        articles, organisation_cards = organisation_service.listing(
+            db, Viewer(dm=True), section, q, list(articles)
+        )
     context = {
+        "organisation_cards": organisation_cards,
         "articles": articles,
         "q": q,
         "selected_type": type,
@@ -241,8 +257,11 @@ def article_list(
         + person_service.app_npc_entries(db, tag, q)
         if tag in person_service.CATEGORY_LABELS and type in ("", "person")
         else [],
+        "places": _matching_places(db, q, type, tag),
     }
     if is_htmx(request) and request.headers.get("hx-target") == "article-results":
+        if section in ("", organisation_service.ORGANISATION_SECTION):
+            return render(request, "fiches/_organisation_results.html", context)
         return render(request, "dm/_article_results.html", context)
     banner = media_service.section_banner(db, section)
     if section == PERSON_SECTION:

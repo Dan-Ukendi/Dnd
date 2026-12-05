@@ -95,7 +95,7 @@ def test_import_stores_the_display_text_and_is_idempotent(db: Session) -> None:
     assert gate.display_text == READ_ALOUD
     documents = [("city.toml", {"places": [{"key": "x", "name": "X", "kind": "lieu"}]})]
     lines = import_structures(db, documents, dry_run=True)
-    assert any(line.status == "failed" for line in lines)  # source is still required
+    assert not any(line.status == "failed" for line in lines)  # 0044: no source needed
     bad = [
         (
             "bad.toml",

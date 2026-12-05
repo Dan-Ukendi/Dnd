@@ -18,6 +18,7 @@ from app.models import (
     Npc,
     NpcRelation,
     NpcRole,
+    Organisation,
     Place,
     Position,
     StatBlock,
@@ -27,7 +28,7 @@ from app.services.imports import ImportLine
 from app.services.media import find_article
 from app.services.structure_excerpts import AnchorStatus, find_excerpt
 
-DOCUMENT_SECTIONS = ("statblocks", "places", "npcs", "roles", "positions")
+DOCUMENT_SECTIONS = ("statblocks", "organisations", "places", "npcs", "roles", "positions")
 NPC_SECTIONS = frozenset({"statblocks", "npcs", "roles"})
 SECTION_KEYS = frozenset({"title", "text", "visibility"})
 RELATION_KEYS = frozenset({"npc", "article", "article_id", "label", "reverse_label", "visibility"})
@@ -36,6 +37,23 @@ KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 BOOLEAN_FIELDS = frozenset({"head", "group", "hierarchy", "staff", "enclave"})
 STRUCTURED_FIELDS = frozenset({"sections", "relations", "previous_keys"})
 
+ORGANISATION_KEYS = frozenset(
+    {
+        "key",
+        "previous_keys",
+        "name",
+        "kind",
+        "tagline",
+        "parent",
+        "place",
+        "article",
+        "article_id",
+        "description",
+        "gm_notes",
+        "visibility",
+        "sections",
+    }
+)
 PLACE_KEYS = frozenset(
     {
         "key",
@@ -47,6 +65,7 @@ PLACE_KEYS = frozenset(
         "article_id",
         "owner",
         "owner_id",
+        "owner_key",
         "location",
         "source",
         "source_id",
@@ -66,6 +85,7 @@ POSITION_KEYS = frozenset(
         "previous_keys",
         "organisation",
         "organisation_id",
+        "organisation_key",
         "place",
         "person",
         "person_id",
@@ -105,6 +125,7 @@ NPC_KEYS = frozenset(
         "statblock",
         "organisation",
         "organisation_id",
+        "organisation_key",
         "place",
         "article",
         "article_id",
@@ -125,6 +146,7 @@ ROLE_KEYS = frozenset(
         "statblock",
         "organisation",
         "organisation_id",
+        "organisation_key",
         "place",
         "visibility",
         "status",
@@ -159,6 +181,8 @@ STAT_ENTRY_KEYS = frozenset({"n", "t", "sp"})
 LIMITS = {
     "key": 80,
     "name": 200,
+    "kind": 40,
+    "tagline": 200,
     "title": 300,
     "scope": 200,
     "location": 300,
@@ -188,12 +212,25 @@ STAT_LIMITS = {
     "challenge": 20,
     "source": 300,
 }
+ORGANISATION_COLUMNS = (
+    "name",
+    "kind",
+    "tagline",
+    "description",
+    "parent_id",
+    "place_id",
+    "wa_article_id",
+    "gm_notes",
+    "visibility",
+    "position",
+)
 PLACE_COLUMNS = (
     "name",
     "kind",
     "parent_id",
     "wa_article_id",
     "owner_id",
+    "app_owner_id",
     "location",
     "source_article_id",
     "source_anchor",
@@ -206,6 +243,7 @@ PLACE_COLUMNS = (
 )
 POSITION_COLUMNS = (
     "organisation_id",
+    "app_organisation_id",
     "place_id",
     "person_article_id",
     "npc_id",
@@ -245,6 +283,7 @@ NPC_COLUMNS = (
     "category",
     "stat_block_id",
     "organisation_id",
+    "app_organisation_id",
     "place_id",
     "wa_article_id",
     "visibility",
@@ -257,11 +296,17 @@ ROLE_COLUMNS = (
     "gm_notes",
     "stat_block_id",
     "organisation_id",
+    "app_organisation_id",
     "place_id",
     "visibility",
     "position",
 )
-SECTION_OWNER = {"place": "place_id", "npc": "npc_id", "role": "npc_role_id"}
+SECTION_OWNER = {
+    "place": "place_id",
+    "npc": "npc_id",
+    "role": "npc_role_id",
+    "organisation": "organisation_id",
+}
 
 
 class StructureError(Exception):
@@ -433,8 +478,10 @@ def _common(entry: _Entry, allowed: frozenset[str], articles: _Articles) -> None
     _basics(entry, allowed)
     data = entry.data
     visibility = _visibility(entry, data.get("visibility"), "mj")
-    source = articles.resolve(entry, "source", required=True)
+    source = articles.resolve(entry, "source")
     anchor = _text(data, "anchor") or ""
+    if anchor and _text(data, "source") is None and _text(data, "source_id") is None:
+        entry.errors.append("'anchor' needs a 'source'")
     if anchor and source is not None:
         article = articles.db.get(WaArticle, source)
         found = find_excerpt(article.content if article else "", anchor)
@@ -453,8 +500,45 @@ def _common(entry: _Entry, allowed: frozenset[str], articles: _Articles) -> None
     )
 
 
+def _app_organisation(entry: _Entry, legacy: str, key_name: str) -> bool:
+    """Read the app organisation key `key_name`; it excludes the World Anvil title `legacy`."""
+    value = _text(entry.data, key_name)
+    if value is None:
+        return False
+    if any(name in entry.data for name in (legacy, f"{legacy}_id")):
+        entry.errors.append(f"give only one of '{legacy}' or '{key_name}'")
+    entry.refs[key_name] = value
+    return True
+
+
+def _prepare_organisation(entry: _Entry, articles: _Articles) -> None:
+    _basics(entry, ORGANISATION_KEYS)
+    _sections(entry)
+    data = entry.data
+    name = _text(data, "name")
+    if name is None:
+        entry.errors.append("'name' is required")
+    entry.values.update(
+        {
+            "name": name or "",
+            "kind": _text(data, "kind") or "",
+            "tagline": _text(data, "tagline") or "",
+            "description": _text(data, "description") or "",
+            "wa_article_id": articles.resolve(entry, "article"),
+            "gm_notes": _text(data, "gm_notes") or "",
+            "visibility": _visibility(entry, data.get("visibility"), "mj"),
+            "position": entry.position,
+        }
+    )
+    for ref in ("parent", "place"):
+        value = _text(data, ref)
+        if value:
+            entry.refs[ref] = value
+
+
 def _prepare_place(entry: _Entry, articles: _Articles) -> None:
     _common(entry, PLACE_KEYS, articles)
+    _app_organisation(entry, "owner", "owner_key")
     _sections(entry)
     name = _text(entry.data, "name")
     kind = _text(entry.data, "kind")
@@ -483,9 +567,15 @@ def _prepare_position(entry: _Entry, articles: _Articles) -> None:
     _common(entry, POSITION_KEYS, articles)
     organisation = articles.resolve(entry, "organisation")
     place = _text(entry.data, "place")
-    has_organisation = any(name in entry.data for name in ("organisation", "organisation_id"))
-    if has_organisation == (place is not None):
-        entry.errors.append("give exactly one of 'organisation' or 'place'")
+    attachments = [
+        any(name in entry.data for name in ("organisation", "organisation_id")),
+        _text(entry.data, "organisation_key") is not None,
+        place is not None,
+    ]
+    if sum(attachments) != 1:
+        entry.errors.append("give exactly one of 'organisation', 'organisation_key' or 'place'")
+    if attachments[1]:
+        entry.refs["organisation_key"] = _text(entry.data, "organisation_key") or ""
     person = articles.resolve(entry, "person")
     npc = _text(entry.data, "npc")
     npc_role = _text(entry.data, "npc_role")
@@ -539,6 +629,7 @@ def _prepare_person(entry: _Entry, allowed: frozenset[str], articles: _Articles)
             "position": entry.position,
         }
     )
+    _app_organisation(entry, "organisation", "organisation_key")
     for ref in ("statblock", "place"):
         value = _text(data, ref)
         if value:
@@ -745,6 +836,7 @@ def _check_unique(entries: list[_Entry], kind: str) -> None:
 @dataclass
 class _Batch:
     statblocks: list[_Entry] = field(default_factory=list)
+    organisations: list[_Entry] = field(default_factory=list)
     places: list[_Entry] = field(default_factory=list)
     npcs: list[_Entry] = field(default_factory=list)
     roles: list[_Entry] = field(default_factory=list)
@@ -753,6 +845,7 @@ class _Batch:
     def groups(self) -> list[tuple[str, list[_Entry]]]:
         return [
             ("statblock", self.statblocks),
+            ("organisation", self.organisations),
             ("place", self.places),
             ("npc", self.npcs),
             ("role", self.roles),
@@ -789,6 +882,8 @@ def import_structures(
                 target.append(_Entry(name, item, counter))
     for entry in batch.statblocks:
         _prepare_stat_block(entry)
+    for entry in batch.organisations:
+        _prepare_organisation(entry, articles)
     for entry in batch.places:
         _prepare_place(entry, articles)
     for entry in batch.npcs:
@@ -799,6 +894,7 @@ def import_structures(
         _prepare_position(entry, articles)
     for kind, entries in batch.groups():
         _check_unique(entries, kind)
+    _check_unique_articles(batch.organisations, "wa_article_id", "organisation")
     _check_unique_articles(batch.places, "wa_article_id", "place")
     _check_unique_articles(batch.npcs, "wa_article_id", "NPC")
     if prune:
@@ -822,6 +918,12 @@ def import_structures(
 def _check_kept_references(batch: _Batch) -> None:
     kept = {kind: {entry.key for entry in entries} for kind, entries in batch.groups()}
     checks = [
+        (batch.organisations, "parent", "organisation", True),
+        (batch.organisations, "place", "place", True),
+        (batch.places, "owner_key", "organisation", True),
+        (batch.positions, "organisation_key", "organisation", True),
+        (batch.npcs, "organisation_key", "organisation", True),
+        (batch.roles, "organisation_key", "organisation", True),
         (batch.places, "parent", "place", True),
         (batch.positions, "place", "place", True),
         (batch.positions, "site", "place", True),
@@ -846,12 +948,28 @@ def _write(db: Session, batch: _Batch, prune: bool) -> tuple[dict[tuple[str, str
     befores: dict[str, dict[str, tuple[Any, ...] | None]] = {}
     rows: dict[str, dict[str, Any]] = {}
     rows["statblock"], befores["statblock"] = _apply(db, batch.statblocks, StatBlock, STAT_COLUMNS)
+    rows["organisation"], befores["organisation"] = _apply(
+        db, batch.organisations, Organisation, ORGANISATION_COLUMNS
+    )
+    if batch.has_errors:
+        return {}, []
+    organisations_by_key = {row.key: row for row in db.scalars(select(Organisation))}
+    _link(batch.organisations, rows["organisation"], organisations_by_key, "parent", "parent_id")
+    for entry in batch.places:
+        _resolve(entry, "owner_key", "app_owner_id", organisations_by_key, "organisation")
+    if batch.has_errors:
+        return {}, []
     rows["place"], befores["place"] = _apply(db, batch.places, Place, PLACE_COLUMNS)
     if batch.has_errors:
         return {}, []
     places_by_key = {row.key: row for row in db.scalars(select(Place))}
     _link(batch.places, rows["place"], places_by_key, "parent", "parent_id")
+    _link(batch.organisations, rows["organisation"], places_by_key, "place", "place_id", "place")
     db.flush()
+    cycle = _find_cycle({row.id: row.parent_id for row in organisations_by_key.values()})
+    if cycle is not None:
+        key = next(row.key for row in organisations_by_key.values() if row.id == cycle)
+        _error_for(batch.organisations, key, "organisations form a cycle through their parents")
     cycle = _find_cycle({row.id: row.parent_id for row in places_by_key.values()})
     if cycle is not None:
         key = next(row.key for row in places_by_key.values() if row.id == cycle)
@@ -860,6 +978,9 @@ def _write(db: Session, batch: _Batch, prune: bool) -> tuple[dict[tuple[str, str
     for entry in [*batch.npcs, *batch.roles]:
         _resolve(entry, "statblock", "stat_block_id", blocks_by_key, "stat block")
         _resolve(entry, "place", "place_id", places_by_key, "place")
+        _resolve(
+            entry, "organisation_key", "app_organisation_id", organisations_by_key, "organisation"
+        )
     if batch.has_errors:
         return {}, []
     rows["npc"], befores["npc"] = _apply(db, batch.npcs, Npc, NPC_COLUMNS)
@@ -873,6 +994,9 @@ def _write(db: Session, batch: _Batch, prune: bool) -> tuple[dict[tuple[str, str
         _resolve(entry, "site", "site_id", places_by_key, "place")
         _resolve(entry, "npc", "npc_id", npcs_by_key, "NPC")
         _resolve(entry, "npc_role", "npc_role_id", roles_by_key, "role")
+        _resolve(
+            entry, "organisation_key", "app_organisation_id", organisations_by_key, "organisation"
+        )
     if batch.has_errors:
         return {}, []
     rows["position"], befores["position"] = _apply(db, batch.positions, Position, POSITION_COLUMNS)
@@ -883,6 +1007,9 @@ def _write(db: Session, batch: _Batch, prune: bool) -> tuple[dict[tuple[str, str
     db.flush()
     _check_superiors(batch.positions, positions_by_key)
     extras = {
+        "organisation": _replace_sections(
+            db, batch.organisations, rows["organisation"], "organisation"
+        ),
         "place": _replace_sections(db, batch.places, rows["place"], "place"),
         "npc": _replace_sections(db, batch.npcs, rows["npc"], "npc"),
         "role": _replace_sections(db, batch.roles, rows["role"], "role"),
@@ -892,6 +1019,7 @@ def _write(db: Session, batch: _Batch, prune: bool) -> tuple[dict[tuple[str, str
     db.flush()
     columns = {
         "statblock": STAT_COLUMNS,
+        "organisation": ORGANISATION_COLUMNS,
         "place": PLACE_COLUMNS,
         "npc": NPC_COLUMNS,
         "role": ROLE_COLUMNS,
@@ -1028,14 +1156,16 @@ def _link(
     by_key: dict[str, Any],
     ref: str,
     column: str,
+    other: str = "",
 ) -> None:
+    """Point `column` at the row named by `ref`; `other` names the kind when it is not its own."""
     for entry in entries:
         target = entry.refs.get(ref)
         if target is None:
             setattr(rows[entry.key], column, None)
         elif target not in by_key:
-            entry.errors.append(f"{ref}: unknown key '{target}'")
-        elif target == entry.key:
+            entry.errors.append(f"{ref}: unknown {other or 'key'} '{target}'")
+        elif target == entry.key and not other:
             entry.errors.append(f"{ref}: an entry cannot point to itself")
         else:
             setattr(rows[entry.key], column, by_key[target].id)
@@ -1059,6 +1189,11 @@ def _check_superiors(entries: list[_Entry], by_key: dict[str, Position]) -> None
             continue
         if row.organisation_id is not None and superior.organisation_id != row.organisation_id:
             entry.errors.append("superior must belong to the same organisation")
+        if (
+            row.app_organisation_id is not None
+            and superior.app_organisation_id != row.app_organisation_id
+        ):
+            entry.errors.append("superior must belong to the same organisation")
         if row.place_id is not None and superior.place_id is None:
             entry.errors.append("superior must be attached to a place as well")
     cycle = _find_cycle({row.id: row.superior_id for row in by_key.values()})
@@ -1073,6 +1208,8 @@ def _prune(db: Session, batch: _Batch) -> list[str]:
     ]
     if batch.has_npc_data:
         targets[1:1] = [("role", NpcRole, batch.roles), ("npc", Npc, batch.npcs)]
+    targets.append(("organisation", Organisation, batch.organisations))
+    if batch.has_npc_data:
         targets.append(("statblock", StatBlock, batch.statblocks))
     removed: list[str] = []
     for kind, model, entries in targets:
