@@ -2799,10 +2799,8 @@ a.place-row__go:focus-visible,
 /* ===== end: folds start closed ===== */
 
 /* ===== Episodes (DM pages /mj/aventure/episodes/<n>, 2026-12-05) =====
-   Journal on the left, the scene column (up to five cards) sticky on the right. Phones: the
-   scenes are ONE closed fold « Scenes (N) » above the journal, no nested scroll box. On a desk
-   screen the same <details> is shown as a column: its summary is hidden and its content made
-   visible with ::details-content (older browsers keep the closed fold, still usable). */
+   The scenes (up to five cards, always shown: a plain section, not a fold) stand above the
+   journal on a phone and in a sticky column on its right on a desk screen. */
 .episode-layout {
   display: flex;
   flex-direction: column;
@@ -2813,21 +2811,14 @@ a.place-row__go:focus-visible,
   border-radius: var(--radius-lg);
   background: var(--gold-wash);
 }
-.episode-scenes__summary {
-  cursor: pointer;
-  padding: 0.6rem 0.9rem;
-  font-family: var(--font-ui);
-  font-size: var(--text-ui);
-  color: var(--parchment);
-}
 .episode-scenes__list {
   display: grid;
   gap: 0.9rem;
   padding: 0 0.75rem 0.75rem;
 }
 .episode-scenes__title {
-  display: none;
   margin: 0;
+  padding: 0.6rem 0.9rem;
   font-family: var(--font-display);
   font-size: 1rem;
   letter-spacing: var(--tracking-display);
@@ -2952,39 +2943,31 @@ a.place-row__go:focus-visible,
 }
 
 @media (min-width: 64rem) {
-  @supports selector(::details-content) {
-    .episode-layout {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 20rem;
-      align-items: start;
-      gap: 1.5rem;
-    }
-    .episode-main {
-      grid-column: 1;
-      grid-row: 1;
-    }
-    .episode-scenes {
-      grid-column: 2;
-      grid-row: 1;
-      position: sticky;
-      top: calc(var(--header-height) + 0.5rem);
-      max-height: calc(100svh - var(--header-height) - 1rem);
-      overflow-y: auto;
-      border: 0;
-      background: none;
-    }
-    .episode-scenes > .episode-scenes__summary {
-      display: none;
-    }
-    .episode-scenes::details-content {
-      content-visibility: visible;
-    }
-    .episode-scenes__list {
-      padding: 0;
-    }
-    .episode-scenes__title {
-      display: block;
-    }
+  .episode-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    align-items: start;
+    gap: 1.5rem;
+  }
+  .episode-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .episode-scenes {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: calc(var(--header-height) + 0.5rem);
+    max-height: calc(100svh - var(--header-height) - 1rem);
+    overflow-y: auto;
+    border: 0;
+    background: none;
+  }
+  .episode-scenes__title {
+    padding: 0 0 0.6rem;
+  }
+  .episode-scenes__list {
+    padding: 0;
   }
 }
 /* ===== end: Episodes ===== */

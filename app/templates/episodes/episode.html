@@ -8,19 +8,18 @@
 {% include "scenes/_now.html" %}
 
 <div class="episode-layout">
-  {# On a desk screen the scenes stand in their own column beside the journal (the summary is
-     hidden and the content shown by episodes CSS); on a phone they are one closed fold. #}
-  <details class="episode-scenes" id="episode-scenes">
-    <summary class="episode-scenes__summary">Scenes ({{ page.scenes | length }})</summary>
+  {# The scenes are the heart of the page: always shown (not a fold), above the journal on a
+     phone and in their own column beside it on a desk screen. #}
+  <section class="episode-scenes" id="episode-scenes" aria-labelledby="episode-scenes-title">
+    <h2 class="episode-scenes__title" id="episode-scenes-title">Scenes ({{ page.scenes | length }})</h2>
     <div class="episode-scenes__list">
-      <h2 class="episode-scenes__title">Scenes</h2>
       {% for view in page.scenes %}
       {% include "episodes/_scene_card.html" %}
       {% else %}
       <p class="desk-hint">No scene in the episode file yet.</p>
       {% endfor %}
     </div>
-  </details>
+  </section>
 
   <div class="episode-main">
     <section class="episode-journal" aria-labelledby="episode-journal-title">
