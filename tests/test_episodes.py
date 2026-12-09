@@ -18,16 +18,18 @@ from app.models import (
     CharacterJournalEntry,
     Episode,
     EpisodeScene,
+    EpisodeScenePerson,
     Role,
     SceneImage,
     utcnow,
 )
 from app.services import episode_import as ei
+from app.services import episodes as episodes_service
 from app.services import recaps
 from app.services import scene_images as si
 from app.services.recap_export import export_recaps
 from app.services.recap_import import import_sessions, load_session_file
-from tests.factories import csrf_token, login, make_character, make_user
+from tests.factories import csrf_token, login, make_article, make_character, make_user
 from tests.test_scene_images import _monster, _world, png
 from tests.test_scenes_pages import _done
 
@@ -332,6 +334,56 @@ def test_dm_pages_show_the_journal_and_closed_folds(db: Session, client: TestCli
     shelf = client.get("/mj/articles?section=aventure").text
     assert "/mj/aventure/episodes/1" in shelf and "All Episodes" in shelf
     assert "/mj/aventure/sessions" not in shelf
+
+
+def test_people_chips_link_to_their_dm_pages(db: Session, client: TestClient) -> None:
+    w, scene, _ = _seeded(db)
+    main = make_article(db, "Cass Lore", template_type="person")
+    cass = make_character(db, "Cass Lore", make_user(db, "cass"), main=main)
+    wa = make_article(db, "Wanderer Page", template_type="person")
+    gone = make_article(db, "Gone Page", template_type="person", removed=True)
+    scene = db.scalars(
+        select(EpisodeScene).order_by(EpisodeScene.position.desc())
+    ).first()  # the second scene has no people yet
+    for position, values in enumerate(
+        [
+            {"character_id": cass.id},
+            {"npc_id": w["npc"].id},
+            {"wa_article_id": wa.wa_id},
+            {"monster_id": w["lurker"].id},
+            {"wa_article_id": gone.wa_id},
+            {"label": "Plain Voice"},
+        ]
+    ):
+        db.add(EpisodeScenePerson(scene_id=scene.id, position=position, **values))
+    db.commit()
+    login(client, "maitre")
+    page = client.get("/mj/aventure/episodes/1").text
+    card = page.split(f'id="episode-scene-{scene.id}"')[1].split("</article>")[0]
+    line = card.split('class="episode-scene__people">')[1].split("</p>")[0]
+    assert line.count("<a ") == 4
+    assert f'<a href="/mj/articles/{main.wa_id}"' in line and ">Cass Lore</a>" in line
+    assert f'<a href="/mj/pnj/{w["npc"].key}"' in line
+    assert f'<a href="/mj/articles/{wa.wa_id}"' in line and ">Wanderer Page</a>" in line
+    assert f'<a href="/mj/monstres/{w["lurker"].key}"' in line
+    assert "/mj/articles/" + gone.wa_id not in line and "Gone Page" in line
+    assert "Plain Voice" in line and ">Plain Voice</a>" not in line
+    assert line.index("Cass Lore") < line.index("Wanderer Page") < line.index("Plain Voice")
+    # A character without a main article opens its DM character page (first scene).
+    first = page.split('class="episode-scene__people">')[1].split("</p>")[0]
+    assert f'<a href="/mj/articles/{w["aster"].id}"' not in first
+    assert f'<a href="/mj/personnages/{w["aster"].id}"' in first and ">Aster</a>" in first
+    # The poll still answers 204 while unchanged and the scene form still gets plain names.
+    key = service_key(db, scene.id)
+    carte = f"/mj/aventure/episodes/1/scenes/{scene.id}/carte"
+    assert client.get(f"{carte}?vue={key}").status_code == 204
+    assert client.get(f"/mj/scenes/nouvelle?lieu=hall&episode={scene.id}").status_code == 200
+
+
+def service_key(db: Session, scene_id: int) -> str:
+    db.expire_all()
+    scene = db.get(EpisodeScene, scene_id)
+    return episodes_service.scene_view(db, scene, si.displayed(db)).key
 
 
 def test_unknown_episode_and_scene_are_404(db: Session, client: TestClient) -> None:

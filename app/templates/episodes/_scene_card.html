@@ -24,7 +24,7 @@
     <details class="episode-fold episode-scene__passage">
       <summary>Passage</summary>
       <blockquote>{{ scene.quote }}</blockquote>
-      {% if view.people %}<p class="episode-scene__people">With {{ view.people | join(", ") }}</p>{% endif %}
+      {% if view.people %}<p class="episode-scene__people">With {% for person in view.people %}{% if person.href %}<a href="{{ person.href }}"{{ person.href | boost }}>{{ person.label }}</a>{% else %}{{ person.label }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
     </details>
     <div class="episode-scene__actions">
       {% if view.ready and not view.on_display %}

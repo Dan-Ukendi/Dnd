@@ -67,9 +67,15 @@ def get_episode(db: Session, number: int) -> Episode | None:
         select(Episode)
         .where(Episode.number == number)
         .options(
+            selectinload(Episode.scenes).selectinload(EpisodeScene.pov_character),
             selectinload(Episode.scenes)
             .selectinload(EpisodeScene.people)
-            .selectinload(EpisodeScenePerson.character)
+            .options(
+                selectinload(EpisodeScenePerson.character),
+                selectinload(EpisodeScenePerson.npc),
+                selectinload(EpisodeScenePerson.article),
+                selectinload(EpisodeScenePerson.monster),
+            ),
         )
     )
 
@@ -114,6 +120,32 @@ class PickOption:
     label: str
 
 
+@dataclass(frozen=True)
+class PersonLink:
+    """Someone in a scene: the printed name and the DM page it opens (None = plain name)."""
+
+    label: str
+    href: str | None = None
+
+
+def person_link(person: EpisodeScenePerson) -> PersonLink:
+    href = None
+    if person.character is not None:
+        character = person.character
+        href = (
+            f"/mj/articles/{character.main_article_id}"
+            if character.main_article_id
+            else f"/mj/personnages/{character.id}"
+        )
+    elif person.npc is not None:
+        href = f"/mj/pnj/{person.npc.key}"
+    elif person.article is not None and person.article.removed_at is None:
+        href = f"/mj/articles/{person.article.wa_id}"
+    elif person.monster is not None:
+        href = f"/mj/monstres/{person.monster.key}"
+    return PersonLink(person.name, href)
+
+
 @dataclass
 class SceneView:
     scene: EpisodeScene
@@ -122,7 +154,7 @@ class SceneView:
     on_display: bool
     pov: str
     place: Place | None
-    people: list[str]
+    people: list[PersonLink]
     generate_url: str
     generate_reason: str
     picks: list[PickOption] = field(default_factory=list)
@@ -183,7 +215,7 @@ def scene_view(
         on_display=on_display,
         pov=scene.pov_character.name.split()[0] if scene.pov_character else "",
         place=place,
-        people=[person.name for person in scene.people if person.name],
+        people=[person_link(person) for person in scene.people if person.name],
         generate_url=url,
         generate_reason=reason,
         picks=_picks(db, scene.place_id, scene.scene_image_id) if picks else [],
