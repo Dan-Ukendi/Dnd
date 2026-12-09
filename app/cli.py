@@ -2,9 +2,12 @@ import argparse
 import getpass
 import logging
 import sys
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_engine, get_session_factory, wait_for_database
@@ -14,6 +17,7 @@ from app.services.battles import import_library, library_size
 from app.services.chronology import ChronologyError, load_seed
 from app.services.dossiers import (
     DossierError,
+    dossier_warnings,
     events_locked,
     import_dossier,
     load_dossier_file,
@@ -154,19 +158,54 @@ def cmd_import_characters(args: argparse.Namespace) -> int:
         return _print_report(import_characters(db, manifest))
 
 
+@contextmanager
+def _session(dry_run: bool) -> Iterator[Session]:
+    """A database session for an importer. With `dry_run`, everything the importer writes (even
+    through its own `commit()`) is undone at the end: the session joins an outer transaction as a
+    SAVEPOINT (`create_savepoint`), so `commit()` / `rollback()` inside only release / undo a
+    savepoint, and the outer transaction is always rolled back. Without it, a normal session."""
+    if not dry_run:
+        with get_session_factory()() as db:
+            yield db
+        return
+    connection = get_engine().connect()
+    outer = connection.begin()
+    try:
+        with Session(bind=connection, join_transaction_mode="create_savepoint") as db:
+            yield db
+    finally:
+        outer.rollback()
+        connection.close()
+
+
+def dossier_files(paths: Iterable[Path]) -> list[Path]:
+    """Every `.toml` of the folders (sorted) plus the `.toml` files given, in the order given."""
+    files: list[Path] = []
+    for path in paths:
+        if path.is_dir():
+            files.extend(sorted(path.glob("*.toml")))
+        elif path.is_file() and path.suffix == ".toml":
+            files.append(path)
+    return files
+
+
 def cmd_import_dossiers(args: argparse.Namespace) -> int:
-    folder = Path(args.folder)
-    files = sorted(folder.glob("*.toml")) if folder.is_dir() else []
+    files = dossier_files(Path(path) for path in args.paths)
     if not files:
-        logger.error("No .toml dossier found in %s", folder)
+        logger.error("No .toml dossier found in %s", ", ".join(args.paths))
         return 1
     lines: list[ImportLine] = []
-    with get_session_factory()() as db:
+    with _session(args.dry_run) as db:
         for path in files:
+            warnings: list[ImportLine] = []
             try:
+                data = load_dossier_file(path)
+                warnings = [
+                    ImportLine("warning", path.name, text) for text in dossier_warnings(data)
+                ]
                 character = import_dossier(
                     db,
-                    load_dossier_file(path),
+                    data,
                     path.name,
                     replace_relations=args.replace_relations,
                     replace_events=args.replace_events,
@@ -174,6 +213,7 @@ def cmd_import_dossiers(args: argparse.Namespace) -> int:
             except DossierError as exc:
                 db.rollback()
                 lines.append(ImportLine("failed", path.name, str(exc)))
+                lines.extend(warnings)
                 continue
             lines.append(
                 ImportLine(
@@ -184,6 +224,7 @@ def cmd_import_dossiers(args: argparse.Namespace) -> int:
                     f"{len(character.actions)} actions, {len(character.journal)} journal entries",
                 )
             )
+            lines.extend(warnings)
             if relations_locked(character):
                 logger.warning(
                     "%s: relations were edited in the app and were kept; "
@@ -196,7 +237,10 @@ def cmd_import_dossiers(args: argparse.Namespace) -> int:
                     "use --replace-events to overwrite them with the file",
                     path.name,
                 )
-    return _print_report(lines)
+    status = _print_report(lines)
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
 
 
 def cmd_import_structures(args: argparse.Namespace) -> int:
@@ -498,7 +542,12 @@ def build_parser() -> argparse.ArgumentParser:
     dossiers = commands.add_parser(
         "import-dossiers", help="Import character backstories, relations and inventories"
     )
-    dossiers.add_argument("folder", help="Folder containing one .toml file per character")
+    dossiers.add_argument(
+        "paths", nargs="+", help="Folders (every .toml inside) or single .toml dossier files"
+    )
+    dossiers.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
     dossiers.add_argument(
         "--replace-relations",
         action="store_true",

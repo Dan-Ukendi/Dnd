@@ -5,11 +5,14 @@ without an import cycle. Stored keys of other families (monster slugs, tier map 
 auto-link matcher with source offsets) are deliberately NOT here.
 """
 
+import difflib
 import re
 import unicodedata
 from collections.abc import Iterable
 
 LEADING_ARTICLE_RE = re.compile(r"^(?:le|la|les|l|un|une) ")
+
+SUGGEST_CUTOFF = 0.75
 
 _NON_WORD_RE = re.compile(r"[^a-z0-9]+")
 _SPACES_RE = re.compile(r"\s+")
@@ -48,3 +51,15 @@ def exact_title(value: str) -> str:
 def matches_all(query_words: Iterable[str], haystack: str) -> bool:
     """True when every word of the query is somewhere in the haystack (both already folded)."""
     return all(word in haystack for word in query_words)
+
+
+def closest(value: str, known: Iterable[str]) -> str | None:
+    """The one entry of `known` that is close to `value` (a typo away), else None."""
+    found = difflib.get_close_matches(value, sorted(set(known)), n=1, cutoff=SUGGEST_CUTOFF)
+    return found[0] if found else None
+
+
+def suggest(value: str, known: Iterable[str]) -> str:
+    """` (did you mean 'x'?)` for the closest of `known` to `value`, else ''."""
+    found = closest(value, known)
+    return f" (did you mean '{found}'?)" if found else ""

@@ -1,4 +1,3 @@
-import difflib
 import json
 import re
 import tomllib
@@ -30,12 +29,12 @@ from app.models import (
 from app.services.imports import ImportLine
 from app.services.media import find_article
 from app.services.structure_excerpts import AnchorStatus, find_excerpt
+from app.text import closest, suggest
 
 DOCUMENT_SECTIONS = ("statblocks", "organisations", "places", "npcs", "roles", "positions")
 NPC_SECTIONS = frozenset({"statblocks", "npcs", "roles"})
 SECTION_KEYS = frozenset({"title", "text", "visibility", "tab"})
 RELATION_KEYS = frozenset({"npc", "article", "article_id", "label", "reverse_label", "visibility"})
-SUGGEST_CUTOFF = 0.75
 SECRET_TITLES = frozenset({"secret", "secrets", "secret (mj)", "accroches"})
 KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 BOOLEAN_FIELDS = frozenset({"head", "group", "hierarchy", "staff", "enclave"})
@@ -335,17 +334,6 @@ class StructureError(Exception):
     pass
 
 
-def _closest(value: str, known: Iterable[str]) -> str | None:
-    found = difflib.get_close_matches(value, sorted(set(known)), n=1, cutoff=SUGGEST_CUTOFF)
-    return found[0] if found else None
-
-
-def suggest(value: str, known: Iterable[str]) -> str:
-    """` (did you mean 'x'?)` for the closest of `known` to `value`, else ''."""
-    found = _closest(value, known)
-    return f" (did you mean '{found}'?)" if found else ""
-
-
 def _unknown_fields(item: dict[str, Any], allowed: frozenset[str]) -> str:
     """`unknown fields [...]` plus a hint per misspelt field; '' when every field is allowed."""
     unknown = sorted(set(item) - allowed)
@@ -356,7 +344,7 @@ def _unknown_fields(item: dict[str, Any], allowed: frozenset[str]) -> str:
     hints = [
         f"'{name}': did you mean '{found}'?"
         for name in unknown
-        if (found := _closest(name, allowed)) is not None
+        if (found := closest(name, allowed)) is not None
     ]
     return f"unknown fields {unknown}" + (f" ({'; '.join(hints)})" if hints else "")
 

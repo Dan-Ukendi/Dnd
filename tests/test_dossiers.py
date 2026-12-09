@@ -663,3 +663,201 @@ def test_partial_must_be_a_boolean(db: Session) -> None:
     _guest_like(db)
     with pytest.raises(DossierError):
         import_dossier(db, {"character": "Old Druid", "partial": "yes"}, "druid.toml")
+
+
+# --- import-dossiers: paths, dry run, error context, unknown-key warnings ---
+
+FILE_V1 = """
+character = "Khaetar Voss"
+
+[history]
+backstory = "First version."
+
+[[history.events]]
+title = "The market"
+
+[[relations]]
+category = "famille"
+name = "Maelis"
+
+[[inventory]]
+name = "Iron pot"
+
+[[actions]]
+type = "action"
+name = "Strike"
+
+[[journal]]
+episode = 1
+title = "Arrival"
+"""
+
+FILE_V2 = (
+    FILE_V1.replace("First version.", "Second version.")
+    + """
+[[relations]]
+category = "amis"
+name = "Orin"
+
+[[inventory]]
+name = "Rope"
+
+[[journal]]
+episode = 2
+title = "The road"
+"""
+)
+
+
+def _snapshot(db: Session, character_id: int) -> tuple[Any, ...]:
+    db.expire_all()
+    character = db.get(Character, character_id)
+    return (
+        character.profile.backstory,
+        [event.title for event in character.events],
+        [relation.name for relation in character.relations],
+        [item.name for item in character.items],
+        [action.name for action in character.actions],
+        [entry.title for entry in character.journal],
+    )
+
+
+def test_import_dossiers_takes_a_single_file_and_several_paths(
+    tmp_path: Path, db: Session, table: Table
+) -> None:
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    (folder / "a.toml").write_text(FILE_V1, encoding="utf-8")
+    other = tmp_path / "other.toml"
+    other.write_text(FILE_V2, encoding="utf-8")
+    assert cli_main(["import-dossiers", str(other)]) == 0
+    assert _snapshot(db, table.keator.id)[0] == "Second version."
+    assert cli_main(["import-dossiers", str(folder), str(other)]) == 0
+    assert _snapshot(db, table.keator.id)[0] == "Second version."
+    assert cli_main(["import-dossiers", str(tmp_path / "missing.toml")]) == 1
+
+
+def test_dry_run_writes_nothing_and_prints_the_same_report(
+    tmp_path: Path, db: Session, table: Table, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "khaetar.toml"
+    path.write_text(FILE_V1, encoding="utf-8")
+    assert cli_main(["import-dossiers", str(path)]) == 0
+    capsys.readouterr()
+    before = _snapshot(db, table.keator.id)
+    path.write_text(FILE_V2, encoding="utf-8")
+    assert cli_main(["import-dossiers", str(path), "--dry-run"]) == 0
+    dry = capsys.readouterr().out
+    assert _snapshot(db, table.keator.id) == before
+    assert "Dry run: nothing was written" in dry
+    assert cli_main(["import-dossiers", str(path)]) == 0
+    real = capsys.readouterr().out
+    assert _snapshot(db, table.keator.id) != before
+    assert dry.replace("Dry run: nothing was written\n", "") == real
+    assert "2 relations, 2 items, 1 actions, 2 journal entries" in real
+
+
+def test_dry_run_still_reports_a_failed_dossier(
+    tmp_path: Path, table: Table, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "x.toml").write_text('character = "Nobody"\n', encoding="utf-8")
+    assert cli_main(["import-dossiers", str(tmp_path), "--dry-run"]) == 1
+    assert "failed" in capsys.readouterr().out
+
+
+def _import_error(db: Session, table: Table, extra: str) -> str:
+    import tomllib
+
+    data = tomllib.loads('character = "Khaetar Voss"\n' + extra)
+    with pytest.raises(DossierError) as caught:
+        import_dossier(db, data, "x.toml")
+    return str(caught.value)
+
+
+def test_import_errors_say_where_they_come_from(db: Session, table: Table) -> None:
+    relations = '[[relations]]\ncategory = "amis"\nname = "A"\n[[relations]]\ncategory = "amis"\n'
+    assert _import_error(db, table, relations) == "relations[2]: missing 'name'"
+    named = '[[relations]]\nname = "Maelis"\n'
+    assert _import_error(db, table, named) == "relations[1] « Maelis »: missing 'category'"
+    event = '[[history.events]]\ntitle = "Fine"\n[[history.events]]\ntext = "x"\n'
+    assert _import_error(db, table, event) == "history.events[2]: missing 'title'"
+    action = '[[actions]]\ntype = "action"\nname = "Slam"\n[[actions]]\nname = "Jab"\n'
+    assert _import_error(db, table, action) == "actions[2] « Jab »: missing 'type'"
+    journal = '[[journal]]\nepisode = 1\ntitle = "One"\n[[journal]]\nepisode = 2\n'
+    assert _import_error(db, table, journal) == "journal[2]: missing 'title'"
+    item = '[[inventory]]\nname = "Rope"\nquantity = "many"\n'
+    assert "inventory[1] « Rope »:" in _import_error(db, table, item)
+    resource = "[[combat.resources]]\nuses = 2\n"
+    assert _import_error(db, table, resource) == "combat.resources[1]: missing 'name'"
+
+
+def test_in_app_forms_keep_the_bare_error_messages(db: Session, table: Table) -> None:
+    from app.services.dossiers import event_values, relation_values
+
+    with pytest.raises(DossierError) as relation:
+        relation_values(db, {"category": "amis"})
+    assert str(relation.value) == "missing 'name'"
+    with pytest.raises(DossierError) as event:
+        event_values(db, {"text": "x"})
+    assert str(event.value) == "missing 'title'"
+
+
+def test_unknown_keys_warn_at_every_level() -> None:
+    from app.services.dossiers import dossier_warnings
+
+    data = {
+        "character": "X",
+        "relation": [],
+        "history": {
+            "backstry": "",
+            "events": [{"title": "T", "yeer": 3, "people": [{"nam": "p"}]}],
+        },
+        "relations": [{"catgory": "amis", "name": "M", "colour": "red"}],
+        "inventory": [{"name": "I", "qty": 2}],
+        "combat": {"armor_class": 1, "armour": 2, "resources": [{"name": "R", "use": 1}]},
+        "actions": [{"type": "action", "name": "A", "dmg": "1"}],
+        "journal": [{"episode": 1, "title": "J", "lead": []}],
+        "sheet": {"anything": {"goes": 1}, "abilities": [{"whatever": 1}]},
+    }
+    found = dossier_warnings(data)
+    assert "file: unknown key 'relation' (did you mean 'relations'?)" in found
+    assert "history: unknown key 'backstry' (did you mean 'backstory'?)" in found
+    assert "history.events[1] « T »: unknown key 'yeer' (did you mean 'year'?)" in found
+    assert any("people[1] « p »" in line or "'nam'" in line for line in found)
+    assert "relations[1] « M »: unknown key 'catgory' (did you mean 'category'?)" in found
+    assert "relations[1] « M »: unknown key 'colour'" in found
+    assert "inventory[1] « I »: unknown key 'qty'" in found
+    assert "combat: unknown key 'armour'" in found
+    assert any(line.startswith("combat.resources[1]") and "'use'" in line for line in found)
+    assert any(line.startswith("actions[1]") and "'dmg'" in line for line in found)
+    assert any(line.startswith("journal[1]") and "'lead'" in line for line in found)
+    assert not any("sheet" in line or "anything" in line or "whatever" in line for line in found)
+    assert len(found) == 11
+    assert "(did you mean" not in next(line for line in found if "'colour'" in line)
+
+
+def test_a_clean_dossier_has_no_warning() -> None:
+    import tomllib
+
+    from app.services.dossiers import dossier_warnings
+
+    assert dossier_warnings(tomllib.loads(FILE_V2)) == []
+
+
+def test_a_dossier_with_a_warning_still_imports(
+    tmp_path: Path, db: Session, table: Table, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "khaetar.toml"
+    path.write_text(
+        FILE_V1 + '\n[[relations]]\ncatgory = "amis"\nname = "Typo"\n', encoding="utf-8"
+    )
+    assert cli_main(["import-dossiers", str(path)]) == 1
+    capsys.readouterr()
+    path.write_text(
+        FILE_V1.replace('name = "Maelis"', 'name = "Maelis"\nrol = "x"'), encoding="utf-8"
+    )
+    assert cli_main(["import-dossiers", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "warning" in out and "relations[1] « Maelis »: unknown key 'rol'" in out
+    assert "1 warning" in out
+    assert _snapshot(db, table.keator.id)[2] == ["Maelis"]

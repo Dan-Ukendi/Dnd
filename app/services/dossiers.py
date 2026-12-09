@@ -1,6 +1,7 @@
 import re
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -386,6 +387,120 @@ def _category_rank(key: str) -> tuple[int, str]:
     return (order.index(key), key) if key in order else (len(order), key)
 
 
+def _entry_where(section: str, index: int, entry: dict[str, Any]) -> str:
+    """`relations[3] « Maelis »` (1-based) for an error or a warning about one file entry."""
+    label = entry.get("name") or entry.get("title")
+    named = f" « {label.strip()} »" if isinstance(label, str) and label.strip() else ""
+    return f"{section}[{index + 1}]{named}"
+
+
+@contextmanager
+def _entry_context(section: str, index: int, entry: dict[str, Any]) -> Iterator[None]:
+    """Say where in the file a DossierError comes from. Only the file import uses it: the in-app
+    forms call `relation_values` / `event_values` directly and show the bare message."""
+    try:
+        yield
+    except DossierError as exc:
+        raise DossierError(f"{_entry_where(section, index, entry)}: {exc}", exc.field) from exc
+
+
+# Keys the importer reads, per table of a dossier file (`[sheet]` is stored unvalidated: free).
+TOP_KEYS = frozenset(
+    {"character", "partial", "aliases", "history", "relations", "inventory", "combat"}
+    | {"actions", "sheet", "journal"}
+)
+HISTORY_KEYS = frozenset({"backstory", "events"})
+EVENT_KEYS = frozenset(
+    {"session", "title", "text", "year", "age", "approximate", "place", "place_article"}
+    | {"place_article_id", "consequences", "gm_notes", "people", "organizations"}
+)
+EVENT_PERSON_KEYS = frozenset({"article", "article_id", "name", "role"})
+EVENT_ORGANIZATION_KEYS = frozenset({"article", "article_id", "name"})
+RELATION_KEYS = frozenset(
+    {"npc", "category", "name", "role", "status", "article", "article_id", "text", "gm_notes"}
+)
+INVENTORY_KEYS = frozenset(
+    {"name", "quantity", "category", "equipped", "article", "article_id", "text", "gm_notes"}
+)
+COMBAT_KEYS = frozenset(
+    {"armor_class", "hit_points", "speed", "initiative", "spell_save_dc", "spell_attack"}
+    | {"hit_dice", "constitution_modifier", "resources", "armor_cases"}
+)
+RESOURCE_KEYS = frozenset({"name", "uses", "recharge"})
+ARMOR_CASE_KEYS = frozenset({"label", "value"})
+ACTION_KEYS = frozenset(
+    {"type", "name", "category", "hit", "damage", "save", "range", "uses", "concentration", "text"}
+)
+JOURNAL_KEYS = frozenset(
+    {"episode", "title", "days", "text", "encounters", "items", "quests", "leads"}
+)
+ALIAS_KEYS = frozenset({"name", "note"})
+
+
+def _unknown_key_warnings(where: str, table: object, allowed: frozenset[str]) -> list[str]:
+    if not isinstance(table, dict):
+        return []
+    return [
+        f"{where}: unknown key '{key}'{text_tools.suggest(str(key), allowed)}"
+        for key in table
+        if key not in allowed
+    ]
+
+
+def _list_warnings(
+    parent: object, key: str, section: str, allowed: frozenset[str]
+) -> list[tuple[int, dict[str, Any], list[str]]]:
+    """The tables of `parent[key]` with their unknown-key warnings (lists of tables only)."""
+    entries = parent.get(key, []) if isinstance(parent, dict) else []
+    if not isinstance(entries, list):
+        return []
+    found = []
+    for index, entry in enumerate(entries):
+        if isinstance(entry, dict):
+            where = _entry_where(section, index, entry)
+            found.append((index, entry, _unknown_key_warnings(where, entry, allowed)))
+    return found
+
+
+def dossier_warnings(data: dict[str, Any]) -> list[str]:
+    """Keys of a dossier file that the importer never reads (a typo would silently drop data).
+
+    Pure (no database). Warnings only, never errors. `[sheet]` is stored as written, so it is free.
+    """
+    warnings = _unknown_key_warnings("file", data, TOP_KEYS)
+    history = data.get("history", {})
+    warnings += _unknown_key_warnings("history", history, HISTORY_KEYS)
+    for index, event, found in _list_warnings(history, "events", "history.events", EVENT_KEYS):
+        warnings += found
+        where = _entry_where("history.events", index, event)
+        for key, allowed in (
+            ("people", EVENT_PERSON_KEYS),
+            ("organizations", EVENT_ORGANIZATION_KEYS),
+        ):
+            for _, _, sub in _list_warnings(event, key, f"{where} {key}", allowed):
+                warnings += sub
+    for section, parent, key, allowed in (
+        ("relations", data, "relations", RELATION_KEYS),
+        ("inventory", data, "inventory", INVENTORY_KEYS),
+        ("actions", data, "actions", ACTION_KEYS),
+        ("journal", data, "journal", JOURNAL_KEYS),
+        ("combat.resources", data.get("combat"), "resources", RESOURCE_KEYS),
+        ("combat.armor_cases", data.get("combat"), "armor_cases", ARMOR_CASE_KEYS),
+    ):
+        for _, _, found in _list_warnings(parent, key, section, allowed):
+            warnings += found
+    warnings += _unknown_key_warnings("combat", data.get("combat"), COMBAT_KEYS)
+    aliases = data.get("aliases")
+    if isinstance(aliases, list):
+        for index, alias in enumerate(aliases):
+            warnings += _unknown_key_warnings(
+                _entry_where("aliases", index, alias if isinstance(alias, dict) else {}),
+                alias,
+                ALIAS_KEYS,
+            )
+    return warnings
+
+
 def _text(entry: dict[str, Any], key: str, *, required: bool = False, limit: int = 200) -> str:
     value = entry.get(key)
     if value is None:
@@ -563,25 +678,29 @@ def _combat(data: dict[str, Any]) -> dict[str, Any]:
         raise DossierError("'combat' must be a table")
     keys = [key for key, _ in COMBAT_FIELDS] + list(PLAY_FIELDS)
     stats = {key: _short(combat, key, 40) for key in keys}
-    resources = [
-        {
-            "name": _text(entry, "name", required=True),
-            "uses": _short(entry, "uses", 40),
-            "recharge": _short(entry, "recharge", 60),
-        }
-        for entry in _entries(combat, "resources")
-    ]
+    resources = []
+    for index, entry in enumerate(_entries(combat, "resources")):
+        with _entry_context("combat.resources", index, entry):
+            resources.append(
+                {
+                    "name": _text(entry, "name", required=True),
+                    "uses": _short(entry, "uses", 40),
+                    "recharge": _short(entry, "recharge", 60),
+                }
+            )
     values: dict[str, Any] = {
         "stats": {key: value for key, value in stats.items() if value},
         "resources": resources,
     }
-    cases = [
-        {
-            "label": _text(entry, "label", required=True, limit=60),
-            "value": _text(entry, "value", required=True, limit=10),
-        }
-        for entry in _entries(combat, "armor_cases")
-    ]
+    cases = []
+    for index, entry in enumerate(_entries(combat, "armor_cases")):
+        with _entry_context("combat.armor_cases", index, entry):
+            cases.append(
+                {
+                    "label": _text(entry, "label", required=True, limit=60),
+                    "value": _text(entry, "value", required=True, limit=10),
+                }
+            )
     if cases:
         values["armor_cases"] = cases
     return values
@@ -590,24 +709,25 @@ def _combat(data: dict[str, Any]) -> dict[str, Any]:
 def _actions(data: dict[str, Any]) -> list[CharacterAction]:
     actions = []
     for index, entry in enumerate(_entries(data, "actions")):
-        concentration = entry.get("concentration", False)
-        if not isinstance(concentration, bool):
-            raise DossierError("'concentration' must be true or false")
-        actions.append(
-            CharacterAction(
-                position=index,
-                kind=normalize_action_kind(_text(entry, "type", required=True, limit=40)),
-                name=_text(entry, "name", required=True),
-                category=_short(entry, "category", 100),
-                hit=_short(entry, "hit", 60),
-                damage=_short(entry, "damage", 200),
-                save=_short(entry, "save", 60),
-                range=_short(entry, "range", 100),
-                uses=_short(entry, "uses", 100),
-                concentration=concentration,
-                text=_text(entry, "text", limit=MAX_TEXT_LENGTH),
+        with _entry_context("actions", index, entry):
+            concentration = entry.get("concentration", False)
+            if not isinstance(concentration, bool):
+                raise DossierError("'concentration' must be true or false")
+            actions.append(
+                CharacterAction(
+                    position=index,
+                    kind=normalize_action_kind(_text(entry, "type", required=True, limit=40)),
+                    name=_text(entry, "name", required=True),
+                    category=_short(entry, "category", 100),
+                    hit=_short(entry, "hit", 60),
+                    damage=_short(entry, "damage", 200),
+                    save=_short(entry, "save", 60),
+                    range=_short(entry, "range", 100),
+                    uses=_short(entry, "uses", 100),
+                    concentration=concentration,
+                    text=_text(entry, "text", limit=MAX_TEXT_LENGTH),
+                )
             )
-        )
     return actions
 
 
@@ -616,14 +736,17 @@ def _aliases(data: dict[str, Any]) -> list[dict[str, str | None]]:
     if not isinstance(value, list):
         raise DossierError("'aliases' must be a list", "aliases")
     aliases = []
-    for entry in value:
+    for index, entry in enumerate(value):
         if isinstance(entry, str):
             entry = {"name": entry}
         if not isinstance(entry, dict):
-            raise DossierError("each alias must be text or a table", "aliases")
-        aliases.append(
-            {"name": _text(entry, "name", required=True), "note": _text(entry, "note") or None}
-        )
+            raise DossierError(
+                f"aliases[{index + 1}]: each alias must be text or a table", "aliases"
+            )
+        with _entry_context("aliases", index, entry):
+            aliases.append(
+                {"name": _text(entry, "name", required=True), "note": _text(entry, "note") or None}
+            )
     return aliases
 
 
@@ -644,23 +767,24 @@ def _journal_lines(entry: dict[str, Any], key: str) -> list[str]:
 def _journal(data: dict[str, Any]) -> list[CharacterJournalEntry]:
     entries = []
     seen: set[int] = set()
-    for entry in _entries(data, "journal"):
-        episode = entry.get("episode")
-        if not isinstance(episode, int) or isinstance(episode, bool) or episode < 1:
-            raise DossierError("journal 'episode' must be a positive whole number", "episode")
-        if episode in seen:
-            raise DossierError(f"journal episode {episode} is listed twice", "episode")
-        seen.add(episode)
-        lists = {key: _journal_lines(entry, key) for key, _ in JOURNAL_LISTS}
-        entries.append(
-            CharacterJournalEntry(
-                episode=episode,
-                title=_text(entry, "title", required=True),
-                days=_text(entry, "days", limit=100) or None,
-                text=_text(entry, "text", limit=MAX_TEXT_LENGTH),
-                lists={key: lines for key, lines in lists.items() if lines},
+    for index, entry in enumerate(_entries(data, "journal")):
+        with _entry_context("journal", index, entry):
+            episode = entry.get("episode")
+            if not isinstance(episode, int) or isinstance(episode, bool) or episode < 1:
+                raise DossierError("journal 'episode' must be a positive whole number", "episode")
+            if episode in seen:
+                raise DossierError(f"journal episode {episode} is listed twice", "episode")
+            seen.add(episode)
+            lists = {key: _journal_lines(entry, key) for key, _ in JOURNAL_LISTS}
+            entries.append(
+                CharacterJournalEntry(
+                    episode=episode,
+                    title=_text(entry, "title", required=True),
+                    days=_text(entry, "days", limit=100) or None,
+                    text=_text(entry, "text", limit=MAX_TEXT_LENGTH),
+                    lists={key: lines for key, lines in lists.items() if lines},
+                )
             )
-        )
     return sorted(entries, key=lambda item: item.episode)
 
 
@@ -733,34 +857,35 @@ def import_dossier(
         raise DossierError("'history' must be a table")
     backstory = _text(history, "backstory", limit=MAX_TEXT_LENGTH)
 
-    events = [
-        _apply_event(CharacterEvent(position=index), event_values(db, entry))
-        for index, entry in enumerate(_entries(history, "events"))
-    ]
-    relations = [
-        CharacterRelation(position=index, **relation_values(db, entry))
-        for index, entry in enumerate(_entries(data, "relations"))
-    ]
+    events = []
+    for index, entry in enumerate(_entries(history, "events")):
+        with _entry_context("history.events", index, entry):
+            events.append(_apply_event(CharacterEvent(position=index), event_values(db, entry)))
+    relations = []
+    for index, entry in enumerate(_entries(data, "relations")):
+        with _entry_context("relations", index, entry):
+            relations.append(CharacterRelation(position=index, **relation_values(db, entry)))
     items = []
     for index, entry in enumerate(_entries(data, "inventory")):
-        quantity = entry.get("quantity", 1)
-        if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 0:
-            raise DossierError("'quantity' must be a positive whole number")
-        equipped = entry.get("equipped", False)
-        if not isinstance(equipped, bool):
-            raise DossierError("'equipped' must be true or false")
-        items.append(
-            CharacterItem(
-                position=index,
-                name=_text(entry, "name", required=True),
-                quantity=quantity,
-                category=_text(entry, "category", limit=60) or None,
-                equipped=equipped,
-                wa_article_id=_linked_article(db, entry),
-                text=_text(entry, "text", limit=MAX_TEXT_LENGTH),
-                gm_notes=_text(entry, "gm_notes", limit=MAX_TEXT_LENGTH),
+        with _entry_context("inventory", index, entry):
+            quantity = entry.get("quantity", 1)
+            if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 0:
+                raise DossierError("'quantity' must be a positive whole number")
+            equipped = entry.get("equipped", False)
+            if not isinstance(equipped, bool):
+                raise DossierError("'equipped' must be true or false")
+            items.append(
+                CharacterItem(
+                    position=index,
+                    name=_text(entry, "name", required=True),
+                    quantity=quantity,
+                    category=_text(entry, "category", limit=60) or None,
+                    equipped=equipped,
+                    wa_article_id=_linked_article(db, entry),
+                    text=_text(entry, "text", limit=MAX_TEXT_LENGTH),
+                    gm_notes=_text(entry, "gm_notes", limit=MAX_TEXT_LENGTH),
+                )
             )
-        )
 
     combat = _combat(data)
     if sheet := _sheet(data):

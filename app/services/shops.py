@@ -148,6 +148,37 @@ def _count_items(shop: ShopData) -> int:
     return sum(len(section["items"]) for section in shop.sections)
 
 
+def _same_shop(row: Shop, data: ShopData) -> bool:
+    """True when the stored shop, sections and items equal the file (is_open is not compared)."""
+    if (row.name, row.description, row.keeper) != (data.name, data.description, data.keeper):
+        return False
+    stored = [
+        (
+            section.position,
+            section.name,
+            section.description,
+            [
+                {key: getattr(item, key) for key in _ITEM_FIELDS}
+                for item in sorted(section.items, key=lambda item: item.position)
+            ],
+        )
+        for section in sorted(row.sections, key=lambda section: section.position)
+    ]
+    wanted = [
+        (
+            section["position"],
+            section["name"],
+            section["description"],
+            [{key: item[key] for key in _ITEM_FIELDS} for item in section["items"]],
+        )
+        for section in data.sections
+    ]
+    return stored == wanted
+
+
+_ITEM_FIELDS = ("position", "name", "price", "category", "rarity", "attunement", "stock", "text")
+
+
 def import_shops(
     db: Session, documents: list[ShopData], *, dry_run: bool = False
 ) -> list[ImportLine]:
@@ -165,6 +196,15 @@ def import_shops(
             row = Shop(key=data.key, name=data.name)
             db.add(row)
             status = "created"
+        elif _same_shop(row, data):
+            lines.append(
+                ImportLine(
+                    "unchanged",
+                    data.key,
+                    f"{len(data.sections)} sections, {_count_items(data)} items",
+                )
+            )
+            continue
         row.name = data.name
         row.description = data.description
         row.keeper = data.keeper

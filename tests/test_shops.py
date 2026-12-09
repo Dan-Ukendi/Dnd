@@ -502,3 +502,19 @@ def test_dm_refunds_and_sets_the_price_paid(
     assert refunded.headers["location"] == "/mj/boutiques"
     assert _purse(db, character) == "60 GP, 5 SP"
     assert db.scalars(select(CharacterPurchase)).all() == []
+
+
+def test_a_second_identical_import_says_unchanged(db: Session, tmp_path: Path) -> None:
+    import_shops(db, _load(tmp_path, SHOP_TOML))
+    shop = db.scalars(select(Shop)).one()
+    shop.is_open = True
+    db.commit()
+    item_ids = sorted(item.id for section in shop.sections for item in section.items)
+    lines = import_shops(db, _load(tmp_path, SHOP_TOML))
+    assert [line.status for line in lines] == ["unchanged"]
+    db.expire_all()
+    shop = db.scalars(select(Shop)).one()
+    assert shop.is_open is True
+    assert sorted(item.id for section in shop.sections for item in section.items) == item_ids
+    lines = import_shops(db, _load(tmp_path, SHOP_TOML.replace("Longsword", "Greatsword")))
+    assert [line.status for line in lines] == ["updated"]
