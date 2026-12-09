@@ -2,8 +2,9 @@ import argparse
 import getpass
 import logging
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 from sqlalchemy.exc import OperationalError
@@ -124,11 +125,14 @@ def cmd_create_dm(args: argparse.Namespace) -> int:
     return 0
 
 
-def _print_report(lines: list[ImportLine]) -> int:
+def _print_report(lines: list[ImportLine], *, show_unchanged: bool = True) -> int:
+    """Print the lines and the `Summary:` line (which always counts every line); with
+    `show_unchanged` false the `unchanged` lines are counted but not printed."""
     counts: dict[str, int] = {}
     for line in lines:
         counts[line.status] = counts.get(line.status, 0) + 1
-        print(f"{line.status:<9} {line.label} {line.detail}")
+        if show_unchanged or line.status != "unchanged":
+            print(f"{line.status:<9} {line.label} {line.detail}")
     summary = ", ".join(f"{count} {status}" for status, count in sorted(counts.items()))
     print(f"Summary: {summary or 'nothing to import'}")
     return 1 if any(line.failed for line in lines) else 0
@@ -189,54 +193,65 @@ def dossier_files(paths: Iterable[Path]) -> list[Path]:
     return files
 
 
+def _import_dossier_files(
+    db: Session, files: list[Path], *, replace_relations: bool, replace_events: bool
+) -> list[ImportLine]:
+    """Import every dossier file; a bad file is a `failed` line and the others go on."""
+    lines: list[ImportLine] = []
+    for path in files:
+        warnings: list[ImportLine] = []
+        try:
+            data = load_dossier_file(path)
+            warnings = [ImportLine("warning", path.name, text) for text in dossier_warnings(data)]
+            character = import_dossier(
+                db,
+                data,
+                path.name,
+                replace_relations=replace_relations,
+                replace_events=replace_events,
+            )
+        except DossierError as exc:
+            db.rollback()
+            lines.append(ImportLine("failed", path.name, str(exc)))
+            lines.extend(warnings)
+            continue
+        lines.append(
+            ImportLine(
+                "imported",
+                path.name,
+                f"-> {character.name}: {len(character.events)} events, "
+                f"{len(character.relations)} relations, {len(character.items)} items, "
+                f"{len(character.actions)} actions, {len(character.journal)} journal entries",
+            )
+        )
+        lines.extend(warnings)
+        if relations_locked(character):
+            logger.warning(
+                "%s: relations were edited in the app and were kept; "
+                "use --replace-relations to overwrite them with the file",
+                path.name,
+            )
+        if events_locked(character):
+            logger.warning(
+                "%s: events were edited in the app and were kept; "
+                "use --replace-events to overwrite them with the file",
+                path.name,
+            )
+    return lines
+
+
 def cmd_import_dossiers(args: argparse.Namespace) -> int:
     files = dossier_files(Path(path) for path in args.paths)
     if not files:
         logger.error("No .toml dossier found in %s", ", ".join(args.paths))
         return 1
-    lines: list[ImportLine] = []
     with _session(args.dry_run) as db:
-        for path in files:
-            warnings: list[ImportLine] = []
-            try:
-                data = load_dossier_file(path)
-                warnings = [
-                    ImportLine("warning", path.name, text) for text in dossier_warnings(data)
-                ]
-                character = import_dossier(
-                    db,
-                    data,
-                    path.name,
-                    replace_relations=args.replace_relations,
-                    replace_events=args.replace_events,
-                )
-            except DossierError as exc:
-                db.rollback()
-                lines.append(ImportLine("failed", path.name, str(exc)))
-                lines.extend(warnings)
-                continue
-            lines.append(
-                ImportLine(
-                    "imported",
-                    path.name,
-                    f"-> {character.name}: {len(character.events)} events, "
-                    f"{len(character.relations)} relations, {len(character.items)} items, "
-                    f"{len(character.actions)} actions, {len(character.journal)} journal entries",
-                )
-            )
-            lines.extend(warnings)
-            if relations_locked(character):
-                logger.warning(
-                    "%s: relations were edited in the app and were kept; "
-                    "use --replace-relations to overwrite them with the file",
-                    path.name,
-                )
-            if events_locked(character):
-                logger.warning(
-                    "%s: events were edited in the app and were kept; "
-                    "use --replace-events to overwrite them with the file",
-                    path.name,
-                )
+        lines = _import_dossier_files(
+            db,
+            files,
+            replace_relations=args.replace_relations,
+            replace_events=args.replace_events,
+        )
     status = _print_report(lines)
     if args.dry_run:
         print("Dry run: nothing was written")
@@ -277,6 +292,161 @@ def cmd_import_shops(args: argparse.Namespace) -> int:
     if args.dry_run:
         print("Dry run: nothing was written")
     return status
+
+
+class _StepError(Exception):
+    """A loader or an importer of an `import-all` step refused its files."""
+
+
+@dataclass(frozen=True)
+class _Step:
+    name: str
+    folders: tuple[str, ...]  # sub-folders of --source, all read by ONE importer call
+    run: Callable[[Session, list[Path]], list[ImportLine]]
+    default: bool = True  # False = only with `--with <name>`
+
+
+def _step_structures(db: Session, files: list[Path]) -> list[ImportLine]:
+    try:
+        documents = [(path.name, load_structure_file(path)) for path in files]
+        return import_structures(db, documents, dry_run=False, prune=False)
+    except StructureError as exc:
+        raise _StepError(str(exc)) from exc
+
+
+def _step_scenes(db: Session, files: list[Path]) -> list[ImportLine]:
+    try:
+        return import_scenes(db, [load_scene_file(path) for path in files], dry_run=False)
+    except SceneError as exc:
+        raise _StepError(str(exc)) from exc
+
+
+def _step_lore(db: Session, files: list[Path]) -> list[ImportLine]:
+    from app.services.lore_import import LoreFileError, import_lore, load_lore_file
+
+    try:
+        return import_lore(db, [load_lore_file(path) for path in files], dry_run=False)
+    except LoreFileError as exc:
+        raise _StepError(str(exc)) from exc
+
+
+def _step_groups(db: Session, files: list[Path]) -> list[ImportLine]:
+    from app.services.group_import import GroupFileError, import_groups, load_group_file
+
+    try:
+        return import_groups(db, [load_group_file(path) for path in files], dry_run=False)
+    except GroupFileError as exc:
+        raise _StepError(str(exc)) from exc
+
+
+def _step_maps(db: Session, files: list[Path]) -> list[ImportLine]:
+    try:
+        return import_maps(db, [load_map_file(path) for path in files], dry_run=False)
+    except MapFileError as exc:
+        raise _StepError(str(exc)) from exc
+
+
+def _step_shops(db: Session, files: list[Path]) -> list[ImportLine]:
+    try:
+        documents = [shop for path in files for shop in load_shop_file(path)]
+        return import_shops(db, documents, dry_run=False)
+    except ShopError as exc:
+        raise _StepError(str(exc)) from exc
+
+
+def _step_episodes(db: Session, files: list[Path]) -> list[ImportLine]:
+    try:
+        documents = [load_episode_file(path) for path in files]
+        return import_episodes(db, documents, dry_run=False, adopt_recap_images=False)
+    except EpisodeFileError as exc:
+        raise _StepError(str(exc)) from exc
+
+
+def _step_dossiers(db: Session, files: list[Path]) -> list[ImportLine]:
+    return _import_dossier_files(db, files, replace_relations=False, replace_events=False)
+
+
+# THE order of `import-all`: each step reads what the previous ones wrote. Structures first (places,
+# NPCs, organisations), then what points at them; dossiers (optional) come before the episodes,
+# whose quotes are checked against the characters' journals.
+IMPORT_ALL_STEPS: tuple[_Step, ...] = (
+    _Step("structures", ("structures", "npcs"), _step_structures),
+    _Step("scenes", ("scenes",), _step_scenes),
+    _Step("lore", ("lore",), _step_lore),
+    _Step("groups", ("people",), _step_groups),
+    _Step("maps", ("maps",), _step_maps),
+    _Step("shops", ("shops",), _step_shops),
+    _Step("dossiers", ("dossiers",), _step_dossiers, default=False),
+    _Step("episodes", ("episodes",), _step_episodes),
+)
+
+
+class _Outcome:
+    commit = False
+
+
+@contextmanager
+def _one_transaction() -> Iterator[tuple[Session, _Outcome]]:
+    """ONE outer transaction for a whole run: the session joins it with savepoints (the importers'
+    own `commit()` / `rollback()` only release / undo a savepoint), so each importer sees what the
+    previous ones wrote. The outer transaction is committed only when `outcome.commit` was set."""
+    connection = get_engine().connect()
+    outer = connection.begin()
+    outcome = _Outcome()
+    try:
+        with Session(bind=connection, join_transaction_mode="create_savepoint") as db:
+            yield db, outcome
+    finally:
+        if outcome.commit and outer.is_active:
+            outer.commit()
+        else:
+            outer.rollback()
+        connection.close()
+
+
+def _run_steps(db: Session, steps: list[_Step], source: Path, verbose: bool) -> str | None:
+    """Run the steps in order; return the name of the first failing one (None = all fine)."""
+    for step in steps:
+        files = structure_files(source / folder for folder in step.folders)
+        if step.name != "structures":
+            files = [path for path in files if path.suffix == ".toml"]
+        if not files:
+            print(f"{step.name}: no file, skipped")
+            continue
+        print(f"== {step.name} ==")
+        try:
+            lines = step.run(db, files)
+        except _StepError as exc:
+            logger.error("%s", exc)
+            return step.name
+        if _print_report(lines, show_unchanged=verbose):
+            return step.name
+        db.commit()
+    return None
+
+
+def cmd_import_all(args: argparse.Namespace) -> int:
+    source = Path(args.source)
+    if not source.is_dir():
+        logger.error("Source folder not found: %s", source)
+        return 1
+    by_name = {step.name: step for step in IMPORT_ALL_STEPS}
+    wanted = [name.strip() for name in (args.only or "").split(",") if name.strip()]
+    unknown = [name for name in wanted if name not in by_name]
+    if unknown:
+        logger.error("Unknown step(s): %s. Valid steps: %s", ", ".join(unknown), ", ".join(by_name))
+        return 1
+    chosen = set(wanted) if wanted else {s.name for s in IMPORT_ALL_STEPS if s.default}
+    chosen |= set(args.extra or [])
+    steps = [step for step in IMPORT_ALL_STEPS if step.name in chosen]
+    with _one_transaction() as (db, outcome):
+        failed = _run_steps(db, steps, source, args.verbose)
+        outcome.commit = failed is None and not args.dry_run
+    if failed:
+        print(f"Failed at {failed}: nothing was written")
+        return 1
+    print("Dry run: nothing was written" if args.dry_run else "Done: everything was written")
+    return 0
 
 
 def cmd_scene_coverage(args: argparse.Namespace) -> int:
@@ -677,6 +847,25 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     groups.set_defaults(handler=cmd_import_groups)
+    import_all = commands.add_parser(
+        "import-all",
+        help="Import structures, scenes, lore, groups, maps, shops and episodes (and with "
+        "--with dossiers the dossiers) in one all-or-nothing run; sessions, monsters, media, "
+        "characters, tier pictures and battle maps are NOT part of it",
+    )
+    import_all.add_argument("--source", default="source", help="Source folder (default: source)")
+    import_all.add_argument(
+        "--dry-run", action="store_true", help="Run everything, then undo everything"
+    )
+    import_all.add_argument(
+        "--only", default="", help="Comma-separated steps to run (the fixed order is kept)"
+    )
+    import_all.add_argument(
+        "--with", dest="extra", action="append", choices=["dossiers"], help="Add an optional step"
+    )
+    import_all.add_argument("--verbose", action="store_true", help="Also print the unchanged lines")
+    import_all.set_defaults(handler=cmd_import_all)
+
     tier_images = commands.add_parser(
         "load-tier-images",
         help="Load illustrated tier map pictures (<tier key>-<dm|player>.jpg + .prompt.txt)",
