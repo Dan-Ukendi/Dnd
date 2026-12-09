@@ -12,7 +12,6 @@ const PRECACHE = [
   "/static/css/shop.css?v=__ASSET_VERSION__",
   "/static/css/monsters.css?v=__ASSET_VERSION__",
   "/static/css/scenes.css?v=__ASSET_VERSION__",
-  "/static/css/recap.css?v=__ASSET_VERSION__",
   "/static/app.js?v=__ASSET_VERSION__",
   "/static/vendor/htmx.min.js?v=2.0.4",
   "/static/fonts/cinzel-latin-wght-normal.woff2",

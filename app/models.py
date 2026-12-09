@@ -1740,7 +1740,6 @@ class SceneSettings(Base):
             "display_filter IN ('', 'lights_out', 'firelight', 'alarm', 'dream')",
             name="ck_scene_settings_filter",
         ),
-        CheckConstraint("display_recap_index >= 0", name="ck_scene_settings_recap_index"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
@@ -1759,196 +1758,17 @@ class SceneSettings(Base):
     display_focus_x: Mapped[int | None] = mapped_column(Integer)
     display_focus_y: Mapped[int | None] = mapped_column(Integer)
     display_reel: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    # 0042: a Session Recap played on the TV (NULL = none) and its screen (0-based; the last
-    # screen after the moments is the « Loot and Open Threads » end screen).
-    display_recap_id: Mapped[int | None] = mapped_column(
-        ForeignKey(
-            "session_recaps.id",
-            ondelete="SET NULL",
-            name="fk_scene_settings_display_recap_id",
-        )
-    )
-    display_recap_index: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # 0043: a place whose Display text the TV shows (NULL = none).
     display_place_id: Mapped[int | None] = mapped_column(
         ForeignKey("places.id", ondelete="SET NULL", name="fk_scene_settings_display_place_id")
     )
 
 
-RECAP_LINE_KINDS = ("loot", "thread", "encounter")
-
-
-class SessionRecap(Base):
-    """One played session told again (app-owned): summary, moments, loot and open threads.
-
-    Not the player « Session » mode and not the TV Display of Scene Images.
-    """
-
-    __tablename__ = "session_recaps"
-    __table_args__ = (
-        UniqueConstraint("number", name="uq_session_recaps_number"),
-        CheckConstraint("number >= 1", name="ck_session_recaps_number"),
-        CheckConstraint("visibility IN ('mj', 'joueurs')", name="ck_session_recaps_visibility"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    number: Mapped[int] = mapped_column(Integer)
-    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
-    places: Mapped[str] = mapped_column(Text, default="", server_default="")
-    gm_notes: Mapped[str] = mapped_column(Text, default="", server_default="")
-    visibility: Mapped[str] = mapped_column(String(10), default="mj", server_default="mj")
-    wa_article_id: Mapped[str | None] = mapped_column(
-        ForeignKey("wa_articles.wa_id", ondelete="SET NULL")
-    )
-    # Non-NULL = edited in the app: `import-sessions` keeps the recap unless `--replace`.
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    source_file: Mapped[str] = mapped_column(String(255), default="", server_default="")
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, server_default=func.now()
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
-    )
-
-    article: Mapped["WaArticle | None"] = relationship()
-    participants: Mapped[list["RecapParticipant"]] = relationship(
-        back_populates="recap",
-        cascade="all, delete-orphan",
-        passive_deletes=True,
-        order_by="RecapParticipant.position",
-    )
-    moments: Mapped[list["RecapMoment"]] = relationship(
-        back_populates="recap",
-        cascade="all, delete-orphan",
-        passive_deletes=True,
-        order_by="RecapMoment.position",
-    )
-    lines: Mapped[list["RecapLine"]] = relationship(
-        back_populates="recap",
-        cascade="all, delete-orphan",
-        passive_deletes=True,
-        order_by="RecapLine.position",
-    )
-
-
-class RecapParticipant(Base):
-    """A played character present in the session: its player may open a revealed recap."""
-
-    __tablename__ = "recap_participants"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    recap_id: Mapped[int] = mapped_column(
-        ForeignKey("session_recaps.id", ondelete="CASCADE"), index=True
-    )
-    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    character_id: Mapped[int | None] = mapped_column(
-        ForeignKey("characters.id", ondelete="SET NULL")
-    )
-    label: Mapped[str] = mapped_column(String(100), default="", server_default="")
-
-    recap: Mapped[SessionRecap] = relationship(back_populates="participants")
-    character: Mapped["Character | None"] = relationship()
-
-
-class RecapMoment(Base):
-    """One screen of the replay: title, place, people, player text, DM note, optional image."""
-
-    __tablename__ = "recap_moments"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    recap_id: Mapped[int] = mapped_column(
-        ForeignKey("session_recaps.id", ondelete="CASCADE"), index=True
-    )
-    position: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
-    title: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    place_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    place_id: Mapped[int | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"))
-    text: Mapped[str] = mapped_column(Text, default="", server_default="")
-    gm_note: Mapped[str] = mapped_column(Text, default="", server_default="")
-    image: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
-    thumbnail: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
-    image_width: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    image_height: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    image_etag: Mapped[str] = mapped_column(String(64), default="", server_default="")
-    # Where the picture came from (information only: the bytes are copied).
-    scene_image_id: Mapped[int | None] = mapped_column(
-        ForeignKey("scene_images.id", ondelete="SET NULL")
-    )
-
-    recap: Mapped[SessionRecap] = relationship(back_populates="moments")
-    place: Mapped["Place | None"] = relationship()
-    people: Mapped[list["RecapMomentPerson"]] = relationship(
-        back_populates="moment",
-        cascade="all, delete-orphan",
-        passive_deletes=True,
-        order_by="RecapMomentPerson.position",
-    )
-
-    @property
-    def has_image(self) -> bool:
-        return bool(self.image_etag)
-
-
-class RecapMomentPerson(Base):
-    """Someone present in a moment: a played character, an app NPC, a WA person or a free name."""
-
-    __tablename__ = "recap_moment_people"
-    __table_args__ = (
-        CheckConstraint(
-            "(character_id IS NOT NULL)::int + (npc_id IS NOT NULL)::int"
-            " + (wa_article_id IS NOT NULL)::int <= 1",
-            name="ck_recap_moment_people_target",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    moment_id: Mapped[int] = mapped_column(
-        ForeignKey("recap_moments.id", ondelete="CASCADE"), index=True
-    )
-    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    label: Mapped[str] = mapped_column(String(100), default="", server_default="")
-    character_id: Mapped[int | None] = mapped_column(
-        ForeignKey("characters.id", ondelete="SET NULL")
-    )
-    npc_id: Mapped[int | None] = mapped_column(ForeignKey("npcs.id", ondelete="SET NULL"))
-    wa_article_id: Mapped[str | None] = mapped_column(
-        ForeignKey("wa_articles.wa_id", ondelete="SET NULL")
-    )
-
-    moment: Mapped[RecapMoment] = relationship(back_populates="people")
-    character: Mapped["Character | None"] = relationship()
-    npc: Mapped["Npc | None"] = relationship()
-    article: Mapped["WaArticle | None"] = relationship()
-
-
-class RecapLine(Base):
-    """A line of the last screen: loot, an open thread or someone met."""
-
-    __tablename__ = "recap_lines"
-    __table_args__ = (
-        CheckConstraint("kind IN ('loot', 'thread', 'encounter')", name="ck_recap_lines_kind"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    recap_id: Mapped[int] = mapped_column(
-        ForeignKey("session_recaps.id", ondelete="CASCADE"), index=True
-    )
-    kind: Mapped[str] = mapped_column(String(10))
-    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    text: Mapped[str] = mapped_column(Text, default="", server_default="")
-    gm_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    resolved: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    resolved_note: Mapped[str] = mapped_column(String(100), default="", server_default="")
-
-    recap: Mapped[SessionRecap] = relationship(back_populates="lines")
-
-
 class PersonGroup(Base):
     """A DM-only group of people (0048): an arc, a place, an organisation, a backstory...
 
     Members are listed in `person_group_members`; a group with `derive` also takes the people
-    of its source (place, organisation, character's relations of `relation_categories`, session)
+    of its source (place, organisation, character's relations of `relation_categories`)
     at render time, minus the members marked `excluded`.
     """
 
@@ -1979,7 +1799,6 @@ class PersonGroup(Base):
     character_id: Mapped[int | None] = mapped_column(
         ForeignKey("characters.id", ondelete="SET NULL"), index=True
     )
-    session_number: Mapped[int | None] = mapped_column(Integer)
     derive: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     relation_categories: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     visibility: Mapped[str] = mapped_column(String(10), default="mj", server_default="mj")
@@ -2168,7 +1987,7 @@ class EpisodeScene(Base):
         ForeignKey("characters.id", ondelete="SET NULL")
     )
     place_id: Mapped[int | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"))
-    # The picture (app-owned: the import writes it only through --adopt-recap-images).
+    # The picture (app-owned: the import never writes it).
     scene_image_id: Mapped[int | None] = mapped_column(
         ForeignKey("scene_images.id", ondelete="SET NULL", name="fk_episode_scenes_scene_image_id")
     )

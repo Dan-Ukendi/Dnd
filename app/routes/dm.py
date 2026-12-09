@@ -310,8 +310,6 @@ def article_list(
         if section == ADVENTURE_KEY
         else []
     )
-    # Release 1 of « Episodes replace Session Recaps »: the shelf shows the Episodes; the
-    # recap pages still answer but no longer have an entry point.
     episode_list = episode_service.episode_cards(db) if section == ADVENTURE_KEY else []
     return render(
         request,

@@ -8,9 +8,7 @@ set, the people of its source, computed at RENDER time so they follow every othe
   NPCs of that owner, compared through `_World.owner_of` (an app organisation carrying the WA
   article as `wa_article_id` is the same owner);
 - a character: the relations of that character's dossier (only `relation_categories` when
-  given), in dossier category order;
-- a session: the people of that Session Recap who appear in no earlier recap, in order of
-  first appearance.
+  given), in dossier category order.
 Members marked `excluded` are taken out. A World Anvil person with an NPC sheet is ONE person;
 player characters are never members. Order: derived people first (heads, then the hierarchy,
 then natural name order for a place or an organisation), then the explicit members in the
@@ -33,8 +31,6 @@ from app.models import (
     PersonGroup,
     PlaceOccupant,
     Position,
-    RecapMoment,
-    SessionRecap,
     WaArticle,
 )
 from app.services import person_tags
@@ -269,31 +265,9 @@ def _character_people(people: _People, group: PersonGroup) -> list[Identity]:
     return found
 
 
-def _session_people(people: _People, number: int, recaps: list[SessionRecap]) -> list[Identity]:
-    earlier: set[Identity] = set()
-    found: list[Identity] = []
-    for recap in recaps:
-        if recap.number > number:
-            break
-        for moment in recap.moments:
-            for person in moment.people:
-                if person.character_id is not None:
-                    continue
-                who = people.identity(person.npc_id, person.wa_article_id)
-                if who is None:
-                    continue
-                if recap.number < number:
-                    earlier.add(who)
-                elif who not in earlier and who not in found:
-                    found.append(who)
-    return found
-
-
-def _derived(people: _People, group: PersonGroup, recaps: list[SessionRecap]) -> list[Identity]:
+def _derived(people: _People, group: PersonGroup) -> list[Identity]:
     if not group.derive:
         return []
-    if group.session_number is not None:
-        return _session_people(people, group.session_number, recaps)
     if group.character_id is not None:
         return _character_people(people, group)
     if group.place_id is not None:
@@ -328,15 +302,10 @@ def _source(people: _People, group: PersonGroup) -> tuple[str, str | None]:
         if character.main_article_id:
             return character.name, f"/mj/articles/{character.main_article_id}#relations"
         return character.name, f"/mj/personnages/{character.id}"
-    if group.session_number is not None:
-        number = group.session_number
-        return f"Session {number} recap", f"/mj/aventure/sessions/{number}"
     return "", None
 
 
-def group_members(
-    people: _People, group: PersonGroup, recaps: list[SessionRecap]
-) -> list[tuple[Identity, str]]:
+def group_members(people: _People, group: PersonGroup) -> list[tuple[Identity, str]]:
     """The people of one group in page order, each with the note of the file (if any)."""
     excluded = {
         who
@@ -356,7 +325,7 @@ def group_members(
         explicit.append(who)
         notes[who] = member.note
     ordered: list[Identity] = []
-    for who in [*_derived(people, group, recaps), *explicit]:
+    for who in [*_derived(people, group), *explicit]:
         if who not in excluded and who not in ordered:
             ordered.append(who)
     return [(who, notes.get(who, "")) for who in ordered]
@@ -374,14 +343,7 @@ def dm_menu(db: Session) -> list[GroupSection]:
     if not groups:
         return []
     people = _People(db)
-    recaps = list(
-        db.scalars(
-            select(SessionRecap)
-            .options(selectinload(SessionRecap.moments).selectinload(RecapMoment.people))
-            .order_by(SessionRecap.number)
-        )
-    )
-    members = {group.id: group_members(people, group, recaps) for group in groups}
+    members = {group.id: group_members(people, group) for group in groups}
     wa_ids = {value for rows in members.values() for (kind, value), _ in rows if kind == "wa"}
     wa_ids |= {npc.wa_article_id for npc in people.npcs.values() if npc.wa_article_id}
     wa_ids |= {group.wa_organisation_id for group in groups if group.wa_organisation_id}

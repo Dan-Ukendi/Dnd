@@ -1,5 +1,6 @@
-{# A place's Display text on the TV, in the style of a Session Recap screen. Reads only the
-   place's name, its parent's name, its Display text and its pinned look: never a secret. #}
+{# A place's Display text on the TV. Reads only the place's name, its parent's name, its Display
+   text and its pinned look: never a secret. The `display-recap*` class names are kept from the
+   former Session Recap screen, whose layout this screen reuses (scenes.css). #}
 {% set board = state.place %}
 {% if board.image_url %}
 <figure class="display__slide is-active display-recap display-recap--image display-place display-recap--{{ board.size }}" data-slide data-src="{{ board.image_url }}">

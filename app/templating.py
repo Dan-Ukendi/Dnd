@@ -44,7 +44,7 @@ STATIC_DIR = APP_DIR / "static"
 
 # The one place to bump after a CSS / JS change: templates read it as the Jinja global of the same
 # name and `/sw.js` substitutes it for `__ASSET_VERSION__` (cache name and precache URLs).
-ASSET_VERSION = "56"
+ASSET_VERSION = "57"
 DISPLAY_TIMEZONE = ZoneInfo("Europe/Paris")
 FLASH_SESSION_KEY = "flash"
 

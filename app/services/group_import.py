@@ -5,8 +5,8 @@ Characters section under one heading of the DM's « People by Connection » menu
 campaign, a place, a backstory, an organisation, a city or realm, a period of history.
 
 The import is all-or-nothing and idempotent by `key` (created / updated / unchanged): every
-problem of the whole run (unknown key, unknown person, place, organisation, character or session)
-is reported in ONE error and nothing is written. A group whose `source_file` is one of the files
+problem of the whole run (unknown key, unknown person, place, organisation or character) is
+reported in ONE error and nothing is written. A group whose `source_file` is one of the files
 of the run but whose key is no longer in that file is deleted (the file is the truth for its own
 groups); groups of other files are never touched. Everything is DM only (`visibility = "mj"`).
 """
@@ -31,7 +31,6 @@ from app.models import (
     PersonGroup,
     PersonGroupMember,
     Place,
-    SessionRecap,
     WaArticle,
 )
 from app.services.imports import ImportLine
@@ -49,7 +48,6 @@ GROUP_KEYS = frozenset(
         "organisation_key",
         "organisation",
         "character",
-        "session",
         "derive",
         "relation_categories",
         "members",
@@ -59,7 +57,7 @@ GROUP_KEYS = frozenset(
 )
 MEMBER_KEYS = frozenset({"npc", "article", "article_id", "note"})
 EXCLUDE_KEYS = frozenset({"npc", "article", "article_id"})
-SOURCE_KEYS = ("place", "organisation_key", "organisation", "character", "session")
+SOURCE_KEYS = ("place", "organisation_key", "organisation", "character")
 VISIBILITIES = ("mj", "joueurs")
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$")
 CATEGORY_RE = re.compile(r"^[^\n]{1,40}$")
@@ -185,11 +183,6 @@ def _source(data: dict[str, Any], where: str) -> tuple[str, Any] | None:
     if not given:
         return None
     name = given[0]
-    if name == "session":
-        number = _whole(data, "session", where, None)
-        if number is None or number <= 0:
-            raise GroupFileError(f"{where}: session must be a session number above 0")
-        return name, number
     return name, _text(data, name, where, 200, required=True)
 
 
@@ -214,8 +207,7 @@ def _group(value: object, where: str) -> GroupData:
     source = _source(data, where)
     if derive and source is None:
         raise GroupFileError(
-            f"{where}: derive needs a source (place, organisation_key, organisation, "
-            "character or session)"
+            f"{where}: derive needs a source (place, organisation_key, organisation or character)"
         )
     categories = _list(data.get("relation_categories"), f"{where}.relation_categories")
     if not all(isinstance(item, str) and CATEGORY_RE.match(item.strip()) for item in categories):
@@ -282,7 +274,6 @@ class _Index:
         self.organisations = {row.key: row for row in db.scalars(select(Organisation))}
         characters = list(db.scalars(select(Character)))
         self.characters = {_normalize(row.name): row for row in characters}
-        self.recaps = set(db.scalars(select(SessionRecap.number)))
         self.player_articles = {row.main_article_id for row in characters if row.main_article_id}
         self.player_articles |= set(
             db.scalars(
@@ -352,8 +343,6 @@ def _check_group(group: GroupData, index: _Index) -> list[str]:
                 errors.append(f"{group.where}: {error}")
         elif name == "character" and _normalize(value) not in index.characters:
             errors.append(f"{group.where}: unknown character « {value} »")
-        elif name == "session" and value not in index.recaps:
-            errors.append(f"{group.where}: no Session Recap number {value}")
     identities: dict[tuple[str, Any], str] = {}
     for label, refs in (("members", group.members), ("exclude", group.exclude)):
         for ref in refs:
@@ -377,7 +366,6 @@ def _source_values(group: GroupData, index: _Index) -> dict[str, Any]:
         "organisation_id": None,
         "wa_organisation_id": None,
         "character_id": None,
-        "session_number": None,
     }
     if group.source is None:
         return values
@@ -388,10 +376,8 @@ def _source_values(group: GroupData, index: _Index) -> dict[str, Any]:
         values["organisation_id"] = index.organisations[value].id
     elif name == "organisation":
         values["wa_organisation_id"] = index.article(value)[0].wa_id  # type: ignore[union-attr]
-    elif name == "character":
-        values["character_id"] = index.characters[_normalize(value)].id
     else:
-        values["session_number"] = value
+        values["character_id"] = index.characters[_normalize(value)].id
     return values
 
 

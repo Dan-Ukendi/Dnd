@@ -19,7 +19,6 @@ from app.models import (
     SceneImage,
 )
 from app.services import episodes as episode_service
-from app.services import recaps
 from app.services import scene_images as scenes
 from app.services.scene_images import (
     CharacterState,
@@ -140,7 +139,6 @@ def _view_key(*parts: object) -> str:
 def _strip_parts(context: dict[str, object]) -> tuple[object, ...]:
     """What the strip reads (`scenes/_now.html`), as plain values (never object reprs)."""
     state = cast("scenes.DisplayState", context["display"])
-    recap = state.recap
     place = state.place
     pending = cast("list[tuple[SceneImage, str]]", context["display_pending"])
     return (
@@ -152,9 +150,6 @@ def _strip_parts(context: dict[str, object]) -> tuple[object, ...]:
         state.entrance,
         state.scene.id if state.scene else None,
         context["display_label"],
-        (recap.number, recap.position, recap.total, recap.moment_id, recap.label, recap.thumb_url)
-        if recap
-        else None,
         (place.place_key, place.label, place.thumb_url) if place else None,
         tuple((scene.id, label) for scene, label in pending),
     )
@@ -162,7 +157,7 @@ def _strip_parts(context: dict[str, object]) -> tuple[object, ...]:
 
 def now_context(db: DbSession) -> dict[str, object]:
     """The « Now on Display » strip and the Remote read the same state (also used by the
-    Session Recap page, which shows the strip)."""
+    episode page, which shows the strip)."""
     state = scenes.display_state(db)
     context: dict[str, object] = {
         "display": state,
@@ -185,9 +180,6 @@ def _remote_context(db: DbSession) -> dict[str, object]:
         **now_context(db),
         "latest": _cards(db, done),
         "reel_count": len(scenes.reel_scenes(db)),
-        # Session Recaps lost their entry points (Episodes, release 1): the strip still
-        # shows and stops a recap that is playing, the Remote no longer starts one.
-        "session_recaps": [],
     }
     cards = cast("list[SceneCard]", context["latest"])
     context["remote_key"] = _view_key(
@@ -195,7 +187,6 @@ def _remote_context(db: DbSession) -> dict[str, object]:
         *_strip_parts(context),
         tuple((card.scene.id, card.label) for card in cards),
         context["reel_count"],
-        tuple(cast("list[tuple[int, str, int]]", context["session_recaps"])),
     )
     return context
 
@@ -924,9 +915,6 @@ def _display_headers(state: scenes.DisplayState) -> dict[str, str]:
         "X-Display-Filter": state.filter,
         "X-Display-Focus": state.focus_text,
         "X-Display-Entrance": state.entrance,
-        # « <session number>:<screen, 1-based> » while a Session Recap plays, else empty: the
-        # DM's recap presentation follows the TV with it.
-        "X-Display-Recap": f"{state.recap.number}:{state.recap.position}" if state.recap else "",
     }
 
 
@@ -1048,73 +1036,6 @@ def display_reel(
     on = valeur == "1"
     done = "Playing tonight's journey." if on else "Journey stopped."
     return _display_action(request, db, retour, done, "set_reel", on)
-
-
-# --- A Session Recap played on the Display -------------------------------------------------------
-
-RECAP_SYNC_HEADER = "x-recap-sync"
-
-
-def _recap_answer(
-    request: Request, db: DbSession, message: str, level: str, retour: str
-) -> Response:
-    """The DM's recap presentation posts in the background (header `X-Recap-Sync: 1`): 204 with
-    the new position; otherwise the strip, the Remote or flash + 303 like every Display button."""
-    if request.headers.get(RECAP_SYNC_HEADER) == "1":
-        state = scenes.display_state(db)
-        status = 204 if level == "success" else 409
-        return Response(status_code=status, headers=_display_headers(state))
-    return _display_answer(request, db, message, level, retour, "/mj/display/telecommande")
-
-
-@dm_router.post("/display/recap")
-def display_recap(
-    request: Request,
-    db: DbSession,
-    dm: CurrentDm,
-    numero: Annotated[int, Form(ge=1, le=9999)],
-    ecran: Annotated[int, Form(ge=1, le=10000)] = 1,
-    retour: Retour = "",
-) -> Response:
-    """Play the Session Recap `numero` on the Display at screen `ecran` (1-based), or jump there."""
-    recap = recaps.get_recap(db, numero)
-    if recap is None:
-        raise HTTPException(status_code=404)
-    index = scenes.show_recap(db, recap, ecran - 1)
-    message = f"On the Display: Session {recap.number}, screen {index + 1}."
-    return _recap_answer(request, db, message, "success", retour)
-
-
-def _recap_step(request: Request, db: DbSession, retour: str, delta: int) -> Response:
-    message, level = "", "success"
-    try:
-        scenes.step_recap(db, delta)
-    except SceneGenerationError as exc:
-        db.rollback()
-        message, level = exc.message, "error"
-    return _recap_answer(request, db, message, level, retour)
-
-
-@dm_router.post("/display/recap/suivant")
-def display_recap_next(
-    request: Request, db: DbSession, dm: CurrentDm, retour: Retour = ""
-) -> Response:
-    return _recap_step(request, db, retour, 1)
-
-
-@dm_router.post("/display/recap/precedent")
-def display_recap_back(
-    request: Request, db: DbSession, dm: CurrentDm, retour: Retour = ""
-) -> Response:
-    return _recap_step(request, db, retour, -1)
-
-
-@dm_router.post("/display/recap/arreter")
-def display_recap_stop(
-    request: Request, db: DbSession, dm: CurrentDm, retour: Retour = ""
-) -> Response:
-    scenes.stop_recap(db)
-    return _recap_answer(request, db, "Session Recap stopped on the Display.", "success", retour)
 
 
 # --- A place's Display text played on the Display -------------------------------------------------

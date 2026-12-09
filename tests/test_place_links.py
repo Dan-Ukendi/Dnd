@@ -10,12 +10,11 @@ from app.models import (
     Npc,
     Organisation,
     PlaceOccupant,
-    RecapParticipant,
     Role,
     TimelineEvent,
 )
 from app.models import Place as PlaceRow
-from app.services import dossiers, recaps
+from app.services import dossiers
 from app.services import scene_images as si
 from app.services.access import dm_render_context
 from app.services.place_links import PlaceResolver
@@ -93,48 +92,13 @@ def test_player_gets_text_for_a_hidden_place_and_a_link_for_a_reachable_one(db: 
     assert resolver.resolve("Shared Town").href == "/joueur/lieux/town"
 
 
-def _recap_with_place(db: Session, place_name: str, player=None):
-    recap = recaps.create_recap(db, 7, "Test")
-    moment = recaps.add_moment(db, recap, "Scene")
-    moment.place_name = place_name
-    if player is not None:
-        character = make_character(db, "Zed Test", player)
-        recap.participants.append(
-            RecapParticipant(position=1, character_id=character.id, label="Zed")
-        )
-        recaps.set_visibility(db, recap, "joueurs")
-    db.commit()
-    return recap
-
-
-def test_recap_page_links_a_moment_place_by_name_for_the_dm(
-    db: Session, client: TestClient
-) -> None:
-    make_user(db, "maitre", Role.DM)
-    _place(db, "the-tavern", "The Tavern")
-    _recap_with_place(db, "The Tavern")
-    login(client, "maitre")
-    html = client.get("/mj/aventure/sessions/7").text
-    assert '<a href="/mj/lieux/the-tavern">The Tavern</a>' in html
-
-
-def test_recap_page_for_a_player_keeps_a_hidden_place_as_text(
-    db: Session, client: TestClient
-) -> None:
-    player = make_user(db, "zed", Role.PLAYER)
-    _place(db, "the-tavern", "The Tavern")
-    _recap_with_place(db, "The Tavern", player)
-    login(client, "zed")
-    html = client.get("/joueur/aventure/sessions/7").text
-    assert "The Tavern" in html
-    assert "/lieux/the-tavern" not in html
-
-
 def test_tv_screen_has_no_link(db: Session, client: TestClient) -> None:
     make_user(db, "maitre", Role.DM)
     _place(db, "the-tavern", "The Tavern")
-    recap = _recap_with_place(db, "The Tavern")
-    si.show_recap(db, recap, 0)
+    tavern = _place(db, "the-tavern-yard", "The Tavern Yard")
+    tavern.display_text = "The Tavern stands across the yard."
+    db.commit()
+    si.show_place(db, tavern)
     login(client, "maitre")
     html = client.get("/mj/display/etat").text
     assert "The Tavern" in html

@@ -18,10 +18,7 @@ from app.models import (
     Npc,
     PersonGroup,
     PersonGroupMember,
-    RecapMoment,
-    RecapMomentPerson,
     Role,
-    SessionRecap,
     WaArticle,
 )
 from app.services import person_groups
@@ -143,35 +140,6 @@ def world(db: Session) -> dict[str, Any]:
                 wa_article_id=wa_id,
             )
         )
-    recaps = {
-        1: [
-            [("character", alice_character.id), ("npc", npc["mirelle"].id)],
-            [("wa", tobias.wa_id)],
-        ],
-        2: [
-            [("wa", tobias.wa_id), ("npc", npc["hobb"].id)],
-            [("wa", npc["mirelle"].wa_article_id), ("character", alice_character.id)],
-            [("npc", npc["anouk"].id)],
-        ],
-    }
-    for number, moments in recaps.items():
-        recap = SessionRecap(number=number, title=f"Séance {number}")
-        db.add(recap)
-        db.flush()
-        for position, people in enumerate(moments, start=1):
-            moment = RecapMoment(recap_id=recap.id, position=position, title=f"Scène {position}")
-            db.add(moment)
-            db.flush()
-            for rank, (kind, value) in enumerate(people):
-                db.add(
-                    RecapMomentPerson(
-                        moment_id=moment.id,
-                        position=rank,
-                        character_id=value if kind == "character" else None,
-                        npc_id=value if kind == "npc" else None,
-                        wa_article_id=value if kind == "wa" else None,
-                    )
-                )
     db.commit()
     db.expire_all()
     return {"alice": alice_character}
@@ -218,8 +186,7 @@ key = "seance-2"
 name = "Rencontrés à la séance 2"
 kind = "arc"
 position = 11
-session = 2
-derive = true
+members = [{ npc = "hobb" }, { npc = "anouk" }]
 
 [[groups]]
 key = "anciens"
@@ -279,8 +246,7 @@ members = [{ npc = "fantome" }, { article = "Personne" }]
 key = "groupe-deux"
 name = "Deux"
 kind = "arc"
-session = 9
-derive = true
+members = [{ npc = "hobb" }]
 exclude = [{ npc = "spectre" }]
 
 [[groups]]
@@ -297,7 +263,6 @@ derive = true
         "unknown place « nulle-part »",
         "unknown npc « fantome »",
         "unknown article « Personne »",
-        "no Session Recap number 9",
         "unknown npc « spectre »",
         "unknown character « Inconnue »",
     ):
@@ -310,7 +275,8 @@ derive = true
     [
         ('kind = "arc"\nmembers = [{ npc = "hobb" }]\ncolor = "red"', "unknown key.s. color"),
         ('kind = "secte"\nmembers = [{ npc = "hobb" }]', "kind must be one of"),
-        ('kind = "arc"\nsession = 1\nplace = "val-brumeux"\nderive = true', "at most one of"),
+        ('kind = "arc"\ncharacter = "A"\nplace = "p"\nderive = true', "at most one of"),
+        ('kind = "arc"\nsession = 1\nderive = true', "unknown key.s. session"),
         ('kind = "arc"\nderive = true', "derive needs a source"),
         ('kind = "arc"', "give members"),
         ('kind = "arc"\nmembers = [{ npc = "hobb", article = "Tobias" }]', "exactly one of"),
@@ -375,11 +341,10 @@ def test_character_derivation_by_category_without_player_characters_or_excluded(
     assert _members(db)["passe-d-alice"] == ["Veyra", "Zeph"]
 
 
-def test_session_derivation_keeps_first_appearances_only(
+def test_a_group_without_source_lists_its_members_only(
     db: Session, world: dict[str, Any], tmp_path: Path
 ) -> None:
     _import(db, _write(tmp_path))
-    # Tobias and Mirelle (NPC sheet of a WA person: one person) were already in session 1.
     assert _members(db)["seance-2"] == ["Hobb", "Anouk"]
 
 
@@ -493,5 +458,5 @@ def test_character_without_article_links_to_its_page(
     assert backstory.source_label == "Alice"
     assert backstory.source_href == f"/mj/articles/{alice.main_article_id}#relations"
     session = next(group for block in menu for group in block.groups if group.key == "seance-2")
-    assert session.source_href == "/mj/aventure/sessions/2"
+    assert session.source_href is None and session.source_label == ""
     assert db.scalar(select(WaArticle).where(WaArticle.title == "Tobias")) is not None

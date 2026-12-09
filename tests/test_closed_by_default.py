@@ -31,7 +31,7 @@ from app.models import (
     Position,
     Role,
 )
-from app.services import monsters, recaps
+from app.services import monsters
 from app.services import scene_images as si
 from app.services.dossiers import import_dossier
 from app.services.lore_import import import_lore, load_lore_file
@@ -52,7 +52,7 @@ APP_JS = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
 
 @dataclass(frozen=True)
 class Page:
-    path: str  # may hold {scene}, {character}, {article}, {monster}, {encounter}, {recap}, {story}
+    path: str  # may hold {scene}, {character}, {article}, {monster}, {encounter}, {story}
     player: bool = False  # True: fetched as the player « lilith »
 
 
@@ -82,9 +82,7 @@ PAGES: list[Page] = [
     Page("/mj/monstres"),
     Page("/mj/monstres/{monster}"),
     Page("/mj/rencontres/{encounter}"),
-    # Session Recaps, shops
-    Page("/mj/aventure/sessions"),
-    Page("/mj/aventure/sessions/{recap}"),
+    # Shops
     Page("/mj/boutiques"),
     # Player
     Page("/joueur/actions", player=True),
@@ -166,8 +164,6 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
     encounter = monsters.create_encounter(db, "Bog Ambush")
     monsters.add_monsters(db, encounter, lurker, 2)
     seed_timeline(db)  # chronology events, so the filter panel shows
-    recap = recaps.create_recap(db, 1, "The Salt Road")
-    recaps.add_moment(db, recap, "At the gate")
     db.commit()
     story = _seed_team3(db, tmp_path, world)
     episode = Episode(number=1, title="The Test Road", journal="We walked.", gm_notes="Hidden.")
@@ -185,7 +181,6 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
         "article": main.wa_id,
         "monster": lurker.key,
         "encounter": encounter.id,
-        "recap": recap.number,
     }
 
 

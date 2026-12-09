@@ -102,14 +102,6 @@ def test_encounter_pick_brings_the_sheet_into_view() -> None:
     assert "data-creature-pick" in play and 'tabindex="-1" data-creature-heading' in play
 
 
-def test_recap_tv_sync_retries_and_serialises() -> None:
-    start = APP_JS.index("(function initRecap()")
-    block = APP_JS[start : APP_JS.index("})();", start)]
-    assert "async function tvSend" in block and "attempt < 2" in block
-    assert "tvQueue = tvQueue.then" in block and "setLinked(false, true)" in block
-    assert "const content = moved ?" in block
-
-
 # --- Scenes home, archives, scene page --------------------------------------------------------
 
 

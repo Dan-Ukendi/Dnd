@@ -187,7 +187,7 @@ def test_key_changes_with_the_text_and_the_pinned_look(db: Session, client: Test
     assert db.get(PlaceVisual, gate.id).reference_image_id == scene.id
 
 
-def test_priority_with_scenes_recap_reel_clear_and_curtain(db: Session, client: TestClient) -> None:
+def test_priority_with_scenes_reel_clear_and_curtain(db: Session, client: TestClient) -> None:
     _city, gate = _world(db)
     scene = _done_scene(db)
     login(client, "maitre")
@@ -221,14 +221,16 @@ def test_priority_with_scenes_recap_reel_clear_and_curtain(db: Session, client: 
     assert _tv(client)[1]["x-display-key"] == "generic"
 
 
-def test_show_place_starts_a_clean_stage_over_a_recap(db: Session) -> None:
+def test_show_place_starts_a_clean_stage_over_the_reel(db: Session) -> None:
     _city, gate = _world(db)
     row = si._settings_row(db)
-    row.display_recap_index = 3
+    row.display_reel = True
+    row.display_curtain = True
     db.commit()
     si.show_place(db, gate)
     state = si.display_state(db)
     assert state.mode == "place" and state.place is not None
     assert state.place.title == "The Gate" and state.place.eyebrow == "The City"
     assert state.place.label == "The Gate · The City"
-    assert db.get(SceneSettings, 1).display_recap_index == 0
+    row = db.get(SceneSettings, 1)
+    assert not row.display_reel and not row.display_curtain

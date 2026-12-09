@@ -24,13 +24,13 @@
   <div class="episode-main">
     <section class="episode-journal" aria-labelledby="episode-journal-title">
       <h2 class="panel__title" id="episode-journal-title">Session Journal</h2>
-      <div class="episode-journal__text recap-text">{{ page.journal }}</div>
+      <div class="episode-journal__text episode-text">{{ page.journal }}</div>
       <p class="desk-hint">Written in <code>source/episodes/{{ episode.source_file or ("episode-" ~ episode.number ~ ".toml") }}</code>: edit the file and run <code>import-episodes</code> to change the text.</p>
     </section>
     {% if page.gm_notes %}
     <details class="episode-fold episode-gm panel--gm">
       <summary>DM Notes</summary>
-      <div class="recap-text">{{ page.gm_notes }}</div>
+      <div class="episode-text">{{ page.gm_notes }}</div>
     </details>
     {% endif %}
   </div>

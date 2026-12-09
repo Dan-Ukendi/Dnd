@@ -2405,10 +2405,11 @@ a.place-row__go:focus-visible,
 
 
 /* ---------------------------------------------------------------------------------------------
-   A Session Recap played on the TV Display (mode "recap", scenes/_display_recap.html): one
-   moment per stage, read from a sofa. Sizes follow the screen height (--u = 1vh on a 16:9 TV,
-   less on a narrower window); the text gets smaller as it grows (classes s, m, l, xl, xxl) and
-   never scrolls: the TV cannot.
+   A composed text screen on the TV Display: a place's Display text (mode "place",
+   scenes/_display_place.html), read from a sofa. The `display-recap*` names come from the former
+   Session Recap screen this layout was made for; they are kept as is. Sizes follow the screen
+   height (--u = 1vh on a 16:9 TV, less on a narrower window); the text gets smaller as it grows
+   (classes s, m, l, xl, xxl, `scene_images.screen_size`) and never scrolls: the TV cannot.
    --------------------------------------------------------------------------------------------- */
 
 .display-recap {
@@ -2470,68 +2471,6 @@ a.place-row__go:focus-visible,
 
 .display-recap .display__rule {
   flex: none;
-}
-
-.display-recap__people {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: calc(var(--u) * 1.4) calc(var(--u) * 3.2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.display-recap__person {
-  display: grid;
-  justify-items: center;
-  gap: calc(var(--u) * 0.8);
-  width: calc(var(--u) * 17);
-}
-
-.display-recap__portrait,
-.display-recap__initial {
-  width: calc(var(--u) * 12);
-  height: calc(var(--u) * 12);
-  border: 2px solid var(--gold-line);
-  border-radius: 50%;
-  box-shadow: 0 0 28px rgba(0, 0, 0, 0.6);
-}
-
-.display-recap__portrait {
-  object-fit: cover;
-  object-position: 50% 22%;
-}
-
-.display-recap__initial {
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle at 50% 35%, var(--ebony-3), var(--ebony-1));
-  font-family: var(--font-display);
-  font-size: calc(var(--u) * 5);
-  color: var(--gold);
-}
-
-.display-recap__name {
-  max-width: 100%;
-  overflow: hidden;
-  font-family: var(--font-display);
-  font-size: calc(var(--u) * 2.1);
-  letter-spacing: 0.05em;
-  line-height: 1.2;
-  color: var(--parchment);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.display-recap--l .display-recap__portrait,
-.display-recap--l .display-recap__initial,
-.display-recap--xl .display-recap__portrait,
-.display-recap--xl .display-recap__initial,
-.display-recap--xxl .display-recap__portrait,
-.display-recap--xxl .display-recap__initial {
-  width: calc(var(--u) * 8.5);
-  height: calc(var(--u) * 8.5);
 }
 
 .display-recap__text {
@@ -2602,159 +2541,6 @@ a.place-row__go:focus-visible,
   max-width: min(100%, 44em);
 }
 
-.display-recap--image .display-recap__people {
-  justify-content: flex-start;
-  gap: calc(var(--u) * 1.6);
-}
-
-.display-recap--image .display-recap__person {
-  display: flex;
-  align-items: center;
-  width: auto;
-  gap: calc(var(--u) * 1);
-}
-
-.display-recap--image .display-recap__portrait,
-.display-recap--image .display-recap__initial {
-  width: calc(var(--u) * 6);
-  height: calc(var(--u) * 6);
-  font-size: calc(var(--u) * 2.6);
-}
-
-/* The end screen: loot and open threads, two columns. */
-.display-recap--end .display-recap__sheet {
-  justify-content: flex-start;
-  padding-top: calc(var(--u) * 2);
-}
-
-.display-recap--end .display-recap__title {
-  font-size: calc(var(--u) * 6);
-}
-
-.display-recap--end {
-  --recap-text: calc(var(--u) * 3.3);
-}
-
-.display-recap--end.display-recap--m { --recap-text: calc(var(--u) * 2.8); }
-.display-recap--end.display-recap--l { --recap-text: calc(var(--u) * 2.4); }
-.display-recap--end.display-recap--xl { --recap-text: calc(var(--u) * 2.05); }
-.display-recap--end.display-recap--xxl { --recap-text: calc(var(--u) * 1.75); }
-
-.display-recap__columns {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 5vw;
-  width: 100%;
-  min-height: 0;
-  overflow: hidden;
-  text-align: left;
-}
-
-.display-recap__list {
-  min-width: 0;
-}
-
-.display-recap__heading {
-  margin: 0 0 calc(var(--u) * 1.4);
-  padding-bottom: calc(var(--u) * 0.8);
-  border-bottom: 1px solid var(--gold-line);
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: calc(var(--u) * 3);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--gold);
-}
-
-.display-recap__list ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.display-recap__line {
-  position: relative;
-  margin: 0 0 0.5em;
-  padding-left: 1.1em;
-  font-size: var(--recap-text);
-  line-height: 1.32;
-}
-
-.display-recap__line::before {
-  content: "";
-  position: absolute;
-  left: 0.1em;
-  top: 0.55em;
-  width: 0.38em;
-  height: 0.38em;
-  background: var(--gold);
-  transform: rotate(45deg);
-}
-
-.display-recap__line p {
-  display: inline;
-  margin: 0;
-}
-
-.display-recap__line--resolved {
-  color: var(--parchment-dim);
-}
-
-.display-recap__resolved {
-  font-family: var(--font-display);
-  font-size: 0.6em;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--gold);
-}
-
-/* Discreet progress: « 3 / 16 » in the corner and a hairline along the bottom edge. */
-.display-recap__progress {
-  position: absolute;
-  top: calc(var(--u) * 3.2);
-  right: 4vw;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: calc(var(--u) * 2.2);
-  letter-spacing: 0.12em;
-  color: var(--parchment-dim);
-  opacity: 0.8;
-}
-
-.display-recap__meter {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  height: calc(var(--u) * 0.5);
-  border: 0;
-  background: rgba(201, 162, 75, 0.12);
-  appearance: none;
-}
-
-.display-recap__meter::-webkit-progress-bar {
-  background: rgba(201, 162, 75, 0.12);
-}
-
-.display-recap__meter::-webkit-progress-value {
-  background: var(--gold);
-}
-
-.display-recap__meter::-moz-progress-bar {
-  background: var(--gold);
-}
-
-.display-recap .visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .display-recap--plain .display-recap__sheet {
   animation: display-recap-rise 1.4s var(--ease) 0.3s both;
 }
@@ -2778,7 +2564,7 @@ a.place-row__go:focus-visible,
   }
 }
 
-/* Remote and strip while a Session Recap plays on the Display. */
+/* Remote: thumbnail of the pinned look while a place's Display text is on the TV. */
 .remote__recap-thumb {
   display: block;
   width: 100%;
@@ -2969,6 +2755,69 @@ a.place-row__go:focus-visible,
   .episode-scenes__list {
     padding: 0;
   }
+}
+/* The Episodes shelf (Adventure section, list page) and the journal text. */
+.episode-shelf {
+  margin: 0 0 2rem;
+}
+
+.episode-shelf__list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .episode-shelf__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.episode-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--ebony-2), var(--ebony-1));
+}
+
+.episode-card__link {
+  display: grid;
+  flex: 1;
+  gap: 0.2rem;
+  min-width: 0;
+  color: var(--parchment);
+  text-decoration: none;
+}
+
+.episode-card__link:hover .episode-card__title,
+.episode-card__link:focus-visible .episode-card__title {
+  color: var(--gold-bright);
+}
+
+.episode-card__eyebrow {
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.episode-card__title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.episode-card .pill {
+  justify-self: start;
+}
+
+.episode-text p {
+  margin: 0 0 0.75rem;
 }
 /* ===== end: Episodes ===== */
 

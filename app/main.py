@@ -35,7 +35,6 @@ from app.routes import (
     place_maps,
     play,
     player,
-    recaps,
     scenes,
     shops,
 )
@@ -264,7 +263,6 @@ def create_app() -> FastAPI:
     app.include_router(shops.dm_router)
     app.include_router(monsters.dm_router)
     app.include_router(scenes.dm_router)
-    app.include_router(recaps.dm_router)
     app.include_router(episodes.dm_router)
     app.include_router(place_maps.dm_router)
     app.include_router(place_maps.player_router)
@@ -274,7 +272,6 @@ def create_app() -> FastAPI:
     app.include_router(links.player_router)
     app.include_router(battles.player_router)
     app.include_router(shops.player_router)
-    app.include_router(recaps.player_router)
     app.include_router(player.router)
     app.include_router(play.router)
     app.include_router(shops.play_router)

@@ -1,10 +1,9 @@
-"""Episodes (release 1): import, adoption of recap pictures, DM pages, pictures, prefill, export.
+"""Episodes: import, DM pages, pictures, prefill.
 
 Invented names only. Never calls Google: generation is refused or recorded (`jobs`), and the
 autouse `no_google` fixture answers 503 to any real client.
 """
 
-import json
 from datetime import timedelta
 from pathlib import Path
 
@@ -25,10 +24,7 @@ from app.models import (
 )
 from app.services import episode_import as ei
 from app.services import episodes as episodes_service
-from app.services import recaps
 from app.services import scene_images as si
-from app.services.recap_export import export_recaps
-from app.services.recap_import import import_sessions, load_session_file
 from tests.factories import csrf_token, login, make_article, make_character, make_user
 from tests.test_scene_images import _monster, _world, png
 from tests.test_scenes_pages import _done
@@ -72,7 +68,6 @@ def _document(**changes: object) -> dict:
                     {"npc": "clerk"},
                     {"monster": "test-lurker", "label": "L'ombre"},
                 ],
-                "recap_moment": 1,
             },
             {
                 "title": "L'ombre",
@@ -82,7 +77,6 @@ def _document(**changes: object) -> dict:
                 ),
                 "pov": "Aster Vale",
                 "place_key": "vault",
-                "recap_moment": 2,
             },
         ],
     }
@@ -224,39 +218,6 @@ def test_cli_imports_a_folder(db: Session, tmp_path: Path, capsys: pytest.Captur
     assert db.scalars(select(Episode)).one().scenes[0].title == "Greffier"
     (tmp_path / "episode-1.toml").write_text('number = 1\ntitle = "x"\nbad = 1\n', encoding="utf-8")
     assert cli_main(["import-episodes", str(tmp_path)]) == 1
-
-
-# --- adoption of the recap pictures ------------------------------------------------------------
-
-
-def _recap_with_pictures(db: Session, w: dict) -> tuple[SceneImage, int]:
-    recap = recaps.create_recap(db, 1, "Recap")
-    first = recaps.add_moment(db, recap, "With a Scene Image")
-    second = recaps.add_moment(db, recap, "Bytes only")
-    picture = _done(db, w["hall"])
-    recaps.attach_scene_image(db, first, picture.id)
-    recaps.attach_image(db, second, png((10, 200, 10), (320, 180)))
-    db.refresh(second)
-    second.scene_image_id = None
-    db.commit()
-    return picture, second.id
-
-
-def test_adopt_recap_images_takes_the_scene_image_or_the_bytes_once(db: Session) -> None:
-    w = _people(db)
-    picture, _ = _recap_with_pictures(db, w)
-    lines = _import(db, adopt_recap_images=True)
-    assert [line.status for line in lines] == ["created", "adopted", "adopted"]
-    episode = db.scalars(select(Episode)).one()
-    first, second = episode.scenes
-    assert first.scene_image_id == picture.id
-    stored = db.get(SceneImage, second.scene_image_id)
-    assert stored.model == "upload" and stored.status == "done" and stored.place_id == w["room"].id
-    assert stored.caption == "L'ombre" and stored.thumbnail
-    # Already linked: untouched on the next run.
-    again = _import(db, adopt_recap_images=True)
-    assert [line.status for line in again] == ["unchanged"]
-    assert db.scalar(select(func.count()).select_from(SceneImage)) == 2
 
 
 # --- DM pages and access -----------------------------------------------------------------------
@@ -541,29 +502,6 @@ def test_generate_refused_when_not_configured(
     assert db.get(EpisodeScene, scene.id).scene_image_id is None and jobs == []
 
 
-# --- export of the recaps ----------------------------------------------------------------------
-
-
-def test_export_recaps_writes_toml_pictures_and_manifest(db: Session, tmp_path: Path) -> None:
-    w = _people(db)
-    _recap_with_pictures(db, w)
-    recap = recaps.load_recap(db, 1)
-    recap.gm_notes = SECRET
-    recaps.add_line(db, recap, "thread", "Un fil ouvert", gm_only=True)
-    db.commit()
-    result = export_recaps(db, tmp_path / "out")
-    assert (result.recaps, result.moments, result.images) == (1, 2, 2)
-    text = (tmp_path / "out" / "session-1.toml").read_text(encoding="utf-8")
-    assert SECRET in text and "gm_only = true" in text and "# visibility = mj" in text
-    manifest = json.loads((tmp_path / "out" / "manifest.json").read_text(encoding="utf-8"))
-    files = [m["file"] for m in manifest["recaps"][0]["moments"]]
-    assert files == ["moment-1-1.webp", "moment-1-2.webp"]
-    assert (tmp_path / "out" / "moment-1-2.webp").read_bytes()[:4] == b"RIFF"
-    document = load_session_file(tmp_path / "out" / "session-1.toml")
-    lines = import_sessions(db, [document], dry_run=True, replace=True)
-    assert lines[0].status == "updated"
-
-
 def test_migration_0052_downgrade_drops_the_tables(db: Session) -> None:
     from alembic import command
     from alembic.config import Config
@@ -580,3 +518,49 @@ def test_migration_0052_downgrade_drops_the_tables(db: Session) -> None:
         db.rollback()
         command.upgrade(config, "head")
     assert {"episodes", "episode_scenes"} <= set(inspect(db.get_bind()).get_table_names())
+
+
+def test_the_old_recap_moment_key_is_refused(db: Session) -> None:
+    _people(db)
+    document = _document()
+    document["scenes"][0]["recap_moment"] = 1
+    with pytest.raises(ei.EpisodeFileError, match="recap_moment"):
+        _import(db, document)
+
+
+def test_migration_0054_drops_the_session_recaps_and_downgrade_restores_them(db: Session) -> None:
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import inspect
+
+    recap_tables = {
+        "session_recaps",
+        "recap_participants",
+        "recap_moments",
+        "recap_moment_people",
+        "recap_lines",
+    }
+    config = Config("alembic.ini")
+    config.attributes["configure_logger"] = False
+    bind = db.get_bind()
+    assert not recap_tables & set(inspect(bind).get_table_names())
+    db.rollback()
+    command.downgrade(config, "0053")
+    try:
+        inspector = inspect(bind)
+        assert recap_tables <= set(inspector.get_table_names())
+        columns = {column["name"] for column in inspector.get_columns("scene_settings")}
+        assert {"display_recap_id", "display_recap_index"} <= columns
+        keys = {fk["name"] for fk in inspector.get_foreign_keys("scene_settings")}
+        assert "fk_scene_settings_display_recap_id" in keys
+        checks = {check["name"] for check in inspector.get_check_constraints("scene_settings")}
+        assert "ck_scene_settings_recap_index" in checks
+        group_columns = {column["name"] for column in inspector.get_columns("person_groups")}
+        assert "session_number" in group_columns
+    finally:
+        db.rollback()
+        command.upgrade(config, "head")
+    inspector = inspect(bind)
+    assert not recap_tables & set(inspector.get_table_names())
+    columns = {column["name"] for column in inspector.get_columns("scene_settings")}
+    assert not {"display_recap_id", "display_recap_index"} & columns

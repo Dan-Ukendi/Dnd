@@ -11,7 +11,6 @@ Known limits (2026-12-09):
 - Free-text links are NOT covered: dossier event places, people and organisations, and
   timeline event places are names resolved at render time (`place_links.PlaceResolver`),
   not stored links; reversing them means resolving every event of the campaign per page.
-- Session Recaps are not covered on purpose (no entry point any more, removal pending).
 - People groups: only the group SOURCE (place, organisation) and EXPLICIT member rows count;
   derived membership is computed at render time by `person_groups` and is not recomputed here.
 """

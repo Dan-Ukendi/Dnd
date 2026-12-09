@@ -135,12 +135,12 @@ def test_prompt_sections_order_and_inheritance(db: Session) -> None:
     w = _world(db)
     prompt = build_prompt(db, w["hall"], "You stand at the counter.", [], [w["own"], w["fallback"]])
     text = prompt.text
-    assert text.startswith("Paint one illustration for a tabletop role-playing game")
-    assert "a single wide 16:9 cinematic view" in text
+    assert text.startswith("Create one photorealistic cinematic film still")
+    assert "a single wide 16:9 view" in text
     positions = [
         text.index(h)
         for h in (
-            "Paint one illustration",
+            "Create one photorealistic cinematic film still",
             "MOMENT (written by the game master in French",
             "LOCATION: Test Hall",
             "WIDER SETTING (context for materials",
@@ -343,12 +343,12 @@ def test_image_order_pinned_place_then_npc_and_caps(db: Session) -> None:
     assert [i.role for i in prompt.images] == ["character", "place", "npc"]
     assert prompt.images[1].data == b"WEBPBYTES"
     assert (
-        "Reference image 2 is an earlier painting of this place: keep its architecture, layout, "
+        "Reference image 2 is an earlier picture of this place: keep its architecture, layout, "
         "furniture and colours; the people, the camera position and the moment may change."
     ) in prompt.text
     assert (
         "Reference image 3 shows Clerk Orm: use it for the face, hair and clothing only; ignore "
-        "its drawing style, its background and any writing or frame on it."
+        "its rendering style, its background and any writing or frame on it."
     ) in prompt.text
 
 
@@ -680,7 +680,7 @@ def test_next_beat_uses_the_previous_image_instead_of_the_pinned_look(db: Sessio
         "Reference image 1 is the previous moment of this same scene: keep this room and these "
         "people as shown; only the moment changes."
     ) in prompt.text
-    assert "earlier painting of this place" not in prompt.text
+    assert "earlier picture of this place" not in prompt.text
 
 
 def test_helpers(db: Session) -> None:

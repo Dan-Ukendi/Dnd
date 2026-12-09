@@ -42,12 +42,11 @@ from app.models import (
     SceneImage,
     SceneSettings,
     SceneShowing,
-    SessionRecap,
     User,
+    WaImage,
     utcnow,
 )
-from app.services.recaps import RecapScreen, recap_screen, screen_render_context, screen_size
-from app.worldanvil.bbcode import render_text_blocks
+from app.worldanvil.bbcode import ImageRef, RenderContext, render_text_blocks
 
 logger = logging.getLogger(__name__)
 
@@ -93,9 +92,6 @@ ERROR_MESSAGES = {
     "no_later": "Nothing later was shown tonight.",
     "reel_empty": "Nothing was shown on the Display tonight.",
     "nothing_shown": "No scene is on the Display.",
-    "recap_not_playing": "No Session Recap is playing on the Display.",
-    "recap_first": "This is the first screen of the session.",
-    "recap_last": "This is the last screen of the session.",
     "no_display_text": "This place has no Display text to show.",
     "bad_value": "That choice does not exist.",
     "description_missing": "Describe the place to map.",
@@ -413,10 +409,10 @@ def extras_of(scene: SceneImage) -> list[SceneExtra]:
 # --- Prompt ---------------------------------------------------------------------------------
 
 TASK = (
-    "Paint one illustration for a tabletop role-playing game, shown full-screen on a television: "
-    "a single wide {ratio} cinematic view of the location described below, at the moment "
-    "described below, with the listed people in it. The place is the subject as much as the "
-    "people: show enough of it to recognise it."
+    "Create one photorealistic cinematic film still, a frame from a live-action fantasy film, "
+    "shown full-screen on a television: a single wide {ratio} view of the location described "
+    "below, at the moment described below, with the listed people in it. The place is the "
+    "subject as much as the people: show enough of it to recognise it."
 )
 MOMENT_HEADER = (
     "MOMENT (written by the game master in French, addressed to the players: « vous » means the "
@@ -426,10 +422,10 @@ MOMENT_HEADER = (
 EMPTY_MOMENT = "The player characters have just arrived and are looking at the place."
 CHILDREN_HEADER = (
     "Parts of this place that may show in the background, only if the view allows it (do not "
-    "draw them all):"
+    "show them all):"
 )
 PINNED_LINE = (
-    "Reference image {n} is an earlier painting of this place: keep its architecture, layout, "
+    "Reference image {n} is an earlier picture of this place: keep its architecture, layout, "
     "furniture and colours; the people, the camera position and the moment may change."
 )
 NEXT_BEAT_LINE = (
@@ -437,28 +433,29 @@ NEXT_BEAT_LINE = (
     "people as shown; only the moment changes."
 )
 SETTING_HEADER = (
-    "WIDER SETTING (context for materials, colours and light only; do not draw things from "
+    "WIDER SETTING (context for materials, colours and light only; do not show things from "
     "these lines that the location itself does not mention)"
 )
 CHARACTERS_HEADER = (
     "PLAYER CHARACTERS (the heroes of the scene: place them as the MOMENT says; if it does not "
     "say, in the foreground or near middle ground, in three-quarter view, faces visible, as they "
-    "face the place; all of them fully inside the frame, none cropped at the edge; each drawn "
+    "face the place; all of them fully inside the frame, none cropped at the edge; each shown "
     "once)"
 )
 CHARACTER_REFERENCE = (
     "Reference image {n} is {name}: use it for the face, the features and the horns or ears. "
     "Where it differs from the text written above (skin colour, haircut, clothing, worn "
-    "items), the written text wins. Redraw the pose, the expression and the lighting to fit "
+    "items), the written text wins. Give the pose, the expression and the lighting that fit "
     "this scene."
 )
 PEOPLE_HEADER = (
     "OTHER PEOPLE PRESENT (inhabitants of the place; smaller in the frame than the player "
-    "characters unless the MOMENT is about them; groups are background figures, loosely painted)"
+    "characters unless the MOMENT is about them; groups are background figures, softly out "
+    "of focus)"
 )
 NPC_REFERENCE = (
     "Reference image {n} shows {label}: use it for the face, hair and clothing only; ignore its "
-    "drawing style, its background and any writing or frame on it."
+    "rendering style, its background and any writing or frame on it."
 )
 NOBODY = "Nobody is in view: the place is empty."
 # The item a player character may hold: sent only with the « weapon » state of that scene.
@@ -470,7 +467,7 @@ EMPTY_HANDS_LINE = "{name}'s hands are empty: no weapon in hand."
 EXTRA_NPC_MARK = " (central to this moment)"
 EXTRA_NOTE_LINE = "In this scene: {note}"
 CREATURES_HEADER = (
-    "CREATURES PRESENT (monsters of the scene: draw exactly the number given for each, at the "
+    "CREATURES PRESENT (monsters of the scene: show exactly the number given for each, at the "
     "size stated, placed as the MOMENT says)"
 )
 MONSTER_COUNT = "{count} of them"
@@ -492,18 +489,19 @@ RULE_RESEMBLANCE = (
     "features) and match the text written about them (skin colour, hair, clothing, worn items)."
 )
 RULE_PEOPLE = (
-    "Draw each listed person once; add no other named or prominent figure. Background crowds "
+    "Show each listed person once; add no other named or prominent figure. Background crowds "
     "only where the location or the people list mentions them."
 )
-RULE_CREATURES = "Draw each listed creature in the number given: no more and no fewer."
+RULE_CREATURES = "Show each listed creature in the number given: no more and no fewer."
 RULE_NO_WRITING = (
     "No writing of any kind in the image: no captions, titles, labels, speech bubbles, "
     "signatures, watermarks, borders, frames or interface elements. Signs, books, banners and "
     "papers carry pictures or illegible marks only."
 )
-RULE_PERIOD = "No modern objects or clothing. No photograph, no cartoon, no anime."
+RULE_PERIOD = "No modern objects or clothing. No drawing, no painting, no cartoon, no anime."
 RULE_REFERENCES = (
-    "Reference images give identity only: do not copy their background, framing, pose or lighting."
+    "Reference images give identity only: do not copy their background, framing, pose, "
+    "lighting or rendering style."
 )
 
 
@@ -1462,15 +1460,12 @@ def _settings_row(db: Session) -> SceneSettings:
 
 
 def _reset_stage(row: SceneSettings) -> None:
-    """A new picture arrives clean: no curtain, filter, spotlight, reel, Session Recap or place
-    Display text."""
+    """A new picture arrives clean: no curtain, filter, spotlight, reel or place Display text."""
     row.display_curtain = False
     row.display_filter = ""
     row.display_focus_x = None
     row.display_focus_y = None
     row.display_reel = False
-    row.display_recap_id = None
-    row.display_recap_index = 0
     row.display_place_id = None
 
 
@@ -1589,65 +1584,35 @@ def step_display(db: Session, delta: int) -> SceneImage:
     return reel[index]
 
 
-# A Session Recap played on the TV: it takes over the screen (scene, reel, curtain, filter and
-# spotlight are cleared when it starts); sending a scene image, Clear or the journey reel end it.
-# The curtain still works over it; filters and spotlight do not apply.
+# A place's Display text played on the TV (0043): one composed screen (title = place name,
+# eyebrow = parent label, the place's pinned look as backdrop when it has one). It takes over a
+# clean stage; a scene image, Clear or the reel end it. The curtain still works over it; filter
+# and spotlight do not apply.
+
+# Size class of the screen's text by its length (`.display-recap--s` ... `--xxl` in scenes.css).
+SCREEN_SIZES = ((260, "s"), (520, "m"), (1000, "l"), (2000, "xl"))
 
 
-def playing_recap(db: Session) -> tuple[SessionRecap, int] | None:
-    """The recap on the TV and its screen (clamped: a deleted moment never breaks the TV)."""
-    row = db.get(SceneSettings, 1)
-    if row is None or row.display_recap_id is None:
-        return None
-    recap = db.get(SessionRecap, row.display_recap_id)
-    if recap is None:
-        return None
-    last = len(recap.moments)  # the end screen comes after the moments
-    return recap, min(max(row.display_recap_index, 0), last)
+def screen_render_context(db: Session) -> RenderContext:
+    """Render texts for the TV: no link (nothing to click), restricted BBCode dropped as for a
+    player, only public World Anvil images."""
+    public = {
+        image.wa_id: ImageRef(image.url or "", image.title or "")
+        for image in db.scalars(
+            select(WaImage).where(WaImage.url.is_not(None), WaImage.player_visible.is_(True))
+        )
+    }
+    return RenderContext(
+        resolve_article=lambda _wa_id: None,
+        resolve_article_url=lambda _url: None,
+        resolve_image=public.get,
+        player_mode=True,
+    )
 
 
-def show_recap(db: Session, recap: SessionRecap, index: int = 0) -> int:
-    """Play the recap on the TV at this screen (0-based, clamped). Starting it takes over a
-    clean stage; moving inside the recap already playing keeps the curtain as it is."""
-    index = min(max(index, 0), len(recap.moments))
-    row = _settings_row(db)
-    if row.display_recap_id != recap.id:
-        for scene in db.scalars(select(SceneImage).where(SceneImage.on_display.is_(True))):
-            scene.on_display = False
-        _reset_stage(row)
-        row.display_recap_id = recap.id
-    row.display_recap_index = index
-    db.commit()
-    return index
-
-
-def step_recap(db: Session, delta: int) -> int:
-    """Back (-1) or Next (+1) in the recap playing on the TV."""
-    playing = playing_recap(db)
-    if playing is None:
-        raise SceneGenerationError("recap_not_playing")
-    recap, index = playing
-    target = index + delta
-    if target < 0:
-        raise SceneGenerationError("recap_first")
-    if target > len(recap.moments):
-        raise SceneGenerationError("recap_last")
-    return show_recap(db, recap, target)
-
-
-def stop_recap(db: Session) -> None:
-    """Stop the recap: the TV falls back to the idle screen (the curtain stays as it is)."""
-    row = db.get(SceneSettings, 1)
-    if row is not None:
-        row.display_recap_id = None
-        row.display_recap_index = 0
-    db.commit()
-
-
-# A place's Display text played on the TV (0043): one composed screen in the style of a Session
-# Recap screen (title = place name, eyebrow = parent label, the place's pinned look as backdrop
-# when it has one). Same priority as a recap: it takes over a clean stage; a scene image, Clear,
-# the reel or a recap end it. The curtain still works over it; filter and spotlight do not apply.
+def screen_size(length: int) -> str:
+    """Size class of a TV screen's text: the longer the text, the smaller the type."""
+    return next((size for limit, size in SCREEN_SIZES if length <= limit), "xxl")
 
 
 @dataclass
@@ -1710,7 +1675,7 @@ def playing_place(db: Session) -> Place | None:
 
 
 def show_place(db: Session, place: Place) -> None:
-    """Put the place's Display text on the TV (a clean stage: scenes off, no recap, no reel)."""
+    """Put the place's Display text on the TV (a clean stage: scenes off, no reel)."""
     if not place.display_text.strip():
         raise SceneGenerationError("no_display_text")
     row = _settings_row(db)
@@ -1831,7 +1796,7 @@ class Slide:
 
 @dataclass(frozen=True)
 class DisplayState:
-    mode: str  # "recap" | "place" | "scene" | "reel" | "idle" | "generic"
+    mode: str  # "place" | "scene" | "reel" | "idle" | "generic"
     key: str
     slides: list[Slide]
     interval: int  # seconds between slides; 0 = a still picture
@@ -1840,7 +1805,6 @@ class DisplayState:
     entrance: str
     focus: tuple[int, int] | None
     scene: SceneImage | None  # the scene flagged « on display », whatever the mode
-    recap: RecapScreen | None = None  # mode "recap": the Session Recap screen on the TV
     place: PlaceScreen | None = None  # mode "place": a place's Display text on the TV
 
     @property
@@ -1872,12 +1836,6 @@ def display_state(db: Session) -> DisplayState:
             mode, key, slides, interval, curtain, display_filter, entrance, focus, shown
         )
 
-    playing = playing_recap(db)
-    if playing is not None:
-        screen = recap_screen(db, *playing)
-        return DisplayState(
-            "recap", screen.key, [], 0, curtain, "", entrance, None, shown, recap=screen
-        )
     place = playing_place(db)
     if place is not None:
         board = place_screen(db, place)

@@ -40,12 +40,6 @@ from app.services.imports import (
 )
 from app.services.map_import import MapFileError, import_maps, load_map_file, map_files
 from app.services.monsters import import_monsters, monster_files
-from app.services.recap_import import (
-    SessionFileError,
-    import_sessions,
-    load_session_file,
-    session_files,
-)
 from app.services.scene_import import SceneError, import_scenes, load_scene_file, scene_files
 from app.services.shops import ShopError, import_shops, load_shop_file, shop_files
 from app.services.structure_import import (
@@ -357,7 +351,7 @@ def _step_shops(db: Session, files: list[Path]) -> list[ImportLine]:
 def _step_episodes(db: Session, files: list[Path]) -> list[ImportLine]:
     try:
         documents = [load_episode_file(path) for path in files]
-        return import_episodes(db, documents, dry_run=False, adopt_recap_images=False)
+        return import_episodes(db, documents, dry_run=False)
     except EpisodeFileError as exc:
         raise _StepError(str(exc)) from exc
 
@@ -497,24 +491,6 @@ def cmd_import_maps(args: argparse.Namespace) -> int:
     return status
 
 
-def cmd_import_sessions(args: argparse.Namespace) -> int:
-    files = session_files(Path(path) for path in args.paths)
-    if not files:
-        logger.error("No .toml session file found in %s", ", ".join(args.paths))
-        return 1
-    try:
-        documents = [load_session_file(path) for path in files]
-        with get_session_factory()() as db:
-            lines = import_sessions(db, documents, dry_run=args.dry_run, replace=args.replace)
-            status = _print_report(lines)
-    except SessionFileError as exc:
-        logger.error("%s", exc)
-        return 1
-    if args.dry_run:
-        print("Dry run: nothing was written")
-    return status
-
-
 def cmd_import_episodes(args: argparse.Namespace) -> int:
     files = episode_files(Path(path) for path in args.paths)
     if not files:
@@ -523,12 +499,7 @@ def cmd_import_episodes(args: argparse.Namespace) -> int:
     try:
         documents = [load_episode_file(path) for path in files]
         with get_session_factory()() as db:
-            lines = import_episodes(
-                db,
-                documents,
-                dry_run=args.dry_run,
-                adopt_recap_images=args.adopt_recap_images,
-            )
+            lines = import_episodes(db, documents, dry_run=args.dry_run)
             status = _print_report(lines)
     except EpisodeFileError as exc:
         logger.error("%s", exc)
@@ -536,19 +507,6 @@ def cmd_import_episodes(args: argparse.Namespace) -> int:
     if args.dry_run:
         print("Dry run: nothing was written")
     return status
-
-
-def cmd_export_recaps(args: argparse.Namespace) -> int:
-    from app.services.recap_export import default_folder, export_recaps
-
-    folder = Path(args.folder) if args.folder else default_folder()
-    with get_session_factory()() as db:
-        result = export_recaps(db, folder)
-    print(
-        f"Exported {result.recaps} recaps, {result.moments} moments, {result.images} pictures "
-        f"({result.bytes} bytes) to {result.folder}"
-    )
-    return 0
 
 
 def cmd_import_monsters(args: argparse.Namespace) -> int:
@@ -774,20 +732,6 @@ def build_parser() -> argparse.ArgumentParser:
     coverage.add_argument("--under", help="Only this place (key) and everything under it")
     coverage.set_defaults(handler=cmd_scene_coverage)
 
-    sessions = commands.add_parser(
-        "import-sessions", help="Import Session Recaps: scenes, loot and open threads (TOML files)"
-    )
-    sessions.add_argument("paths", nargs="+", help="Folders or .toml files to import")
-    sessions.add_argument(
-        "--dry-run", action="store_true", help="Check and report without writing anything"
-    )
-    sessions.add_argument(
-        "--replace",
-        action="store_true",
-        help="Also overwrite the recaps the DM edited in the app with the file",
-    )
-    sessions.set_defaults(handler=cmd_import_sessions)
-
     episodes = commands.add_parser(
         "import-episodes", help="Import Episodes: the DM session journal and its scenes (TOML)"
     )
@@ -795,20 +739,7 @@ def build_parser() -> argparse.ArgumentParser:
     episodes.add_argument(
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
-    episodes.add_argument(
-        "--adopt-recap-images",
-        action="store_true",
-        help="Give a scene without picture the picture of its Session Recap moment (once)",
-    )
     episodes.set_defaults(handler=cmd_import_episodes)
-
-    export = commands.add_parser(
-        "export-recaps", help="Export every Session Recap (TOML, pictures, manifest); read-only"
-    )
-    export.add_argument(
-        "--folder", default="", help="Target folder (default source/export/session-recaps-<date>)"
-    )
-    export.set_defaults(handler=cmd_export_recaps)
 
     monsters = commands.add_parser(
         "import-monsters", help="Import Monster Manual stat blocks (JSON batch files)"
@@ -850,7 +781,7 @@ def build_parser() -> argparse.ArgumentParser:
     import_all = commands.add_parser(
         "import-all",
         help="Import structures, scenes, lore, groups, maps, shops and episodes (and with "
-        "--with dossiers the dossiers) in one all-or-nothing run; sessions, monsters, media, "
+        "--with dossiers the dossiers) in one all-or-nothing run; monsters, media, "
         "characters, tier pictures and battle maps are NOT part of it",
     )
     import_all.add_argument("--source", default="source", help="Source folder (default: source)")

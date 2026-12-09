@@ -205,8 +205,6 @@ def shared_articles(
             "articles": articles,
             "banner": banner,
             "journals": journals,
-            # Session Recaps have no player entry point any more (Episodes, release 1).
-            "recaps": [],
             "person_badges": player_badge_index(db, player),
             "q": q.strip(),
             "places": (

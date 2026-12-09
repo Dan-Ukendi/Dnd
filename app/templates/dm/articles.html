@@ -17,7 +17,7 @@
 {% if banner %}{{ map_banner(banner) }}{% endif %}
 {% if section and section.key == ADVENTURE_KEY %}
 {% if episodes %}{{ episode_shelf(episodes, "Episodes", "The session journal of each episode, with its illustrated scenes to show on the Display. DM only.") }}{% endif %}
-<p class="recap-shelf__manage"><a href="/mj/aventure/episodes">All Episodes</a></p>
+<p class="episode-shelf__manage"><a href="/mj/aventure/episodes">All Episodes</a></p>
 {% endif %}
 {% if journals %}{{ journal_shelf(journals, "/mj/journal", "Character Journals", "Each journal is visible only to its player and to you.", True) }}{% endif %}
 

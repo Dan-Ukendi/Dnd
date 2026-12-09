@@ -2,7 +2,7 @@
 
 One file per episode: `number`, `title`, `days`, `journal` (the DM-POV « Journal de session »),
 `gm_notes` (DM only) and at most five `[[scenes]]` (`title`, `quote`, `pov`, `place_key`,
-`people`, optional `position` and the transitional `recap_moment`).
+`people`, optional `position`).
 
 All-or-nothing: every problem of the run (unknown key, character, NPC, place, monster or World
 Anvil title, too many scenes, duplicate numbers or positions, empty title or quote, a quote that
@@ -10,12 +10,8 @@ is not in the POV character's journal of that episode) is listed in ONE error an
 written. Idempotent by `number` (created / updated / unchanged); scenes are matched by
 position, so their picture stays; a scene removed from the file is deleted (its Scene Image
 stays in the archives). Texts always come from the file: there is no in-app text editing. New
-episodes are hidden from the players (`mj`).
-
-`--adopt-recap-images` (transitional, removed with the Session Recaps): a scene with
-`recap_moment` and no picture takes the picture of that moment of the Session Recap with the
-same number: its Scene Image when it still exists and is done, else the moment's own bytes
-through `scene_images.store_upload`.
+episodes are hidden from the players (`mj`). Pictures are never imported: the DM adds them on
+the episode page.
 """
 
 import re
@@ -38,16 +34,13 @@ from app.models import (
     Monster,
     Npc,
     Place,
-    RecapMoment,
     SceneImage,
-    SessionRecap,
 )
-from app.services import scene_images
 from app.services.imports import ImportLine
 from app.services.media import find_article
 
 DOCUMENT_KEYS = frozenset({"number", "title", "days", "journal", "gm_notes", "scenes"})
-SCENE_KEYS = frozenset({"position", "title", "quote", "pov", "place_key", "people", "recap_moment"})
+SCENE_KEYS = frozenset({"position", "title", "quote", "pov", "place_key", "people"})
 PERSON_KEYS = frozenset({"character", "npc", "article", "monster", "name", "label"})
 PERSON_TARGETS = ("character", "npc", "article", "monster", "name")
 TITLE_LIMIT = 200
@@ -77,7 +70,6 @@ class SceneData:
     pov: str
     place_key: str
     people: list[PersonData]
-    recap_moment: int | None = None
 
 
 @dataclass
@@ -200,7 +192,6 @@ def parse_episode(data: dict[str, Any], where: str) -> EpisodeDocument:
                     _person(person, f"{spot} person {number_}")
                     for number_, person in enumerate(people_value, start=1)
                 ],
-                recap_moment=_whole(entry, "recap_moment", spot),
             )
         )
     positions = [scene.position for scene in document.scenes]
@@ -426,59 +417,11 @@ def caption_picture(image: SceneImage, title: str) -> None:
         image.show_title = True
 
 
-def _adopt(db: Session, episode: Episode, document: EpisodeDocument) -> list[ImportLine]:
-    lines: list[ImportLine] = []
-    moments = {scene.position: scene.recap_moment for scene in document.scenes}
-    recap = db.scalar(select(SessionRecap).where(SessionRecap.number == episode.number))
-    for scene in episode.scenes:
-        position = moments.get(scene.position)
-        label = f"episode {episode.number} scene {scene.position}"
-        if position is None or scene.scene_image_id is not None:
-            continue
-        moment = (
-            db.scalar(
-                select(RecapMoment).where(
-                    RecapMoment.recap_id == recap.id, RecapMoment.position == position
-                )
-            )
-            if recap is not None
-            else None
-        )
-        if moment is None:
-            lines.append(
-                ImportLine("skipped", label, f"no recap moment {episode.number}.{position}")
-            )
-            continue
-        image = db.get(SceneImage, moment.scene_image_id) if moment.scene_image_id else None
-        if image is not None and image.status == "done":
-            scene.scene_image_id = image.id
-            how = f"Scene Image {image.id}"
-        elif moment.image:
-            place = db.get(Place, scene.place_id) if scene.place_id else None
-            image = scene_images.store_upload(
-                db, place, moment.image, scene.quote, caption=scene.title, commit=False
-            )
-            scene.scene_image_id = image.id
-            how = f"bytes of moment {episode.number}.{position} -> Scene Image {image.id}"
-        else:
-            lines.append(
-                ImportLine(
-                    "skipped", label, f"recap moment {episode.number}.{position} has no picture"
-                )
-            )
-            continue
-        caption_picture(image, scene.title)
-        lines.append(ImportLine("adopted", label, how))
-    db.flush()
-    return lines
-
-
 def import_episodes(
     db: Session,
     documents: list[EpisodeDocument],
     *,
     dry_run: bool = False,
-    adopt_recap_images: bool = False,
 ) -> list[ImportLine]:
     numbers = [document.number for document in documents]
     duplicates = sorted({number for number in numbers if numbers.count(number) > 1})
@@ -507,8 +450,6 @@ def import_episodes(
             else:
                 _apply(db, episode, state, document.source)
                 report.append(ImportLine("updated", label, detail))
-            if adopt_recap_images:
-                report.extend(_adopt(db, episode, document))
         if dry_run:
             db.rollback()
         else:
