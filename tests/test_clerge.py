@@ -444,7 +444,8 @@ def test_npcs_and_groups_render_with_stat_blocks_for_the_dm(
     for expected in ("Gardes blancs", "Headcount", "environ 60", "Guard", "CR 1/8"):
         assert expected in gardes, expected
     krateros = client.get(f"/mj/articles/{world.krateros.wa_id}").text
-    assert "War Priest" in krateros and KRATEROS_SECRET in krateros
+    # The people named in the note are links to their own fiches: compare the words only.
+    assert "War Priest" in krateros and KRATEROS_SECRET in re.sub(r"<[^>]+>", "", krateros)
     assert (
         "/mj/pnj/krateros" not in client.get("/mj/articles?section=personnage&tag=encounter").text
     )

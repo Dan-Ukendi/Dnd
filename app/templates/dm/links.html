@@ -4,8 +4,8 @@
 {% block title %}Automatic Links{% endblock %}
 {% block content %}
 {{ breadcrumb([("Home", "/mj"), ("Automatic Links", "")]) }}
-{{ page_head("Automatic Links", eyebrow="The Threads of the Archives", lead="When a text names an article, that name becomes a link. Add other names for an article here, or rule out false positives. Character dossier aliases never create links.") }}
-<p class="muted links-summary">{{ name_count }} name{{ "s" if name_count != 1 }} recognized in the texts. A player only sees links to articles they can open.</p>
+{{ page_head("Automatic Links", eyebrow="The Threads of the Archives", lead="When a text names an article, a place, a character or an organization, that name becomes a link. Add other names for an article here, or rule out false positives. Character dossier aliases never create links.") }}
+<p class="muted links-summary">{{ name_count }} name{{ "s" if name_count != 1 }} recognized in the texts. A player only sees links to what they can open.</p>
 
 <section class="panel reveal reveal-delay-1" id="alias" aria-labelledby="alias-titre">
   <h2 class="panel__title" id="alias-titre">Aliases</h2>
@@ -73,18 +73,32 @@
 
 <section class="panel reveal reveal-delay-3" id="conflits" aria-labelledby="conflits-titre">
   <h2 class="panel__title" id="conflits-titre">Name Conflicts</h2>
-  <p class="muted">Several articles share these names: they stay plain text. Add an exclusion, or a more precise alias.</p>
+  <p class="muted">Several entries share these names: they stay plain text. Add an exclusion, or a more precise alias.</p>
   {% if conflicts %}
   <ul class="ledger-list">
     {% for conflict in conflicts %}
     <li>
       <span class="ledger-list__title">{{ conflict.name }}</span>
-      <div class="chips">{% for article in conflict.articles %}<a class="pill pill--warn" href="/mj/articles/{{ article.wa_id }}">{{ article.title }}</a>{% endfor %}</div>
+      <div class="chips">{% for owner in conflict.owners %}<a class="pill pill--warn" href="{{ owner.href }}">{{ owner.label }}</a>{% endfor %}</div>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  {{ empty_state("No Conflicts", "Each recognized name points to a single article.", "link") }}
+  {{ empty_state("No Conflicts", "Each recognized name points to a single entry.", "link") }}
   {% endif %}
+</section>
+
+<section class="panel reveal reveal-delay-3" id="noms-simples" aria-labelledby="noms-simples-titre">
+  <h2 class="panel__title" id="noms-simples-titre">Names Left as Plain Text</h2>
+  <p class="muted">The name of a place, a character or an organization of the app becomes a link where a text writes it with its capital letters. These names are too ordinary to link by themselves: {{ skipped_count }} name{{ "s" if skipped_count != 1 }}.</p>
+  {% for group in skipped %}
+  <details class="share-group">
+    <summary class="share-group__summary">
+      <span class="share-group__title">{{ group.label }}</span>
+      <span class="share-group__count">{{ group.owners | length }} name{{ "s" if group.owners | length != 1 }}</span>
+    </summary>
+    <div class="chips">{% for owner in group.owners %}<a class="pill" href="{{ owner.href }}">{{ owner.label }}</a>{% endfor %}</div>
+  </details>
+  {% endfor %}
 </section>
 {% endblock %}

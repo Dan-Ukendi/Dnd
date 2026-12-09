@@ -1,4 +1,4 @@
-"""Turn the places named as plain text (recap moments, dossier events, timeline events) into links.
+"""Turn the places named as plain text (dossier events, timeline events) into links.
 
 One `PlaceResolver` per page: it loads the place index once and answers every row from memory.
 Visibility is the one of the fiche routes (`_World.place_reachable` / `place_href`): a place the
@@ -23,7 +23,7 @@ from app.worldanvil.bbcode import RenderContext
 
 LEADING_ARTICLE_RE = text_tools.LEADING_ARTICLE_RE
 SEPARATOR_RE = re.compile(r"\s*[·|]\s*")
-GLOSS_RE = re.compile(r"\s*\([^()]*\)\s*$")  # « Khara Suld (La Lance Noire) »: trailing gloss
+GLOSS_RE = text_tools.GLOSS_RE  # « Khara Suld (La Lance Noire) »: trailing gloss
 
 
 @dataclass(frozen=True)

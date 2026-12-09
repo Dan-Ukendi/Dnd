@@ -32,15 +32,18 @@ def _preview_response(request: Request, body: bytes, etag: str) -> Response:
 
 @dm_router.get("")
 def links_page(request: Request, db: DbSession, dm: CurrentDm) -> Response:
-    matcher = service.matcher(db)
+    index = service.link_index(db)
+    skipped = service.skipped_names(index)
     return render(
         request,
         "dm/links.html",
         {
             "aliases": service.list_aliases(db),
             "exclusions": service.list_exclusions(db),
-            "conflicts": service.conflicts(db, matcher),
-            "name_count": len(matcher.keys),
+            "conflicts": service.conflicts(db, index),
+            "skipped": skipped,
+            "skipped_count": sum(len(group.owners) for group in skipped),
+            "name_count": len(index.matcher.keys),
             "articles": all_available_articles(db),
         },
     )

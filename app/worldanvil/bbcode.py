@@ -135,6 +135,10 @@ class RenderContext:
     player_mode: bool
     matcher: Matcher | None = None
     current: str | None = None
+    # Automatic links only: where a matched name leads (default: `resolve_article`), and the
+    # other ids of the current fiche (an app entity and the article it carries are one page).
+    resolve_auto: Callable[[str], str | None] | None = None
+    also_current: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -294,9 +298,14 @@ class _Renderer:
     def autolink(self, label: str, wa_id: str | None) -> str:
         matcher = self.context.matcher
         target = matcher.targets.get(wa_id) if matcher and wa_id else None
-        if target is None or wa_id == self.context.current or wa_id in self.linked:
+        if (
+            target is None
+            or wa_id == self.context.current
+            or wa_id in self.context.also_current
+            or wa_id in self.linked
+        ):
             return _escape(label)
-        href = self.context.resolve_article(target.wa_id)
+        href = (self.context.resolve_auto or self.context.resolve_article)(target.wa_id)
         if href is None:
             return _escape(label)
         self.linked.add(target.wa_id)

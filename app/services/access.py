@@ -70,19 +70,33 @@ def _image_resolver(db: Session, *, player_mode: bool) -> dict[int, ImageRef]:
 
 
 def dm_render_context(db: Session, current: str | None = None) -> RenderContext:
+    """`current` is the fiche being read, never linked to itself: a World Anvil id, or the
+    token of an app entity (`linking.app_token`)."""
     rows = db.execute(
         select(WaArticle.wa_id, WaArticle.url).where(WaArticle.removed_at.is_(None))
     ).all()
     known = {row.wa_id for row in rows}
     by_url = {normalize_wa_url(row.url): row.wa_id for row in rows if row.url}
     images = _image_resolver(db, player_mode=False)
+    index = linking.link_index(db)
+
+    def article(wa_id: str) -> str | None:
+        return f"/mj/articles/{wa_id}" if wa_id in known else None
+
+    def auto(target_id: str) -> str | None:
+        """A matched name leads to the app fiche when an app entity owns it or carries it."""
+        entity = index.entity(target_id)
+        return f"/mj/{entity.path}" if entity is not None else article(target_id)
+
     return RenderContext(
-        resolve_article=lambda wa_id: f"/mj/articles/{wa_id}" if wa_id in known else None,
+        resolve_article=article,
         resolve_article_url=lambda url: f"/mj/articles/{by_url[url]}" if url in by_url else None,
         resolve_image=images.get,
         player_mode=False,
-        matcher=linking.matcher(db),
+        matcher=index.matcher,
         current=current,
+        resolve_auto=auto,
+        also_current=index.same_as(current),
     )
 
 
@@ -93,13 +107,28 @@ def player_render_context(db: Session, player: User, current: str | None = None)
     ).all()
     by_url = {normalize_wa_url(row.url): row.wa_id for row in rows if row.url}
     images = _image_resolver(db, player_mode=True)
+    index = linking.link_index(db)
+    # Only the app entities this player can open exist for the matcher: a hidden place, NPC or
+    # organisation leaves the served text exactly as it was without it.
+    links = linking.player_links(db, index, accessible)
+
+    def article(wa_id: str) -> str | None:
+        return f"/joueur/articles/{wa_id}" if wa_id in accessible else None
+
+    def auto(target_id: str) -> str | None:
+        entity = index.entity(target_id)
+        href = links.get(entity.token) if entity is not None else None
+        return href or article(target_id)
+
     return RenderContext(
-        resolve_article=lambda wa_id: f"/joueur/articles/{wa_id}" if wa_id in accessible else None,
+        resolve_article=article,
         resolve_article_url=lambda url: (
             f"/joueur/articles/{by_url[url]}" if url in by_url else None
         ),
         resolve_image=images.get,
         player_mode=True,
-        matcher=linking.matcher(db),
+        matcher=index.for_tokens(frozenset(links)),
         current=current,
+        resolve_auto=auto,
+        also_current=index.same_as(current),
     )

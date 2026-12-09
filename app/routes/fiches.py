@@ -6,7 +6,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.credits import CATALOGUE_NAME, CATALOGUE_URL, CREDITS
 from app.deps import CurrentDm, CurrentPlayer, DbSession, OptionalUser
-from app.services import organisations
+from app.services import linking, organisations
 from app.services.access import accessible_article_ids, dm_render_context, player_render_context
 from app.services.characters import characters_of
 from app.services.fiches import FicheBuilder
@@ -15,6 +15,8 @@ from app.templating import render
 
 KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 KINDS = {"lieux": "place", "pnj": "npc", "roles": "role"}
+# The fiche being read is never auto-linked to itself (roles are not link targets).
+TOKEN_KINDS = {"place": linking.PLACE, "npc": linking.NPC}
 TEMPLATES = {"place": "fiches/place.html", "npc": "fiches/npc.html", "role": "fiches/role.html"}
 
 router = APIRouter()
@@ -36,8 +38,12 @@ def _page(request: Request, builder: FicheBuilder, kind: str, key: str, dm: bool
     return render(request, TEMPLATES[kind], context)
 
 
-def _dm_builder(db: DbSession) -> FicheBuilder:
-    return FicheBuilder(db, Viewer(dm=True), dm_render_context(db))
+def _current(kind: str, key: str) -> str | None:
+    return linking.app_token(TOKEN_KINDS[kind], key) if kind in TOKEN_KINDS else None
+
+
+def _dm_builder(db: DbSession, kind: str, key: str) -> FicheBuilder:
+    return FicheBuilder(db, Viewer(dm=True), dm_render_context(db, current=_current(kind, key)))
 
 
 def player_viewer(db: DbSession, player: CurrentPlayer) -> Viewer:
@@ -53,8 +59,9 @@ def player_viewer(db: DbSession, player: CurrentPlayer) -> Viewer:
     )
 
 
-def _player_builder(db: DbSession, player: CurrentPlayer) -> FicheBuilder:
-    return FicheBuilder(db, player_viewer(db, player), player_render_context(db, player))
+def _player_builder(db: DbSession, player: CurrentPlayer, kind: str, key: str) -> FicheBuilder:
+    context = player_render_context(db, player, current=_current(kind, key))
+    return FicheBuilder(db, player_viewer(db, player), context)
 
 
 def _organisation(
@@ -75,7 +82,8 @@ def _organisation(
 @dm_router.get("/organisations/{key}")
 def dm_organisation(request: Request, key: str, db: DbSession, dm: CurrentDm) -> Response:
     _check_key(key)
-    page = organisations.build_page(db, key, Viewer(dm=True), dm_render_context(db))
+    context = dm_render_context(db, current=linking.app_token(linking.ORGANISATION, key))
+    page = organisations.build_page(db, key, Viewer(dm=True), context)
     return _organisation(request, page, True)
 
 
@@ -84,40 +92,41 @@ def player_organisation(
     request: Request, key: str, db: DbSession, player: CurrentPlayer
 ) -> Response:
     _check_key(key)
-    page = organisations.build_page(
-        db, key, player_viewer(db, player), player_render_context(db, player)
+    context = player_render_context(
+        db, player, current=linking.app_token(linking.ORGANISATION, key)
     )
+    page = organisations.build_page(db, key, player_viewer(db, player), context)
     return _organisation(request, page, False)
 
 
 @dm_router.get("/lieux/{key}")
 def dm_place(request: Request, key: str, db: DbSession, dm: CurrentDm) -> Response:
-    return _page(request, _dm_builder(db), "place", key, True)
+    return _page(request, _dm_builder(db, "place", key), "place", key, True)
 
 
 @dm_router.get("/pnj/{key}")
 def dm_npc(request: Request, key: str, db: DbSession, dm: CurrentDm) -> Response:
-    return _page(request, _dm_builder(db), "npc", key, True)
+    return _page(request, _dm_builder(db, "npc", key), "npc", key, True)
 
 
 @dm_router.get("/roles/{key}")
 def dm_role(request: Request, key: str, db: DbSession, dm: CurrentDm) -> Response:
-    return _page(request, _dm_builder(db), "role", key, True)
+    return _page(request, _dm_builder(db, "role", key), "role", key, True)
 
 
 @player_router.get("/lieux/{key}")
 def player_place(request: Request, key: str, db: DbSession, player: CurrentPlayer) -> Response:
-    return _page(request, _player_builder(db, player), "place", key, False)
+    return _page(request, _player_builder(db, player, "place", key), "place", key, False)
 
 
 @player_router.get("/pnj/{key}")
 def player_npc(request: Request, key: str, db: DbSession, player: CurrentPlayer) -> Response:
-    return _page(request, _player_builder(db, player), "npc", key, False)
+    return _page(request, _player_builder(db, player, "npc", key), "npc", key, False)
 
 
 @player_router.get("/roles/{key}")
 def player_role(request: Request, key: str, db: DbSession, player: CurrentPlayer) -> Response:
-    return _page(request, _player_builder(db, player), "role", key, False)
+    return _page(request, _player_builder(db, player, "role", key), "role", key, False)
 
 
 @router.get("/lieux/{key}")

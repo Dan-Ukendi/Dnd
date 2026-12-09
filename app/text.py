@@ -12,6 +12,9 @@ from collections.abc import Iterable
 
 LEADING_ARTICLE_RE = re.compile(r"^(?:le|la|les|l|un|une) ")
 
+# « Khara Suld (La Lance Noire) »: a trailing gloss in parentheses.
+GLOSS_RE = re.compile(r"\s*\(([^()]*)\)\s*$")
+
 SUGGEST_CUTOFF = 0.75
 
 _NON_WORD_RE = re.compile(r"[^a-z0-9]+")
@@ -31,6 +34,14 @@ def words(value: str) -> str:
 def name_key(value: str) -> str:
     """`words` without a leading French article: « Le marché noir » -> « marche noir »."""
     return LEADING_ARTICLE_RE.sub("", words(value))
+
+
+def split_gloss(value: str) -> tuple[str, str]:
+    """« Khara Suld (La Lance Noire) » -> (« Khara Suld », « La Lance Noire »); no gloss -> ''."""
+    match = GLOSS_RE.search(value)
+    if match is None:
+        return value.strip(), ""
+    return value[: match.start()].strip(), match.group(1).strip()
 
 
 def slug(value: str | None) -> str:
