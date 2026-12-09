@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "fiches/_macros.html" import crumbs, hero, facts_panel, gm_pill, position_list, fold, section_folds, child_tree, place_split, count_label %}
+{% from "fiches/_macros.html" import crumbs, hero, facts_panel, gm_pill, position_list, fold, section_folds, child_tree, place_split, count_label, linked_from %}
 {% from "components/icons.html" import ui %}
 {% from "components/tabs.html" import tabs, tab_panel %}
 {% from "components/structure_macros.html" import hierarchy_view, architecture_view, household_view, inhabitants_view, disclosure_toolbar %}
@@ -159,6 +159,7 @@
       {% elif page.tabs %}
       {{ description_tab() }}
       {% endif %}
+      {% if dm %}{{ linked_from(page.references) }}{% endif %}
     </div>
   </div>
 </div>

@@ -171,6 +171,28 @@
 {% for group in split.groups %}{{ group_fold(group, dm, owner) }}{% endfor %}
 {%- endmacro %}
 
+{# « Linked From » (DM only): what points at this place, NPC or organisation. ONE closed fold
+   `#references` at the end of the page, outside the tabs; rendered only with a link inside. #}
+{% macro linked_from(groups) -%}
+{% if groups %}
+{% set total = groups | sum(attribute="count") %}
+{% call fold("references", "Linked From", "link", count_label(total, "link", "links"), gm=True) %}
+<div class="place-split">
+  {% for group in groups %}
+  <section class="tree-section" aria-labelledby="references-{{ group.key }}">
+    <h3 class="tree-section__title" id="references-{{ group.key }}">{{ group.label }}</h3>
+    <ul class="place-occupants">
+      {% for item in group.links %}
+      <li>{% if item.href %}<a href="{{ item.href }}"{{ item.href | boost }}>{{ item.label }}</a>{% else %}{{ item.label }}{% endif %}{% if item.note %} <span class="muted">{{ item.note }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% endcall %}
+{% endif %}
+{%- endmacro %}
+
 {% macro gm_notes(html, label="DM Notes") -%}
 {% if html %}
 <section class="panel panel--gm prose-panel">

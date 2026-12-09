@@ -752,7 +752,10 @@ def test_city_map_link_on_the_place_page(
     _import(db, tmp_path)
     login(client, "maitre")
     assert 'href="/mj/lieux/tower-town/plan"' in client.get("/mj/lieux/tower-town").text
-    assert "/plan" not in client.get("/mj/lieux/low-ward").text
+    low_ward = client.get("/mj/lieux/low-ward").text
+    assert ">City Map</a>" not in low_ward  # no button: the map is its parent's
+    # the parent's map is reached through the DM-only « Linked From » fold instead
+    assert low_ward.count("/plan") == 1 and 'id="references"' in low_ward
     town.visibility = "joueurs"
     db.commit()
     login(other_client, "zed")

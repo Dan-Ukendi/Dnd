@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "fiches/_macros.html" import crumbs, hero, facts_panel, sections, gm_notes, gm_pill, position_list, link_to, statblock %}
+{% from "fiches/_macros.html" import crumbs, hero, facts_panel, sections, gm_notes, gm_pill, position_list, link_to, statblock, linked_from %}
 {% block title %}{{ page.name }}{% endblock %}
 {% block main_attrs %}data-section="personnage"{% endblock %}
 {% block content %}
@@ -38,6 +38,7 @@
       {% endif %}
       {{ gm_notes(page.gm_notes) }}
       {% if page.stat_block %}{{ statblock(page.stat_block) }}{% endif %}
+      {% if dm %}{{ linked_from(page.references) }}{% endif %}
     </div>
   </div>
 </div>

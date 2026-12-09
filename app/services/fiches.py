@@ -19,6 +19,7 @@ from app.models import (
     StatBlock,
 )
 from app.services import place_maps
+from app.services.references import RefGroup, references_to
 from app.services.structures import (
     KIND_LABELS,
     TAB_ABOUT,
@@ -270,6 +271,8 @@ class PlacePage:
     city_map: bool = False
     # A city or a district: its places split into districts, buildings and places.
     split: PlaceSplit | None = None
+    # DM only: « Linked From », what points at this place (None for players).
+    references: list[RefGroup] | None = None
 
     def sections_in(self, tab: str) -> list[SectionView]:
         return [section for section in self.sections if section.tab == tab]
@@ -305,6 +308,8 @@ class NpcPage:
     gm_notes: Markup
     stat_block: StatBlockView | None
     visibility: str
+    # DM only: « Linked From », what points at this NPC (None for players).
+    references: list[RefGroup] | None = None
 
 
 @dataclass(frozen=True)
@@ -528,6 +533,7 @@ class FicheBuilder:
                 if place.kind in SPLIT_KINDS and children
                 else None
             ),
+            references=references_to(self.db, world, place) if self.viewer.dm else None,
         )
         page.tabs.extend(self._place_tabs(page))
         return page
@@ -630,7 +636,7 @@ class FicheBuilder:
             current = world.places.get(current.parent_id) if current.parent_id else None
         return None
 
-    def npc(self, key: str) -> NpcPage | None:
+    def npc(self, key: str, *, references: bool = True) -> NpcPage | None:
         world = self.world
         npc = next((row for row in world.npcs.values() if row.key == key), None)
         if npc is None or not world.npc_visible(npc):
@@ -671,6 +677,9 @@ class FicheBuilder:
             gm_notes=self._gm(npc.gm_notes),
             stat_block=stat_block_view(block) if self.viewer.dm else None,
             visibility=self._visibility(npc.visibility),
+            references=(
+                references_to(self.db, world, npc) if self.viewer.dm and references else None
+            ),
         )
 
     def _relations(self, npc: Npc) -> list[RelationView]:
@@ -746,4 +755,5 @@ def article_npc_sheet(db: Session, wa_id: str, context: RenderContext) -> NpcPag
     npc = db.scalar(select(Npc).where(Npc.wa_article_id == wa_id))
     if npc is None:
         return None
-    return FicheBuilder(db, Viewer(dm=True), context).npc(npc.key)
+    # The sheet shown inside a WA article page: no « Linked From » there.
+    return FicheBuilder(db, Viewer(dm=True), context).npc(npc.key, references=False)

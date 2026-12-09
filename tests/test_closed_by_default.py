@@ -207,6 +207,16 @@ def _seed_team3(db: Session, tmp_path: Path, world: dict) -> int:
     db.add(group)
     db.flush()
     db.add(PersonGroupMember(group_id=group.id, position=1, npc_id=clerk.id))
+    # « Linked From » on the organisation page (the hall and the clerk already get one from
+    # the episode scene and the group member above).
+    db.add(
+        PersonGroup(
+            key="test-guild-people",
+            name="Guild People",
+            kind="organisation",
+            organisation_id=guild.id,
+        )
+    )
     db.commit()
     lore_path = tmp_path / "lore.toml"
     lore_path.write_text(LORE_FILE.replace("ville-essai", "town"), encoding="utf-8")
@@ -286,6 +296,18 @@ def test_current_place_is_marked_but_not_unfolded(
     assert "place-tree__node--here" in page and "Current place" in page
     assert not any(node.open for node in si.place_tree(db))
     assert [node.row.place.key for node in si.place_tree(db, "hall")[:1]] == ["land"]
+
+
+@pytest.mark.parametrize(
+    "path", ["/mj/lieux/hall", "/mj/lieux/town", "/mj/pnj/clerk", "/mj/organisations/test-guild"]
+)
+def test_linked_from_fold_is_there_and_closed(
+    db: Session, client: TestClient, seeded: dict, path: str
+) -> None:
+    login(client, "maitre")
+    html = client.get(path).text
+    assert '<details class="place-card place-fold" id="references">' in html
+    assert "references" not in _folds(html).opened
 
 
 def test_share_groups_open_only_for_a_search(db: Session, client: TestClient, seeded: dict) -> None:

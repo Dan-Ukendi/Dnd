@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.models import Organisation, WaArticle
 from app.presentation import natural_title_key
 from app.services.fiches import FicheBuilder, SectionView
+from app.services.references import RefGroup, references_to
 from app.services.structures import Link, Structure, Viewer, _World, organisation_structure
 from app.worldanvil.bbcode import RenderContext, render_text_blocks, to_plain_text
 
@@ -109,6 +110,8 @@ class OrganisationPage:
     visibility: str
     structure: Structure
     crumbs: list[Link] = field(default_factory=list)
+    # DM only: « Linked From », what points at this organisation (None for players).
+    references: list[RefGroup] | None = None
 
 
 def get_organisation(db: Session, key: str) -> Organisation | None:
@@ -374,4 +377,5 @@ def build_page(
         visibility=builder._visibility(organisation.visibility),
         structure=organisation_structure(world, organisation),
         crumbs=chain,
+        references=references_to(db, world, organisation) if viewer.dm else None,
     )

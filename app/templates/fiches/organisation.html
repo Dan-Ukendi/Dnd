@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "fiches/_macros.html" import crumbs, hero, facts_panel, sections, gm_notes, gm_pill, link_to %}
+{% from "fiches/_macros.html" import crumbs, hero, facts_panel, sections, gm_notes, gm_pill, link_to, linked_from %}
 {% from "components/icons.html" import ui %}
 {% from "components/tabs.html" import tabs, tab_panel %}
 {% block title %}{{ page.name }}{% endblock %}
@@ -39,6 +39,7 @@
       {% endcall %}
       {% include "components/structure.html" %}
       {% endcall %}
+      {% if dm %}{{ linked_from(page.references) }}{% endif %}
     </div>
   </div>
 </div>
