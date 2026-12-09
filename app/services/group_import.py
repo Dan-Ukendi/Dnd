@@ -13,7 +13,6 @@ groups); groups of other files are never touched. Everything is DM only (`visibi
 
 import re
 import tomllib
-import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +21,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app import text as text_tools
 from app.models import (
     PERSON_GROUP_KINDS,
     ArticleCategory,
@@ -262,8 +262,7 @@ def load_group_file(path: Path) -> GroupDocument:
     return document
 
 
-def _normalize(title: str) -> str:
-    return unicodedata.normalize("NFC", title).strip().casefold()
+_normalize = text_tools.exact_title
 
 
 class _Index:

@@ -6,9 +6,9 @@ database in, fill `REFERENCE` (or replace `lookup` by a database query) with `Ru
 keyed by `entry_key(name)`; the template `components/rules_entry.html` renders every field.
 """
 
-import re
-import unicodedata
 from dataclasses import dataclass, field
+
+from app import text as text_tools
 
 KINDS = ("spell", "feature", "weapon", "item", "condition")
 
@@ -47,10 +47,7 @@ REFERENCE: dict[str, RulesEntry] = {}
 
 def entry_key(name: str) -> str:
     """Loose match: « Charm Person », « charm-person » and « Charm Person (rituel) » are equal."""
-    base = name.split("(", 1)[0]
-    text = unicodedata.normalize("NFKD", base)
-    text = "".join(char for char in text if not unicodedata.combining(char))
-    return re.sub(r"[^a-z0-9]+", "-", text.casefold()).strip("-")
+    return text_tools.slug(name.split("(", 1)[0])
 
 
 def lookup(name: str) -> RulesEntry | None:

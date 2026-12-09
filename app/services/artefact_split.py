@@ -1,9 +1,9 @@
 import re
-import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from app import text as text_tools
 from app.presentation import is_title_heading, tagline_from
 from app.worldanvil.bbcode import to_plain_text
 
@@ -95,10 +95,7 @@ class _Section:
     end: int
 
 
-def fold(value: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", value)
-    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return re.sub(r"\s+", " ", stripped.casefold()).strip()
+fold = text_tools.spaces
 
 
 def _trim(source: str) -> str:

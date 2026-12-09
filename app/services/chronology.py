@@ -1,6 +1,5 @@
 import json
 import re
-import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -11,6 +10,7 @@ from urllib.parse import urlencode
 from sqlalchemy import Select, delete, or_, select
 from sqlalchemy.orm import Session
 
+from app import text as text_tools
 from app.chronology import (
     CURRENT_YEAR,
     ERAS,
@@ -363,10 +363,7 @@ def reset_era(db: Session, slug: str) -> None:
     db.commit()
 
 
-def fold(value: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", value)
-    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return re.sub(r"\s+", " ", stripped.casefold()).strip()
+fold = text_tools.spaces
 
 
 @dataclass(frozen=True)
@@ -418,7 +415,7 @@ class Filters:
             if dm:
                 haystack.append(event.code)
             folded = fold(" ".join(haystack))
-            return all(word in folded for word in fold(self.q).split(" "))
+            return text_tools.matches_all(fold(self.q).split(" "), folded)
         return True
 
 

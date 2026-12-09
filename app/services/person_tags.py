@@ -1,5 +1,3 @@
-import re
-import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -7,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
+from app import text as text_tools
 from app.models import (
     PERSON_CATEGORIES,
     ArticleCategory,
@@ -205,18 +204,14 @@ def _previews(entries: Iterable[PersonEntry]) -> list[Preview]:
 GM_BADGE = Badge("DM Only", "muted")
 
 
-def fold(text: str) -> str:
-    """Lower case without accents, punctuation as spaces: « Pürev » is found by « purev »."""
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    bare = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return " ".join(re.sub(r"[^\w]+", " ", bare).split())
+fold = text_tools.words  # « Pürev » is found by « purev »
 
 
 def _matches(needle: str, *texts: str) -> bool:
     if not needle:
         return True
     haystack = fold(" ".join(texts))
-    return all(word in haystack for word in needle.split())
+    return text_tools.matches_all(needle.split(), haystack)
 
 
 def app_npc_entries(

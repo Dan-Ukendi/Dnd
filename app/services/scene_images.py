@@ -11,8 +11,6 @@ import binascii
 import hashlib
 import io
 import logging
-import re
-import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -24,6 +22,7 @@ from PIL import Image
 from sqlalchemy import ColumnElement, and_, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app import text as text_tools
 from app.config import Settings, get_settings
 from app.db import get_session_factory
 from app.models import (
@@ -2150,23 +2149,17 @@ def remembered(db: Session) -> Remembered:
 
 # --- Places: order, search, picker, neighbours ------------------------------------------------
 
-LEADING_ARTICLE_RE = re.compile(r"^(?:le|la|les|l|un|une) ")
-
-
-def fold(text: str) -> str:
-    """Lower case, no accents, punctuation as spaces: « Le marché noir » -> « le marche noir »."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return re.sub(r"[^a-z0-9]+", " ", stripped.casefold()).strip()
+LEADING_ARTICLE_RE = text_tools.LEADING_ARTICLE_RE
+fold = text_tools.words  # « Le marché noir » -> « le marche noir »
 
 
 def _matches(tokens: list[str], text: str) -> bool:
-    return all(token in text for token in tokens)
+    return text_tools.matches_all(tokens, text)
 
 
 def place_sort_key(place: Place) -> tuple[int, str, int]:
     """By `position`, then by name without its leading article."""
-    return place.position, LEADING_ARTICLE_RE.sub("", fold(place.name)), place.id
+    return place.position, text_tools.name_key(place.name), place.id
 
 
 def _described(visual: PlaceVisual | None) -> bool:

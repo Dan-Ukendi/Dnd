@@ -8,20 +8,20 @@ viewer cannot reach stays plain text, never a link. Nothing here needs a World A
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass
 from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import text as text_tools
 from app.models import Organisation, Place, User, WaArticle
 from app.services.access import accessible_article_ids
 from app.services.characters import characters_of
 from app.services.structures import Viewer, _World
 from app.worldanvil.bbcode import RenderContext
 
-LEADING_ARTICLE_RE = re.compile(r"^(?:le|la|les|l|un|une) ")
+LEADING_ARTICLE_RE = text_tools.LEADING_ARTICLE_RE
 SEPARATOR_RE = re.compile(r"\s*[·|]\s*")
 GLOSS_RE = re.compile(r"\s*\([^()]*\)\s*$")  # « Khara Suld (La Lance Noire) »: trailing gloss
 
@@ -32,15 +32,8 @@ class PlaceLink:
     href: str | None = None
 
 
-def fold(text: str) -> str:
-    """Lower case, no accents, punctuation as spaces."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return re.sub(r"[^a-z0-9]+", " ", stripped.casefold()).strip()
-
-
-def name_key(text: str) -> str:
-    return LEADING_ARTICLE_RE.sub("", fold(text))
+fold = text_tools.words
+name_key = text_tools.name_key
 
 
 def viewer_for(db: Session, user: User) -> Viewer:

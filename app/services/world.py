@@ -1,6 +1,4 @@
 import json
-import re
-import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -8,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app import text as text_tools
 from app.models import (
     BUILDING_TYPES,
     WORLD_CATEGORIES,
@@ -50,7 +49,7 @@ TEMPLATE_DEFAULTS = {"settlement": CITY, "landmark": BUILDING}
 COUNTRY_TEMPLATE = "organization"
 COUNTRY_VARIANT = "country"
 MAX_PREVIEWS = 4
-LEADING_ARTICLE_RE = re.compile(r"^(?:le|la|les|l|un|une) ")
+LEADING_ARTICLE_RE = text_tools.LEADING_ARTICLE_RE
 
 
 class WorldCategoryError(Exception):
@@ -536,7 +535,7 @@ def tile_places(
 
 
 def _sort_key(entry: PlaceEntry) -> tuple[int, str]:
-    return entry.position, LEADING_ARTICLE_RE.sub("", fold_words(entry.name))
+    return entry.position, text_tools.name_key(entry.name)
 
 
 def place_tree(entries: Iterable[PlaceEntry]) -> list[PlaceTreeNode]:
@@ -562,11 +561,7 @@ def place_tree(entries: Iterable[PlaceEntry]) -> list[PlaceTreeNode]:
     return [node(entry, frozenset({entry.key})) for entry in children.get(None, [])]
 
 
-def fold_words(text: str) -> str:
-    """Lower case, no accents, punctuation as spaces (as the Scenes search)."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return re.sub(r"[^a-z0-9]+", " ", stripped.casefold()).strip()
+fold_words = text_tools.words
 
 
 def search_place_entries(entries: Iterable[PlaceEntry], query: str) -> list[PlaceEntry]:
@@ -581,8 +576,8 @@ def search_place_entries(entries: Iterable[PlaceEntry], query: str) -> list[Plac
     found = []
     for entry in entries:
         own = f"{fold_words(entry.name)} {fold_words(entry.key)}"
-        if all(token in f"{own} {fold_words(entry.path)}" for token in tokens):
-            found.append((not all(token in own for token in tokens), entry.depth, entry))
+        if text_tools.matches_all(tokens, f"{own} {fold_words(entry.path)}"):
+            found.append((not text_tools.matches_all(tokens, own), entry.depth, entry))
     found.sort(key=lambda row: (row[0], row[1], natural_title_key(row[2].name)))
     return [entry for _own, _depth, entry in found]
 

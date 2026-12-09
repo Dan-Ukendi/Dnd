@@ -1,9 +1,9 @@
 import random
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
+from app import text as text_tools
 from app.models import Character, CharacterAction, CharacterPlayState, utcnow
 from app.services import dice
 
@@ -42,10 +42,7 @@ class PlayError(ValueError):
     pass
 
 
-def slug(value: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", value or "")
-    ascii_only = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return re.sub(r"[^a-z0-9]+", "-", ascii_only.casefold()).strip("-")
+slug = text_tools.slug
 
 
 def base_slug(name: str) -> str:

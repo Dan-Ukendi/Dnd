@@ -1,11 +1,11 @@
 import hashlib
-import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
+from app import text as text_tools
 from app.models import Character, MediaAsset, MediaRole, MediaVariant, User, WaArticle, utcnow
 from app.services.access import accessible_article_ids
 from app.services.media_processing import MediaError, ProcessedMedia, process_upload
@@ -173,8 +173,7 @@ def load_variant(db: Session, asset: MediaAsset, name: str) -> MediaVariant | No
     return variant
 
 
-def _normalize_title(value: str) -> str:
-    return unicodedata.normalize("NFC", value).strip().casefold()
+_normalize_title = text_tools.exact_title
 
 
 def find_article(db: Session, *, wa_id: str | None = None, title: str | None = None) -> WaArticle:

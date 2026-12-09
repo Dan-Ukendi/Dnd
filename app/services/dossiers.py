@@ -1,6 +1,5 @@
 import re
 import tomllib
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -11,6 +10,7 @@ from markupsafe import Markup
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
+from app import text as text_tools
 from app.chronology import format_year
 from app.models import (
     Character,
@@ -349,10 +349,7 @@ class ActionGroup:
     subgroups: list[ActionSubgroup] = field(default_factory=list)
 
 
-def _slug(value: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", value)
-    ascii_only = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return re.sub(r"[^a-z0-9]+", "-", ascii_only.casefold()).strip("-")
+_slug = text_tools.slug
 
 
 def category_key(value: str) -> str:

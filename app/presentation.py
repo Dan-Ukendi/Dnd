@@ -1,11 +1,11 @@
 import html
 import re
-import unicodedata
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
 from markupsafe import Markup
 
+from app import text as text_tools
 from app.models import WORLD_CATEGORIES, MediaAsset, MediaRole, WaArticle
 from app.sections import SECTIONS_BY_KEY, TEMPLATE_SECTIONS, WORLD_KEY, article_section_key
 from app.worldanvil.bbcode import IMAGE_HOSTS, to_plain_text
@@ -19,15 +19,11 @@ LEADING_TAGLINE_RE = re.compile(
     r"^\s*<p><em>(?P<inner>(?:[^<]|<a\s[^>]*>|</a>)*?)</em></p>\s*", re.S
 )
 TAG_RE = re.compile(r"<[^>]+>")
-LEADING_ARTICLE_RE = re.compile(r"^(?:le|la|les|l|un|une) ")
+LEADING_ARTICLE_RE = text_tools.LEADING_ARTICLE_RE
 MAX_TAGLINE_LENGTH = 160
 
 
-def _normalize(value: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", value)
-    stripped = "".join(char for char in decomposed if not unicodedata.combining(char))
-    words = re.sub(r"[^a-z0-9]+", " ", stripped.casefold()).strip()
-    return LEADING_ARTICLE_RE.sub("", words)
+_normalize = text_tools.name_key
 
 
 def _heading_matches_title(heading: str, title: str) -> bool:
