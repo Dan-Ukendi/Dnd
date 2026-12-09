@@ -29,75 +29,16 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
 from app.db import get_engine, get_session_factory, reset_engine  # noqa: E402
+from app.models import Base  # noqa: E402
 from app.services import linking  # noqa: E402
 
-TABLES = (
-    "episode_scene_people",
-    "episode_scenes",
-    "episodes",
-    "person_group_members",
-    "person_groups",
-    "tier_map_images",
-    "place_maps",
-    "recap_lines",
-    "recap_moment_people",
-    "recap_moments",
-    "recap_participants",
-    "session_recaps",
-    "scene_showings",
-    "place_occupants",
-    "place_visuals",
-    "npc_visuals",
-    "character_visuals",
-    "scene_settings",
-    "scene_images",
-    "monster_instances",
-    "encounters",
-    "monsters",
-    "character_purchases",
-    "shop_items",
-    "shop_sections",
-    "shops",
-    "battle_tokens",
-    "battles",
-    "battle_maps",
-    "building_types",
-    "world_categories",
-    "npc_relations",
-    "fiche_sections",
-    "link_exclusions",
-    "link_aliases",
-    "positions",
-    "npc_roles",
-    "npcs",
-    "stat_blocks",
-    "places",
-    "organisations",
-    "article_categories",
-    "lore_entries",
-    "artefacts",
-    "timeline_event_fiches",
-    "timeline_event_links",
-    "timeline_events",
-    "timeline_eras",
-    "character_play_states",
-    "character_journal_entries",
-    "character_actions",
-    "character_items",
-    "character_relations",
-    "character_event_organizations",
-    "character_event_people",
-    "character_events",
-    "character_profiles",
-    "media_variants",
-    "media_assets",
-    "character_articles",
-    "characters",
-    "invitations",
-    "users",
-    "wa_images",
-    "wa_articles",
-    "sync_runs",
+# Every table of the models is emptied between tests, in reverse dependency order, except the
+# tables whose rows a migration seeds and the tests rely on.
+SEEDED_BY_MIGRATIONS = {"lore_types"}  # migration 0015 seeds the four default lore types
+TABLES = tuple(
+    table.name
+    for table in reversed(Base.metadata.sorted_tables)
+    if table.name not in SEEDED_BY_MIGRATIONS
 )
 
 

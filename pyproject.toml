@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.13"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["migrations/script.py.mako"]
+extend-exclude = ["migrations/script.py.mako", "docs-local", "source", ".claude"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "N", "ANN"]

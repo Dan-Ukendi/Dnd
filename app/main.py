@@ -3,7 +3,7 @@ import mimetypes
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -41,7 +41,7 @@ from app.routes import (
 )
 from app.security import LoginRateLimiter, csrf_protect
 from app.services.media_processing import MAX_UPLOAD_BYTES
-from app.templating import STATIC_DIR, is_htmx, render
+from app.templating import ASSET_VERSION, STATIC_DIR, is_htmx, render
 
 logger = logging.getLogger(__name__)
 mimetypes.add_type("font/woff2", ".woff2")
@@ -289,9 +289,10 @@ def create_app() -> FastAPI:
         return JSONResponse({"status": "ok", "database": "ok"})
 
     @app.get("/sw.js", include_in_schema=False)
-    def service_worker() -> FileResponse:
-        return FileResponse(
-            STATIC_DIR / "sw.js",
+    def service_worker() -> Response:
+        body = (STATIC_DIR / "sw.js").read_text(encoding="utf-8")
+        return Response(
+            body.replace("__ASSET_VERSION__", ASSET_VERSION),
             media_type="application/javascript",
             headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
         )

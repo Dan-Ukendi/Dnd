@@ -131,13 +131,11 @@ text = "Des sorciers solitaires tenaient la montagne."
 
 def test_dry_run_writes_nothing(db: Session, tmp_path: Path) -> None:
     _place(db)
-    groups = db.scalar(select(func.count()).select_from(LoreGroup))
     assert _import(db, _write(tmp_path), dry_run=True) == ["created", "created", "created"]
     db.expire_all()
     assert db.scalar(select(func.count()).select_from(LoreStory)) == 0
     assert db.scalar(select(func.count()).select_from(Artefact)) == 0
-    # lore_groups is not truncated between tests (tests/conftest.py): compare counts.
-    assert db.scalar(select(func.count()).select_from(LoreGroup)) == groups
+    assert db.scalar(select(func.count()).select_from(LoreGroup)) == 0
 
 
 def test_unknown_references_fail_together(db: Session, tmp_path: Path) -> None:

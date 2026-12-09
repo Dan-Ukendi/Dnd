@@ -322,7 +322,7 @@ def test_dm_pages_show_the_journal_and_closed_folds(db: Session, client: TestCli
     assert SECRET in page and "DM Notes" in page
     assert "<details open" not in page and " open>" not in page
     assert 'class="episode-scenes" id="episode-scenes"' in page and "Scenes (2)" in page
-    assert "<details class=\"episode-scenes\"" not in page
+    assert '<details class="episode-scenes"' not in page
     assert f'src="/mj/scenes/{picture.id}/vignette"' in page and 'width="480" height="270"' in page
     assert "Show on the Display" in page and "Generate picture" in page
     assert f"/mj/scenes/nouvelle?lieu=hall&amp;episode={scene.id}" in page

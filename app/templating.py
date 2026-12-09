@@ -41,6 +41,10 @@ from app.services.world import category_label
 APP_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = APP_DIR / "templates"
 STATIC_DIR = APP_DIR / "static"
+
+# The one place to bump after a CSS / JS change: templates read it as the Jinja global of the same
+# name and `/sw.js` substitutes it for `__ASSET_VERSION__` (cache name and precache URLs).
+ASSET_VERSION = "56"
 DISPLAY_TIMEZONE = ZoneInfo("Europe/Paris")
 FLASH_SESSION_KEY = "flash"
 
@@ -190,7 +194,7 @@ templates.env.globals.update(
         "SECTIONS_BY_KEY": SECTIONS_BY_KEY,
         "ADVENTURE_KEY": ADVENTURE_KEY,
         "section_types": section_types,
-        "ASSET_VERSION": "56",
+        "ASSET_VERSION": ASSET_VERSION,
         "token_mark": _token_mark,
         "token_ink": _token_ink,
         "year_label": format_year,
