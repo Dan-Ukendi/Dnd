@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.cli import main as cli_main
 from app.models import Place, Position, Role, User, WaArticle
 from app.services.structure_excerpts import AnchorStatus, find_excerpt
-from app.services.structure_import import import_structures, load_structure_file
+from app.services.structure_import import import_structures, load_structure_file, suggest
 from app.services.sync import sync_world
 from tests.factories import bare_numbers, login, make_article, make_character, make_user
 from tests.test_sync import WORLD, FakeSource
@@ -619,3 +619,167 @@ def test_structure_markup_needs_no_inline_style_or_script(
     page = client.get(f"/mj/articles/{world.nation.wa_id}?lieu=cite").text
     body = page[page.index('id="structure-territoire"') :]
     assert "style=" not in body and "<script" not in body and "onclick" not in body
+
+
+# Stable positions, statuses without position, dangling references in one pass, suggestions.
+
+
+def _split() -> list[tuple[str, dict[str, Any]]]:
+    data = documents()[0][1]
+    return [
+        ("lieux.toml", {"places": data["places"]}),
+        ("postes.toml", {"positions": data["positions"]}),
+    ]
+
+
+def _stored(db: Session) -> dict[str, int]:
+    rows = {f"place {row.key}": row.position for row in db.scalars(select(Place))}
+    rows.update({f"position {row.key}": row.position for row in db.scalars(select(Position))})
+    return rows
+
+
+def _run_order(docs: list[tuple[str, dict[str, Any]]]) -> list[str]:
+    return [
+        f"{kind} {item['key']}"
+        for _, data in docs
+        for kind, section in (("place", "places"), ("position", "positions"))
+        for item in data.get(section, [])
+    ]
+
+
+def _increasing(db: Session, docs: list[tuple[str, dict[str, Any]]]) -> bool:
+    stored = _stored(db)
+    positions = [stored[label] for label in _run_order(docs)]
+    return positions == sorted(set(positions))
+
+
+def test_full_set_rerun_keeps_every_position(db: Session, world: World) -> None:
+    run_import(db, _split())
+    before = _stored(db)
+    assert sorted(before.values()) == list(range(1, len(before) + 1))
+    assert _increasing(db, _split())
+    again = statuses(run_import(db, _split()))
+    assert set(again.values()) == {"unchanged"}
+    assert _stored(db) == before
+
+
+def test_a_single_file_keeps_its_stored_positions(db: Session, world: World) -> None:
+    run_import(db, _split())
+    before = _stored(db)
+    subset = statuses(run_import(db, [_split()[1]]))
+    assert set(subset.values()) == {"unchanged"}
+    assert _stored(db) == before
+    assert min(before[label] for label in subset) > 1
+
+
+def test_an_inserted_entry_keeps_file_order_and_shifts_nothing_into_updated(
+    db: Session, world: World
+) -> None:
+    run_import(db, _split())
+    docs = _split()
+    new = {"key": "grenier", "name": "Le grenier", "kind": "piece", "parent": "taverne"}
+    docs[0][1]["places"].insert(4, new)
+    docs[0][1]["places"][2]["location"] = "la ville neuve"
+    lines = statuses(run_import(db, copy.deepcopy(docs)))
+    assert lines.pop("place grenier") == "created"
+    assert lines.pop("place cite") == "updated"
+    assert set(lines.values()) == {"unchanged"}
+    assert _increasing(db, docs)
+    stored = _stored(db)
+    assert stored["place taverne"] < stored["place grenier"] < stored["place cave"]
+
+
+def test_only_a_moved_entry_is_unchanged_but_its_position_is_written(
+    db: Session, world: World
+) -> None:
+    run_import(db, _split())
+    docs = _split()
+    places = docs[0][1]["places"]
+    places.append(places.pop(7))
+    lines = statuses(run_import(db, copy.deepcopy(docs)))
+    assert set(lines.values()) == {"unchanged"}
+    assert _increasing(db, docs)
+
+
+def test_a_rename_is_still_updated(db: Session, world: World) -> None:
+    run_import(db, _split())
+    before = _stored(db)
+    docs = _split()
+    docs[0][1]["places"][4].update({"key": "la-cave", "previous_keys": ["cave"]})
+    lines = run_import(db, docs)
+    found = {line.label: line for line in lines}
+    assert found["place la-cave"].status == "updated"
+    assert "renamed from 'cave'" in found["place la-cave"].detail
+    assert _stored(db)["place la-cave"] == before["place cave"]
+
+
+def test_every_dangling_reference_is_reported_in_one_run(db: Session, world: World) -> None:
+    docs = documents()
+    data = docs[0][1]
+    data["organisations"] = [{"key": "ordre-nuit", "name": "Ordre de la Nuit"}]
+    data["places"][3]["owner_key"] = "ordre-nuitt"
+    data["npcs"] = [
+        {
+            "key": "gronk-pnj",
+            "name": "Gronk",
+            "place": "cavee",
+            "statblock": "brute-inconnue",
+            "relations": [{"npc": "gronk-pnjj", "label": "ami"}],
+        }
+    ]
+    data["positions"][1]["npc"] = "gronk-pnjj"
+    data["positions"][3]["superior"] = "guilde-chf"
+    data["positions"][9]["site"] = "zzzz-qqqq"
+    lines = run_import(db, docs)
+    failed = " | ".join(line.detail for line in lines if line.failed)
+    for message in (
+        "owner_key: unknown organisation 'ordre-nuitt' (did you mean 'ordre-nuit'?)",
+        "place: unknown place 'cavee' (did you mean 'cave'?)",
+        "statblock: unknown stat block 'brute-inconnue'",
+        "relation: unknown NPC 'gronk-pnjj' (did you mean 'gronk-pnj'?)",
+        "npc: unknown NPC 'gronk-pnjj' (did you mean 'gronk-pnj'?)",
+        "superior: unknown key 'guilde-chf' (did you mean 'guilde-chef'?)",
+        "site: unknown place 'zzzz-qqqq'",
+    ):
+        assert failed.count(message) == 1, message
+    assert "'brute-inconnue' (did" not in failed and "'zzzz-qqqq' (did" not in failed
+    assert (count(db, Place), count(db, Position)) == (0, 0)
+
+
+def test_references_to_rows_already_in_the_database_still_resolve(
+    db: Session, world: World
+) -> None:
+    run_import(db, _split())
+    docs = [_split()[1]]
+    docs[0][1]["positions"][0]["site"] = "comptoirr"
+    lines = run_import(db, docs)
+    assert any(
+        line.failed and "site: unknown place 'comptoirr' (did you mean 'comptoir'?)" in line.detail
+        for line in lines
+    )
+    assert not any(line.failed for line in run_import(db, [_split()[1]]))
+
+
+def test_a_misspelt_toml_key_gets_a_suggestion(db: Session, world: World) -> None:
+    docs = documents()
+    docs[0][1]["places"][0]["locaton"] = "ici"
+    docs[0][1]["places"][1]["colour"] = "rouge"
+    lines = {line.label: line.detail for line in run_import(db, docs) if line.failed}
+    assert "unknown fields ['locaton'] (did you mean 'location'?)" in lines["place khaanat"]
+    assert lines["place khara"].endswith("unknown fields ['colour']")
+
+
+def test_suggest_returns_one_close_match_or_nothing() -> None:
+    known = ["boo-uul-nomyn-bichigun-buree-bronze-door", "boo-uul-nomyn-bichigun-buree"]
+    assert suggest("boo-uul-nomyn-bichigun-buree-bronz-door", known) == (
+        " (did you mean 'boo-uul-nomyn-bichigun-buree-bronze-door'?)"
+    )
+    assert suggest("tout-autre-chose", known) == ""
+    assert suggest("x", []) == ""
+
+
+def test_an_entry_without_key_is_labelled_by_its_index(db: Session, world: World) -> None:
+    docs = documents()
+    docs[0][1]["places"][2].pop("key")
+    lines = run_import(db, docs)
+    assert any(line.failed and line.label == "place ? (entry 3 of monde.toml)" for line in lines)

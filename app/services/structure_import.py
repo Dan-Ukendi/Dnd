@@ -1,3 +1,4 @@
+import difflib
 import json
 import re
 import tomllib
@@ -34,6 +35,7 @@ DOCUMENT_SECTIONS = ("statblocks", "organisations", "places", "npcs", "roles", "
 NPC_SECTIONS = frozenset({"statblocks", "npcs", "roles"})
 SECTION_KEYS = frozenset({"title", "text", "visibility", "tab"})
 RELATION_KEYS = frozenset({"npc", "article", "article_id", "label", "reverse_label", "visibility"})
+SUGGEST_CUTOFF = 0.75
 SECRET_TITLES = frozenset({"secret", "secrets", "secret (mj)", "accroches"})
 KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 BOOLEAN_FIELDS = frozenset({"head", "group", "hierarchy", "staff", "enclave"})
@@ -311,10 +313,52 @@ SECTION_OWNER = {
     "role": "npc_role_id",
     "organisation": "organisation_id",
 }
+SECTION_KINDS = {
+    "statblocks": "statblock",
+    "organisations": "organisation",
+    "places": "place",
+    "npcs": "npc",
+    "roles": "role",
+    "positions": "position",
+}
+KIND_MODELS: dict[str, type[Any]] = {
+    "statblock": StatBlock,
+    "organisation": Organisation,
+    "place": Place,
+    "npc": Npc,
+    "role": NpcRole,
+    "position": Position,
+}
 
 
 class StructureError(Exception):
     pass
+
+
+def _closest(value: str, known: Iterable[str]) -> str | None:
+    found = difflib.get_close_matches(value, sorted(set(known)), n=1, cutoff=SUGGEST_CUTOFF)
+    return found[0] if found else None
+
+
+def suggest(value: str, known: Iterable[str]) -> str:
+    """` (did you mean 'x'?)` for the closest of `known` to `value`, else ''."""
+    found = _closest(value, known)
+    return f" (did you mean '{found}'?)" if found else ""
+
+
+def _unknown_fields(item: dict[str, Any], allowed: frozenset[str]) -> str:
+    """`unknown fields [...]` plus a hint per misspelt field; '' when every field is allowed."""
+    unknown = sorted(set(item) - allowed)
+    if not unknown:
+        return ""
+    if len(unknown) == 1:
+        return f"unknown fields {unknown}{suggest(unknown[0], allowed)}"
+    hints = [
+        f"'{name}': did you mean '{found}'?"
+        for name in unknown
+        if (found := _closest(name, allowed)) is not None
+    ]
+    return f"unknown fields {unknown}" + (f" ({'; '.join(hints)})" if hints else "")
 
 
 @dataclass
@@ -322,6 +366,8 @@ class _Entry:
     file: str
     data: dict[str, Any]
     position: int
+    kind: str = ""
+    index: int = 0
     values: dict[str, Any] = field(default_factory=dict)
     refs: dict[str, str] = field(default_factory=dict)
     sections: list[tuple[str, str, str, str]] | None = None
@@ -423,9 +469,9 @@ def _visibility(entry: _Entry, value: object, default: str) -> str:
 
 def _basics(entry: _Entry, allowed: frozenset[str]) -> None:
     data = entry.data
-    unknown = sorted(set(data) - allowed)
+    unknown = _unknown_fields(data, allowed)
     if unknown:
-        entry.errors.append(f"unknown fields {unknown}")
+        entry.errors.append(unknown)
     for name, value in data.items():
         if name in BOOLEAN_FIELDS:
             if not isinstance(value, bool):
@@ -459,9 +505,9 @@ def _sections(entry: _Entry) -> None:
         return
     sections: list[tuple[str, str, str, str]] = []
     for index, item in enumerate(raw, start=1):
-        unknown = sorted(set(item) - SECTION_KEYS)
+        unknown = _unknown_fields(item, SECTION_KEYS)
         if unknown:
-            entry.errors.append(f"section {index}: unknown fields {unknown}")
+            entry.errors.append(f"section {index}: {unknown}")
         if not all(isinstance(value, str) for value in item.values()):
             entry.errors.append(f"section {index}: every field must be a string")
             continue
@@ -670,9 +716,9 @@ def _prepare_npc(entry: _Entry, articles: _Articles) -> None:
         entry.errors.append("'relations' must be an array of tables")
         return
     for index, item in enumerate(raw, start=1):
-        unknown = sorted(set(item) - RELATION_KEYS)
+        unknown = _unknown_fields(item, RELATION_KEYS)
         if unknown:
-            entry.errors.append(f"relation {index}: unknown fields {unknown}")
+            entry.errors.append(f"relation {index}: {unknown}")
         if not all(isinstance(value, str) for value in item.values()):
             entry.errors.append(f"relation {index}: every field must be a string")
             continue
@@ -705,9 +751,9 @@ def _stat_entries(entry: _Entry, name: str, value: object) -> list[dict[str, Any
         return []
     result = []
     for index, item in enumerate(value, start=1):
-        unknown = sorted(set(item) - STAT_ENTRY_KEYS)
+        unknown = _unknown_fields(item, STAT_ENTRY_KEYS)
         if unknown:
-            entry.errors.append(f"{name} {index}: unknown fields {unknown}")
+            entry.errors.append(f"{name} {index}: {unknown}")
         title, text = item.get("n"), item.get("t")
         if not isinstance(title, str) or not title.strip() or not isinstance(text, str):
             entry.errors.append(f"{name} {index}: 'n' and 't' must be strings")
@@ -728,9 +774,9 @@ def _stat_entries(entry: _Entry, name: str, value: object) -> list[dict[str, Any
 
 def _prepare_stat_block(entry: _Entry) -> None:
     data = entry.data
-    unknown = sorted(set(data) - STAT_KEYS)
+    unknown = _unknown_fields(data, STAT_KEYS)
     if unknown:
-        entry.errors.append(f"unknown fields {unknown}")
+        entry.errors.append(unknown)
     if not entry.key:
         entry.errors.append("'key' is required")
     elif not KEY_RE.match(entry.key):
@@ -777,6 +823,11 @@ def _snapshot(row: object, columns: tuple[str, ...]) -> tuple[Any, ...]:
     return tuple(getattr(row, column) for column in columns)
 
 
+def _content(columns: tuple[str, ...]) -> tuple[str, ...]:
+    """The columns that decide « updated »: `position` follows the file order, it is not content."""
+    return tuple(column for column in columns if column != "position")
+
+
 def _find_cycle(parents: dict[int, int | None]) -> int | None:
     for start in parents:
         seen = {start}
@@ -812,7 +863,7 @@ def _apply(
             if stale:
                 entry.errors.append(f"both '{entry.key}' and '{stale[0]}' exist")
                 continue
-        before[entry.key] = _snapshot(row, columns) if row is not None else None
+        before[entry.key] = _snapshot(row, _content(columns)) if row is not None else None
         if row is None:
             row = model(key=entry.key)
             db.add(row)
@@ -884,13 +935,18 @@ def import_structures(
 ) -> list[ImportLine]:
     articles = _Articles(db)
     batch = _Batch()
-    counter = 0
+    run: list[_Entry] = []
     for name, data in documents:
         for section in DOCUMENT_SECTIONS:
             target = getattr(batch, section)
-            for item in data.get(section, []):
-                counter += 1
-                target.append(_Entry(name, item, counter))
+            for index, item in enumerate(data.get(section, []), start=1):
+                entry = _Entry(name, item, 0, SECTION_KINDS[section], index)
+                target.append(entry)
+                run.append(entry)
+    stored = {
+        kind: {key: position for key, position in db.execute(select(model.key, model.position))}
+        for kind, model in KIND_MODELS.items()
+    }
     for entry in batch.statblocks:
         _prepare_stat_block(entry)
     for entry in batch.organisations:
@@ -903,13 +959,13 @@ def import_structures(
         _prepare_role(entry, articles)
     for entry in batch.positions:
         _prepare_position(entry, articles)
+    _number(run, stored)
     for kind, entries in batch.groups():
         _check_unique(entries, kind)
     _check_unique_articles(batch.organisations, "wa_article_id", "organisation")
     _check_unique_articles(batch.places, "wa_article_id", "place")
     _check_unique_articles(batch.npcs, "wa_article_id", "NPC")
-    if prune:
-        _check_kept_references(batch)
+    _check_references(batch, {kind: set(keys) for kind, keys in stored.items()}, prune)
     statuses: dict[tuple[str, str], str] = {}
     removed: list[str] = []
     try:
@@ -926,33 +982,76 @@ def import_structures(
     return lines
 
 
-def _check_kept_references(batch: _Batch) -> None:
-    kept = {kind: {entry.key for entry in entries} for kind, entries in batch.groups()}
-    checks = [
-        (batch.organisations, "parent", "organisation", True),
-        (batch.organisations, "place", "place", True),
-        (batch.places, "owner_key", "organisation", True),
-        (batch.positions, "organisation_key", "organisation", True),
-        (batch.npcs, "organisation_key", "organisation", True),
-        (batch.roles, "organisation_key", "organisation", True),
-        (batch.places, "parent", "place", True),
-        (batch.positions, "place", "place", True),
-        (batch.positions, "site", "place", True),
-        (batch.positions, "superior", "position", True),
-        (batch.positions, "npc", "npc", batch.has_npc_data),
-        (batch.positions, "npc_role", "role", batch.has_npc_data),
-        (batch.npcs, "place", "place", True),
-        (batch.roles, "place", "place", True),
-        (batch.npcs, "statblock", "statblock", True),
-        (batch.roles, "statblock", "statblock", True),
+def _number(run: list[_Entry], stored: dict[str, dict[str, int]]) -> None:
+    """Give each entry its `position`, strictly increasing along the run (the file order).
+
+    An entry whose row exists (by key, else by a previous key) keeps its stored position when
+    that is still after the previous entry's; any other entry takes the previous one + 1. A
+    full-set run over unchanged files keeps every position; a single file keeps its own.
+    """
+    last = 0
+    for entry in run:
+        known = stored[entry.kind]
+        key = (
+            entry.key
+            if entry.key in known
+            else next((old for old in entry.previous if old in known), None)
+        )
+        current = known.get(key) if key else None
+        entry.position = current if current is not None and current > last else last + 1
+        entry.values["position"] = entry.position
+        last = entry.position
+
+
+def _references(batch: _Batch) -> list[tuple[list[_Entry], str, str, str, bool]]:
+    """Every key reference: (entries, ref, target kind, label of the error, checked by --prune)."""
+    return [
+        (batch.organisations, "parent", "organisation", "key", True),
+        (batch.organisations, "place", "place", "place", True),
+        (batch.places, "owner_key", "organisation", "organisation", True),
+        (batch.positions, "organisation_key", "organisation", "organisation", True),
+        (batch.npcs, "organisation_key", "organisation", "organisation", True),
+        (batch.roles, "organisation_key", "organisation", "organisation", True),
+        (batch.places, "parent", "place", "key", True),
+        (batch.positions, "place", "place", "place", True),
+        (batch.positions, "site", "place", "place", True),
+        (batch.positions, "superior", "position", "key", True),
+        (batch.positions, "npc", "npc", "NPC", batch.has_npc_data),
+        (batch.positions, "npc_role", "role", "role", batch.has_npc_data),
+        (batch.npcs, "place", "place", "place", True),
+        (batch.roles, "place", "place", "place", True),
+        (batch.npcs, "statblock", "statblock", "stat block", True),
+        (batch.roles, "statblock", "statblock", "stat block", True),
     ]
-    for entries, ref, kind, pruned in checks:
-        if not pruned:
-            continue
+
+
+def _check_references(batch: _Batch, stored: dict[str, set[str]], prune: bool) -> None:
+    """Report every dangling key reference of the run at once, before anything is written.
+
+    A target is known when it is a key of the files or of the database (minus the keys the files
+    rename away). With --prune, a target that is not in the files would be pruned.
+    """
+    kept = {kind: {entry.key for entry in entries} for kind, entries in batch.groups()}
+    known = {}
+    for kind, entries in batch.groups():
+        renamed = {old for entry in entries for old in entry.previous}
+        known[kind] = kept[kind] | (stored[kind] - renamed)
+    for entries, ref, kind, label, prunable in _references(batch):
         for entry in entries:
             target = entry.refs.get(ref)
-            if target and target not in kept[kind]:
+            if not target:
+                continue
+            if prune and prunable and target not in kept[kind]:
                 entry.errors.append(f"{ref}: '{target}' is not in the files and would be pruned")
+            elif target not in known[kind]:
+                hint = suggest(target, known[kind])
+                entry.errors.append(f"{ref}: unknown {label} '{target}'{hint}")
+    for entry in batch.npcs:
+        for relation in entry.relations:
+            target = relation["npc"]
+            if target and target not in known["npc"]:
+                hint = suggest(target, known["npc"])
+                entry.errors.append(f"relation: unknown NPC '{target}'{hint}")
 
 
 def _write(db: Session, batch: _Batch, prune: bool) -> tuple[dict[tuple[str, str], str], list[str]]:
@@ -1041,7 +1140,8 @@ def _write(db: Session, batch: _Batch, prune: bool) -> tuple[dict[tuple[str, str
         changed = extras.get(kind, set()) | (relation_changes if kind == "npc" else set())
         for entry in entries:
             row = rows[kind][entry.key]
-            status = _status(entry, befores[kind][entry.key], _snapshot(row, columns[kind]))
+            after = _snapshot(row, _content(columns[kind]))
+            status = _status(entry, befores[kind][entry.key], after)
             if status == "unchanged" and entry.key in changed:
                 status = "updated"
             statuses[(kind, entry.key)] = status
@@ -1243,7 +1343,7 @@ def _lines(
     lines: list[ImportLine] = []
     for kind, entries in batch.groups():
         for entry in entries:
-            label = f"{kind} {entry.key or '?'}"
+            label = f"{kind} {entry.key or f'? (entry {entry.index} of {entry.file})'}"
             if entry.errors:
                 detail = f"({entry.file}) {'; '.join(entry.errors)}"
                 lines.append(ImportLine("failed", label, detail))
