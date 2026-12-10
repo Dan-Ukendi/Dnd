@@ -73,6 +73,107 @@ OVERLAY_WIDTH = 1000  # the SVG overlay's user units across the picture
 LABEL_RIGHT_LIMIT = 720  # overlay units: a label starting further right would leave the picture
 LABEL_ROOM = 300  # overlay units a label needs on its side
 LABEL_LINE = 30  # two markers closer than this vertically share a line
+LABEL_CHAR = 7.6  # overlay units one letter of a marker name takes (15px semi-bold)
+PLAN_LABEL_CHAR = 6.6  # the same on the Street Plan (13px)
+LABEL_GAP = 24  # overlay units between a marker's centre and the far end of its name's gap
+
+
+def _label_side(left: bool, x: float, label: str, total: float, char: float) -> bool:
+    """Keep a marker's name inside the picture: `left` is the side the layout wants; a name
+    too long for that side goes to the other one when it fits there (or has more room)."""
+    need = len(label) * char + LABEL_GAP
+    fits_left, fits_right = x - need >= 0, x + need <= total
+    if left and not fits_left and (fits_right or total - x > x):
+        return False
+    if not left and not fits_right and (fits_left or x > total - x):
+        return True
+    return left
+
+
+LabelBox = tuple[float, float, float, float]
+LABEL_ASCENT = 12.0  # overlay units above the baseline of a 15px name
+LABEL_DESCENT = 4.0
+LABEL_STEP = 17.0  # one line: how far a name moves up or down to leave another one alone
+LABEL_SHIFTS = (0.0, -LABEL_STEP, LABEL_STEP, -2 * LABEL_STEP, 2 * LABEL_STEP, -3 * LABEL_STEP)
+LABEL_SHIFTS += (3 * LABEL_STEP,)
+PLAN_NOTE_CHAR = 5.6  # one letter of a quarter / way / feature label of the Street Plan
+
+
+@dataclass(frozen=True)
+class LabelPlace:
+    """Where a marker's name is written: `x`, `y` of the text and its `anchor`."""
+
+    x: float
+    y: float
+    anchor: str
+
+
+def _crosses(box: LabelBox, others: Iterable[LabelBox]) -> bool:
+    return any(
+        box[0] < other[2] and other[0] < box[2] and box[1] < other[3] and other[1] < box[3]
+        for other in others
+    )
+
+
+def _name_box(x: float, y: float, anchor: str, label: str, char: float) -> LabelBox:
+    width = len(label) * char
+    left = x - width if anchor == "end" else x - width / 2 if anchor == "middle" else x
+    return (left, y - LABEL_ASCENT, left + width, y + LABEL_DESCENT)
+
+
+def place_labels(
+    marks: list[tuple[str, float, float, str, bool, bool]],
+    *,
+    total: float,
+    char: float,
+    gap: float,
+    fixed: Iterable[LabelBox] = (),
+) -> dict[str, LabelPlace]:
+    """One place per marker name, none printed over another.
+
+    `marks` = (id, x, y, label, wants the left side, always shown), in drawing order. The names
+    that are always on screen are placed first, each on the side the layout wants unless it
+    would cross a name already placed, another marker or a `fixed` text; then it tries the other
+    side, then centred under or over its marker, then one, two, three lines up or down. A name
+    shown only on hover is placed the same way but reserves nothing. Whatever finds no free
+    place keeps the wanted side."""
+    discs = {mid: (x - 9, y - 9, x + 9, y + 9) for mid, x, y, _, _, _ in marks}
+    taken: list[LabelBox] = list(fixed)
+    places: dict[str, LabelPlace] = {}
+    for shown_pass in (True, False):
+        for mid, x, y, label, left, shown in marks:
+            if shown != shown_pass:
+                continue
+            others = taken + [box for key, box in discs.items() if key != mid]
+            first = LabelPlace(x - gap if left else x + gap, y + 5, "end" if left else "start")
+            chosen = first
+            # Beside the marker (wanted side, other side), then centred right under or over it
+            # (still plainly its own name), and only then a line or more away.
+            candidates = [
+                LabelPlace(
+                    x - gap if go_left else x + gap,
+                    round(y + 5 + shift, 1),
+                    "end" if go_left else "start",
+                )
+                for shift in LABEL_SHIFTS
+                for go_left in (left, not left)
+            ]
+            half = len(label) * char / 2 + 2  # near an edge the centred name slides inside
+            centre = round(max(half, min(total - half, x)), 1)
+            candidates[2:2] = [
+                LabelPlace(centre, round(y + gap + 8, 1), "middle"),
+                LabelPlace(centre, round(y - gap + 2, 1), "middle"),
+            ]
+            for place in candidates:
+                box = _name_box(place.x, place.y, place.anchor, label, char)
+                if box[0] >= 0 and box[2] <= total and not _crosses(box, others):
+                    chosen = place
+                    break
+            places[mid] = chosen
+            if shown:
+                taken.append(_name_box(chosen.x, chosen.y, chosen.anchor, label, char))
+    return places
+
 
 # --- prompt constants (copied from the MAP3 v2 prompts; tests compare with them) ---------------
 TASK = (
@@ -135,6 +236,11 @@ LANDMARK_LINE = (
 DM_HEADER = (
     "HIDDEN PLACES (this picture is for the game master only: paint these too, discreetly, small "
     "and half in shadow, but at their stated place):"
+)
+# Hidden landmarks are a plain list: a numbered « H1. » came back painted on the picture.
+HIDDEN_LANDMARK_LINE = (
+    "- In the {cell} of the picture (about {px}% from the left edge and {py}% from the top "
+    "edge): {look}"
 )
 HIDDEN_PLACE_LINE = (
     "- A small place in the {cell} (about {px}% from the left, {py}% from the top). {text}"
@@ -710,10 +816,10 @@ def _hidden_lines(
     ctx: _Data, config: TierConfig, entries: list[_Entry], *, brief: bool = False
 ) -> list[str]:
     lines: list[str] = []
-    for n, entry in enumerate((e for e in entries if e.rank == "important" and not e.player), 1):
+    for entry in (e for e in entries if e.rank == "important" and not e.player):
         look = _look(ctx, config, entry.key, True, brief=brief)
-        line = LANDMARK_LINE.format(
-            n=f"H{n}", cell=cell(entry.x, entry.y), px=_pct(entry.x), py=_pct(entry.y), look=look
+        line = HIDDEN_LANDMARK_LINE.format(
+            cell=cell(entry.x, entry.y), px=_pct(entry.x), py=_pct(entry.y), look=look
         )
         lines.append(line.strip())
     for entry in entries:
@@ -1028,9 +1134,13 @@ def submit(
         db.add(picture)
     picture.status = "pending"
     picture.error = ""
-    picture.prompt = prompt.text
-    picture.ratio = config.ratio
-    picture.model = settings.gemini_image_model[:80]
+    if not has_picture(picture):
+        # A row that already holds a picture keeps the prompt, ratio and model that picture was
+        # painted with until the new one is stored (`_run`): a failed regeneration must leave
+        # the old picture with ITS prompt, or the page would place its markers for the new one.
+        picture.prompt = prompt.text
+        picture.ratio = config.ratio
+        picture.model = settings.gemini_image_model[:80]
     picture.requested_at = utcnow()
     db.commit()
     return picture, True
@@ -1073,6 +1183,17 @@ def _error_of(exc: SceneGenerationError) -> tuple[str, bool]:
     return exc.message, False
 
 
+def _regeneration_request(db: Session, picture: TierMapImage) -> tuple[str, str, str]:
+    """(prompt, ratio, model) of a regeneration: built when the job runs, because the row keeps
+    what its current picture was painted with until the new picture is stored."""
+    row = db.get(PlaceMap, picture.map_id)
+    config = tier_config(row, picture.tier_key) if row is not None else None
+    if row is None or config is None:
+        raise SceneGenerationError("no_image", "This tier is no longer on the map.")
+    prompt = build_prompt(db, row, config, picture.version).text
+    return prompt, config.ratio, get_settings().gemini_image_model[:80]
+
+
 def _run(db: Session, picture_id: int, source: TierImageSource | None) -> bool:
     """Generate one pending picture. Returns False when Google said the spending cap is reached."""
     picture = db.get(TierMapImage, picture_id)
@@ -1080,13 +1201,15 @@ def _run(db: Session, picture_id: int, source: TierImageSource | None) -> bool:
         return True
     client: GeminiImageClient | None = None
     try:
+        prompt, ratio, model = picture.prompt, picture.ratio, picture.model
+        if has_picture(picture):
+            prompt, ratio, model = _regeneration_request(db, picture)
         if source is None:
             client = GeminiImageClient.from_settings(get_settings())
             source = client
-        generated = source.generate(
-            ScenePrompt(picture.prompt), aspect_ratio=picture.ratio, image_size=IMAGE_SIZE
-        )
+        generated = source.generate(ScenePrompt(prompt), aspect_ratio=ratio, image_size=IMAGE_SIZE)
         store_picture(picture, generated.data)
+        picture.prompt, picture.ratio, picture.model = prompt, ratio, model
     except SceneGenerationError as exc:
         db.rollback()
         message, capped = _error_of(exc)
@@ -1378,6 +1501,60 @@ class TierPage:
     plan: tier_fabric.FabricView | None = None
     plan_markers: list[MarkerView] = field(default_factory=list)
     focus: str = ""
+    _places: dict[str, dict[str, LabelPlace]] = field(default_factory=dict, repr=False)
+
+    def label_place(self, marker: MarkerView) -> LabelPlace:
+        """Where the name of a marker of the painted picture is written (no two names of
+        the picture overlap; `place_labels`)."""
+        if "picture" not in self._places:
+            ordered = self.vignettes + self.dots
+            self._places["picture"] = place_labels(
+                [
+                    (
+                        m.id,
+                        self.mark_x(m),
+                        self.mark_y(m),
+                        m.label,
+                        self.label_left(m),
+                        m.important or self.names,
+                    )
+                    for m in ordered
+                ],
+                total=OVERLAY_WIDTH,
+                char=LABEL_CHAR,
+                gap=18,
+            )
+        return self._places["picture"][marker.id]
+
+    def plan_label_place(self, marker: MarkerView) -> LabelPlace:
+        """The same on the Street Plan, whose own labels (quarters, ways, features) are kept
+        clear too."""
+        if "plan" not in self._places:
+            fixed: list[LabelBox] = []
+            if self.plan is not None:
+                texts = [(q.x, q.y, q.label) for q in self.plan.quarters if q.label]
+                texts += [(w.x, w.y - 5, w.label) for w in self.plan.ways if w.label]
+                texts += [(f.x, f.y - 7, f.label) for f in self.plan.features if f.label]
+                fixed = [_name_box(x, y, "middle", label, PLAN_NOTE_CHAR) for x, y, label in texts]
+            ordered = self.plan_vignettes + self.plan_dots
+            self._places["plan"] = place_labels(
+                [
+                    (
+                        m.id,
+                        self.plan_x(m),
+                        self.plan_y(m),
+                        m.label,
+                        self.plan_label_left(m),
+                        m.important or self.names or m.key == self.focus,
+                    )
+                    for m in ordered
+                ],
+                total=tier_fabric.WIDTH,
+                char=PLAN_LABEL_CHAR,
+                gap=14,
+                fixed=fixed,
+            )
+        return self._places["plan"][marker.id]
 
     @property
     def plan_dots(self) -> list[MarkerView]:
@@ -1394,7 +1571,10 @@ class TierPage:
         return round(marker.y * (self.plan.height if self.plan else 0), 1)
 
     def plan_label_left(self, marker: MarkerView) -> bool:
-        return self.plan_x(marker) >= LABEL_RIGHT_LIMIT
+        x = self.plan_x(marker)
+        return _label_side(
+            x >= LABEL_RIGHT_LIMIT, x, marker.label, tier_fabric.WIDTH, PLAN_LABEL_CHAR
+        )
 
     @property
     def vignettes(self) -> list[MarkerView]:
@@ -1429,18 +1609,21 @@ class TierPage:
         return round(marker.y * self.overlay_height, 1)
 
     def label_left(self, marker: MarkerView) -> bool:
-        """Write the label on the left of its marker: near the right edge, or when another
-        landmark sits just right of it on the same line (its label would run over it)."""
+        """Write the label on the left of its marker: near the right edge, when another
+        landmark sits just right of it on the same line (its label would run over it), or
+        when the name is too long to stay inside the picture on the right."""
         x, y = self.mark_x(marker), self.mark_y(marker)
         if x >= LABEL_RIGHT_LIMIT:
-            return True
-        if x < LABEL_ROOM:
-            return False
-        return any(
-            0 < self.mark_x(other) - x < LABEL_ROOM and abs(self.mark_y(other) - y) < LABEL_LINE
-            for other in self.vignettes
-            if other.id != marker.id
-        )
+            left = True
+        elif x < LABEL_ROOM:
+            left = False
+        else:
+            left = any(
+                0 < self.mark_x(other) - x < LABEL_ROOM and abs(self.mark_y(other) - y) < LABEL_LINE
+                for other in self.vignettes
+                if other.id != marker.id
+            )
+        return _label_side(left, x, marker.label, OVERLAY_WIDTH, LABEL_CHAR)
 
 
 def tier_page(

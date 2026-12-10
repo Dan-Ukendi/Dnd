@@ -5,13 +5,13 @@
 {% macro mark(m, link=True) -%}
 {% set cls = "tiermap__mark tiermap__mark--" ~ ("vignette" if m.important else "dot") ~ (" tiermap__mark--dm" if m.dm_only and not page.player else "") ~ (" tiermap__mark--secret" if m.secret else "") ~ (" tiermap__mark--moved" if m.moved and not page.player and not preview else "") ~ (" tiermap__mark--picked" if page.move == m.id else "") %}
 {% set x = page.mark_x(m) %}{% set y = page.mark_y(m) %}
-{% set right = not page.label_left(m) %}
+{% set at = page.label_place(m) %}
 {% set href = (page.url(deplacer=m.id) if page.move else m.href) if link else none %}
 {% if href %}<a class="{{ cls }}" href="{{ href }}" data-tiermap-marker="{{ m.id }}">{% else %}<g class="{{ cls }}" data-tiermap-marker="{{ m.id }}">{% endif %}
   <title>{{ m.tooltip }}</title>
   {% if m.important %}<circle class="tiermap__ring" cx="{{ x }}" cy="{{ y }}" r="13"></circle>{% endif %}
   <circle class="tiermap__centre" cx="{{ x }}" cy="{{ y }}" r="{{ 4 if m.important else 6 }}"></circle>
-  <text class="tiermap__label" x="{{ x + 18 if right else x - 18 }}" y="{{ y + 5 }}" text-anchor="{{ 'start' if right else 'end' }}">{{ m.label }}</text>
+  <text class="tiermap__label" x="{{ at.x }}" y="{{ at.y }}" text-anchor="{{ at.anchor }}">{{ m.label }}</text>
 {% if href %}</a>{% else %}</g>{% endif %}
 {%- endmacro %}
 
@@ -31,12 +31,12 @@
 {% set focus = page.focus and m.key == page.focus %}
 {% set cls = "tiermap__mark tiermap__mark--" ~ ("vignette" if m.important or focus else "dot") ~ (" tiermap__mark--dm" if m.dm_only and not page.player else "") ~ (" tiermap__mark--secret" if m.secret else "") ~ (" tiermap__mark--focus" if focus else "") %}
 {% set x = page.plan_x(m) %}{% set y = page.plan_y(m) %}
-{% set right = not page.plan_label_left(m) %}
+{% set at = page.plan_label_place(m) %}
 {% if m.href %}<a class="{{ cls }}" href="{{ m.href }}">{% else %}<g class="{{ cls }}">{% endif %}
   <title>{{ m.tooltip }}</title>
   {% if m.important or focus %}<circle class="tiermap__ring" cx="{{ x }}" cy="{{ y }}" r="{{ 13 if focus else 9 }}"></circle>{% endif %}
   <circle class="tiermap__centre" cx="{{ x }}" cy="{{ y }}" r="{{ 4 if m.important or focus else 5 }}"></circle>
-  <text class="tiermap__label" x="{{ x + 14 if right else x - 14 }}" y="{{ y + 5 }}" text-anchor="{{ 'start' if right else 'end' }}">{{ m.label }}</text>
+  <text class="tiermap__label" x="{{ at.x }}" y="{{ at.y }}" text-anchor="{{ at.anchor }}">{{ m.label }}</text>
 {% if m.href %}</a>{% else %}</g>{% endif %}
 {%- endmacro %}
 
@@ -44,7 +44,7 @@
   {% if page.plan and not page.move %}
   <section class="tierplan" id="street-plan" aria-labelledby="street-plan-title">
     <h2 class="fiche-section__title" id="street-plan-title">Street Plan</h2>
-    <p class="citymap__hint">The whole tier as a city: about {{ page.plan.buildings }} buildings drawn, the named places scattered among them. Schematic, not to scale; the unnamed streets and houses are generic.</p>
+    <p class="citymap__hint">{% if page.plan.buildings %}The whole tier as a city: about {{ "{:,}".format(page.plan.buildings) }} buildings drawn, the named places scattered among them. Schematic, not to scale; the unnamed streets and houses are generic.{% else %}The whole tier drawn as a plan, the named places scattered in it. Schematic, not to scale; the unnamed galleries, chambers and ground are generic.{% endif %}</p>
     <figure class="tiermap__figure">
       <svg class="tiermap__svg tierplan__svg" viewBox="0 0 {{ page.plan.width | int }} {{ page.plan.height }}" role="img" aria-labelledby="tierplan-title">
         <title id="tierplan-title">Street plan of {{ page.name }}</title>

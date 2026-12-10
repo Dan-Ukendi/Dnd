@@ -32,6 +32,7 @@
 .world-tile {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr auto;
   gap: 0.6rem;
   min-height: clamp(20rem, 44vh, 27rem);
@@ -237,6 +238,14 @@
   .world-tiles--four {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+
+  .world-tiles--four .world-tile {
+    padding: 1.25rem;
+  }
+
+  .world-tiles--four .world-tile__title {
+    font-size: 1.6rem;
+  }
 }
 
 .world-tile--lieux,
@@ -310,7 +319,7 @@
 .citymap__svg {
   display: block;
   width: 100%;
-  min-width: 58rem;
+  min-width: 54rem;
   height: auto;
   font-family: var(--font-ui);
 }
@@ -884,6 +893,21 @@ a.citymap-inset__spot:focus text {
   background: rgba(14, 13, 12, 0.6);
 }
 
+/* Phones: the picture keeps a readable size (names about 10px) and scrolls sideways, like the
+   City Map drawing; shrunk to the screen its names were unreadable. */
+@media (max-width: 47.99rem) {
+  .tiermap__figure,
+  .tiermap__move {
+    overflow-x: auto;
+  }
+
+  .tiermap__figure > .tiermap__svg,
+  .tiermap__move > .tiermap__pick {
+    width: 44rem;
+    max-width: none;
+  }
+}
+
 .tiermap__pick {
   display: block;
   width: 100%;
@@ -1250,4 +1274,11 @@ a.citymap-inset__spot:focus text {
 .tierplan__feature--cave {
   fill: #0e0d0c;
   stroke: #c98a45;
+}
+
+/* Narrow side-column selects with long options (building type, battle map format). */
+.world-category select,
+.map-free__format {
+  padding-left: 0.7rem;
+  font-size: 1rem;
 }

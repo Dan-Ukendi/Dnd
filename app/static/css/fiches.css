@@ -126,7 +126,10 @@
 
 /* Rulebook-style stat block */
 
-.statblock {
+/* The NPC stat block (parchment). Scoped away from the Monster Manual stat block of
+   monsters.css (`.statblock--monster`), which shares the class names: unscoped, the two designs
+   mixed into dark ink on a dark panel. */
+.statblock:not(.statblock--monster) {
   --sb-ink: #2b2116;
   --sb-red: #7a1f24;
   --sb-paper: #f1e6c9;
@@ -144,7 +147,7 @@
   line-height: 1.45;
 }
 
-.statblock__eyebrow {
+.statblock:not(.statblock--monster) .statblock__eyebrow {
   margin: 0 0 0.25rem;
   color: var(--sb-red);
   font-family: var(--font-ui);
@@ -153,7 +156,7 @@
   text-transform: uppercase;
 }
 
-.statblock__name {
+.statblock:not(.statblock--monster) .statblock__name {
   margin: 0;
   color: var(--sb-red);
   font-family: var(--font-display);
@@ -162,76 +165,76 @@
   letter-spacing: 0.04em;
 }
 
-.statblock__subtitle {
+.statblock:not(.statblock--monster) .statblock__subtitle {
   margin: 0;
   font-style: italic;
 }
 
-.statblock__rule {
+.statblock:not(.statblock--monster) .statblock__rule {
   height: 5px;
   margin: 0.6rem 0;
   background: linear-gradient(90deg, var(--sb-red), rgba(122, 31, 36, 0.05));
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
-.statblock__lines {
+.statblock:not(.statblock--monster) .statblock__lines {
   display: grid;
   gap: 0.1rem;
   margin: 0;
   color: var(--sb-red);
 }
 
-.statblock__lines div {
+.statblock:not(.statblock--monster) .statblock__lines div {
   display: block;
 }
 
-.statblock__lines dt {
+.statblock:not(.statblock--monster) .statblock__lines dt {
   display: inline;
   font-weight: 700;
 }
 
-.statblock__lines dt::after {
+.statblock:not(.statblock--monster) .statblock__lines dt::after {
   content: " ";
 }
 
-.statblock__lines dd {
+.statblock:not(.statblock--monster) .statblock__lines dd {
   display: inline;
   margin: 0;
   color: var(--sb-ink);
 }
 
-.statblock__abilities {
+.statblock:not(.statblock--monster) .statblock__abilities {
   width: 100%;
   border-collapse: collapse;
   color: var(--sb-red);
   text-align: center;
 }
 
-.statblock__abilities th {
+.statblock:not(.statblock--monster) .statblock__abilities th {
   font-weight: 700;
 }
 
-.statblock__abilities td {
+.statblock:not(.statblock--monster) .statblock__abilities td {
   padding: 0.1rem 0.15rem;
   color: var(--sb-ink);
   white-space: nowrap;
 }
 
-.statblock__entry p {
+.statblock:not(.statblock--monster) .statblock__entry p {
   margin: 0 0 0.5rem;
 }
 
-.statblock__entry-name {
+.statblock:not(.statblock--monster) .statblock__entry-name {
   font-style: italic;
   font-weight: 700;
 }
 
-.statblock__spells {
+.statblock:not(.statblock--monster) .statblock__spells {
   margin: -0.25rem 0 0.6rem;
   padding-left: 1.25rem;
 }
 
-.statblock__group {
+.statblock:not(.statblock--monster) .statblock__group {
   margin: 0.9rem 0 0.4rem;
   padding-bottom: 0.15rem;
   border-bottom: 1px solid var(--sb-red);
@@ -242,7 +245,7 @@
   letter-spacing: 0.04em;
 }
 
-.statblock__credit {
+.statblock:not(.statblock--monster) .statblock__credit {
   margin-top: 0.75rem;
   padding-top: 0.4rem;
   border-top: 1px solid rgba(122, 31, 36, 0.35);
@@ -250,20 +253,20 @@
   font-size: 0.75rem;
 }
 
-.statblock__credit p {
+.statblock:not(.statblock--monster) .statblock__credit p {
   margin: 0;
 }
 
-.statblock a {
+.statblock:not(.statblock--monster) a {
   color: var(--sb-red);
 }
 
 @media (max-width: 30rem) {
-  .statblock {
+  .statblock:not(.statblock--monster) {
     padding: 0.75rem 0.85rem 0.6rem;
   }
 
-  .statblock__abilities td {
+  .statblock:not(.statblock--monster) .statblock__abilities td {
     font-size: 0.85rem;
     white-space: normal;
   }

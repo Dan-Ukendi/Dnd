@@ -18,7 +18,7 @@ The map reaches players only once the DM gave it (`visibility = joueurs`, `set_v
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
 
@@ -529,6 +529,135 @@ def _label_position(x: float, y: float, side: str) -> tuple[float, float, str]:
     return x + LABEL_GAP, y + 4, "start"
 
 
+# Text boxes of the drawing, in viewBox units: no browser measures them here, so widths are
+# estimated from the character count (13px names, 12px italic notes; a little wide on purpose).
+NAME_CHAR = 7.5
+NOTE_CHAR = 6.9
+TEXT_ASCENT = 10.0
+TEXT_DESCENT = 3.0
+NODE_RADIUS = 7.0
+# How far a free annotation may move, nearest first (a line up or down costs less than a step
+# sideways: the file chose the height on purpose).
+NOTE_STEPS = tuple(
+    sorted(
+        ((dx, dy) for dx in range(-300, 301, 20) for dy in range(-56, 57, 14)),
+        key=lambda step: (abs(step[0]) + abs(step[1]), step),
+    )
+)
+NODE_SIDES = ("right", "left", "above", "below")
+BIG_WAYS = ("ladder", "cable", "road")  # drawn bold: an annotation is not written across them
+
+Box = tuple[float, float, float, float]
+
+
+NARROW_LETTERS = frozenset(" .,:;'’!|ijlftrI()-·")
+WIDE_LETTERS = frozenset("mwMW")
+
+
+def _text_width(text: str, char: float) -> float:
+    """Estimated width of a text: `char` is an ordinary lower-case letter of its font."""
+    units = 0.0
+    for letter in text:
+        if letter in WIDE_LETTERS:
+            units += 1.5
+        elif letter in NARROW_LETTERS:
+            units += 0.55
+        elif letter.isupper():
+            units += 1.25
+        else:
+            units += 1.0
+    return units * char
+
+
+def _text_box(x: float, y: float, anchor: str, text: str, char: float) -> Box:
+    width = _text_width(text, char)
+    left = x - width if anchor == "end" else x - width / 2 if anchor == "middle" else x
+    return (left, y - TEXT_ASCENT, left + width, y + TEXT_DESCENT)
+
+
+def _hits(box: Box, others: list[Box]) -> bool:
+    return any(
+        box[0] < other[2] and other[0] < box[2] and box[1] < other[3] and other[1] < box[3]
+        for other in others
+    )
+
+
+def _way_boxes(x1: float, y1: float, x2: float, y2: float, half: float) -> list[Box]:
+    """The line from one dot to another as a row of small boxes (what an annotation avoids)."""
+    count = max(1, int(math.hypot(x2 - x1, y2 - y1) // 8))
+    return [
+        (
+            x1 + (x2 - x1) * n / count - half,
+            y1 + (y2 - y1) * n / count - half,
+            x1 + (x2 - x1) * n / count + half,
+            y1 + (y2 - y1) * n / count + half,
+        )
+        for n in range(count + 1)
+    ]
+
+
+def _declutter(
+    nodes: list[NodeView],
+    texts: list[TextView],
+    fixed: list[Box],
+    ways: list[Box] | None = None,
+    lines: list[Box] | None = None,
+) -> list[TextView]:
+    """No text of the drawing printed over another one.
+
+    The map file places things by hand, and names changed length since. Names first, in file
+    order: a name keeps the side the file gives it unless it would cross a name already placed,
+    another dot or the line of a big way (`lines`); then it takes the first side that crosses
+    nothing (the big ways count only while a side avoids them). Then the free annotations
+    (they are secondary): each one moves by a line or by a short step until it crosses nothing,
+    the big ways (`ways`: the Ladder, the cable, the road) included when it can, and keeps a
+    letter's width from the next text. Whatever finds no free place stays where the file put it."""
+    dots = {
+        node.key: (
+            node.x - NODE_RADIUS,
+            node.y - NODE_RADIUS,
+            node.x + NODE_RADIUS,
+            node.y + NODE_RADIUS,
+        )
+        for node in nodes
+    }
+    placed = list(fixed)
+    for node in nodes:
+        others = placed + [box for key, box in dots.items() if key != node.key]
+        candidates = [(node.label_x, node.label_y, node.anchor)]
+        candidates += [_label_position(node.x, node.y, side) for side in NODE_SIDES]
+        for avoid in (others + (lines or []), others):
+            found = False
+            for label_x, label_y, anchor in candidates:
+                box = _text_box(label_x, label_y, anchor, node.label, NAME_CHAR)
+                if box[0] >= 4 and box[2] <= WIDTH - 4 and not _hits(box, avoid):
+                    node.label_x, node.label_y, node.anchor = label_x, label_y, anchor
+                    found = True
+                    break
+            if found:
+                break
+        placed.append(_text_box(node.label_x, node.label_y, node.anchor, node.label, NAME_CHAR))
+    obstacles = placed + list(dots.values())
+    moved: list[TextView] = []
+    for text in texts:
+        chosen = text
+        for avoid in (obstacles + (ways or []), obstacles):
+            found = False
+            for dx, dy in NOTE_STEPS:
+                box = _text_box(text.x + dx, text.y + dy, "start", text.text, NOTE_CHAR)
+                wide = (box[0] - NOTE_CHAR, box[1], box[2] + NOTE_CHAR, box[3])
+                inside = box[3] <= PLOT_BOTTOM - 2 or (dx, dy) == (0, 0) or text.y > PLOT_BOTTOM
+                if box[0] >= 4 and box[2] <= WIDTH - 4 and inside and not _hits(wide, avoid):
+                    chosen = replace(text, x=round(text.x + dx, 1), y=round(text.y + dy, 1))
+                    found = True
+                    break
+            if found:
+                break
+        moved.append(chosen)
+        obstacles.append(_text_box(chosen.x, chosen.y, "start", chosen.text, NOTE_CHAR))
+    return moved
+
+
 def _inset_xy(u: float | None, v: float | None) -> tuple[float | None, float | None]:
     if u is None or v is None:
         return None, None
@@ -800,6 +929,8 @@ def build_map(
         by_key[node.key] = node
 
     links: list[LinkView] = []
+    ways: list[Box] = []
+    lines: list[Box] = []
     kinds_used: list[str] = []
     for item in data.get("links", []):
         if not visible(item):
@@ -808,6 +939,10 @@ def build_map(
         if start is None or end is None:
             continue
         kind = item.get("kind", "path")
+        if kind in BIG_WAYS:
+            half = ZIGZAG_WIDTH + 2 if kind == "ladder" else 3
+            ways += _way_boxes(start.x, start.y, end.x, end.y, half)
+            lines += _way_boxes(start.x, start.y, end.x, end.y, 1.5)
         if kind == "ladder":
             d = _zigzag(start.x, start.y, end.x, end.y)
         else:
@@ -870,9 +1005,29 @@ def build_map(
         )
 
     beyond: list[BeyondView] = []
+    edge_taken: list[Box] = []
     for item in beyond_data:
         x, y = frame.x(item["x"]), frame.y(item["y"])
         right = item["x"] >= 500
+        # An edge text is not written across a dot, a big way or another edge text: it moves a
+        # line down or up with its arrow.
+        edge_x, edge_anchor = (
+            (x - BEYOND_ARROW - 5, "end") if right else (x + BEYOND_ARROW + 5, "start")
+        )
+        busy = (
+            edge_taken
+            + ways
+            + [
+                (n.x - NODE_RADIUS, n.y - NODE_RADIUS, n.x + NODE_RADIUS, n.y + NODE_RADIUS)
+                for n in nodes
+            ]
+        )
+        for shift in (0, 14, -14, 28, -28):
+            box = _text_box(edge_x, y + shift + 4, edge_anchor, item["text"], NAME_CHAR)
+            if box[3] <= HEIGHT - 2 and not _hits(box, busy):
+                y = round(y + shift, 1)
+                break
+        edge_taken.append(_text_box(edge_x, y + 4, edge_anchor, item["text"], NAME_CHAR))
         if right:
             arrow = f"M{x - BEYOND_ARROW:.1f} {y:.1f} L{x:.1f} {y:.1f} M{x - 6:.1f} {y - 5:.1f} "
             arrow += f"L{x:.1f} {y:.1f} L{x - 6:.1f} {y + 5:.1f}"
@@ -907,6 +1062,24 @@ def build_map(
                 note="" if player else item.get("note", ""),
             )
         )
+
+    fixed = [_text_box(b.text_x, b.y + 4, b.anchor, b.text, NAME_CHAR) for b in beyond]
+    fixed += [
+        _text_box(t.left + 12, t.top + 18, "start", f"{t.name} · {t.altitude}", NAME_CHAR + 0.5)
+        for t in tiers
+        if t.interior
+    ]
+    for t in tiers:
+        if t.interior:  # the dashed frame of what lies inside the mountain
+            right, bottom = t.left + t.width, t.top + t.height
+            for x1, y1, x2, y2 in (
+                (t.left, t.top, right, t.top),
+                (t.left, bottom, right, bottom),
+                (t.left, t.top, t.left, bottom),
+                (right, t.top, right, bottom),
+            ):
+                ways += _way_boxes(x1, y1, x2, y2, 3)
+    texts = _declutter(nodes, texts, fixed, ways, lines)
 
     ticks = [TickView(frame.y(low), f"{thousands(low)} m")]
     step_alt = 500

@@ -73,6 +73,14 @@ def city_map(
     if row is None:
         raise HTTPException(status_code=404)
     links = tier_maps.tier_links(db, row, place, player=False, preview=preview)
+    if preview:
+        # The player crumbs start at the player's Profile, which the DM cannot open.
+        view.crumbs = [
+            ("Home", "/mj"),
+            (place.name, place_maps.place_href(place.key)),
+            ("City Map", f"/mj/lieux/{place.key}/plan"),
+            ("Player Version", ""),
+        ]
     context = {
         "map": view,
         "dm": True,

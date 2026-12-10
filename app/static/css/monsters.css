@@ -155,8 +155,13 @@
   letter-spacing: 0.06em;
 }
 
+/* Three selects share one 15rem facet: tight padding, or « Any » is clipped by the arrow. */
 .mfacet__range select {
   min-height: 2.5rem;
+  padding: 0.4rem 1.5rem 0.4rem 0.55rem;
+  background-position: right 0.3rem center;
+  background-size: 1rem;
+  font-size: 1rem;
 }
 
 .mcheck {
@@ -564,7 +569,9 @@
   gap: 1.5rem;
 }
 
-.statblock {
+/* The Monster Manual stat block (dark). Every rule is scoped to `.statblock--monster`: the NPC
+   stat block of fiches.css uses the same class names with a parchment design. */
+.statblock--monster {
   padding: 1.1rem 1.3rem 1.3rem;
   border: 1px solid var(--gold-line);
   border-top: 3px solid var(--ares);
@@ -576,7 +583,7 @@
   line-height: 1.5;
 }
 
-.statblock__name {
+.statblock--monster .statblock__name {
   margin: 0;
   color: var(--gold-bright);
   font-family: var(--font-display);
@@ -584,20 +591,20 @@
   letter-spacing: 0.06em;
 }
 
-.statblock__meta {
+.statblock--monster .statblock__meta {
   margin: 0.1rem 0 0.6rem;
   color: var(--parchment-dim);
   font-style: italic;
 }
 
-.statblock__core,
-.statblock__lines,
+.statblock--monster .statblock__core,
+.statblock--monster .statblock__lines,
 .msheet__facts,
 .mpanel__facts {
   margin: 0;
 }
 
-.statblock__core {
+.statblock--monster .statblock__core {
   display: flex;
   flex-wrap: wrap;
   gap: 0.2rem 1.4rem;
@@ -605,8 +612,8 @@
   border-top: 1px solid var(--gold-hair);
 }
 
-.statblock__core > div,
-.statblock__lines > div,
+.statblock--monster .statblock__core > div,
+.statblock--monster .statblock__lines > div,
 .msheet__facts > div,
 .mpanel__facts > div,
 .mtile__stats > div {
@@ -614,12 +621,12 @@
   gap: 0.4rem;
 }
 
-.statblock__speed {
+.statblock--monster .statblock__speed {
   flex-basis: 100%;
 }
 
-.statblock__core dt,
-.statblock__lines dt,
+.statblock--monster .statblock__core dt,
+.statblock--monster .statblock__lines dt,
 .msheet__facts dt,
 .mpanel__facts dt {
   color: var(--ares-text);
@@ -627,14 +634,14 @@
   white-space: nowrap;
 }
 
-.statblock__core dd,
-.statblock__lines dd,
+.statblock--monster .statblock__core dd,
+.statblock--monster .statblock__lines dd,
 .msheet__facts dd,
 .mpanel__facts dd {
   margin: 0;
 }
 
-.statblock__abilities {
+.statblock--monster .statblock__abilities {
   width: 100%;
   margin: 0.25rem 0 0.6rem;
   border-collapse: separate;
@@ -644,7 +651,7 @@
   text-align: center;
 }
 
-.statblock__abilities thead th {
+.statblock--monster .statblock__abilities thead th {
   color: var(--parchment-faint);
   font-size: 0.68rem;
   font-weight: 600;
@@ -652,34 +659,51 @@
   text-transform: uppercase;
 }
 
-.statblock__abilities td,
-.statblock__abilities tbody th {
+.statblock--monster .statblock__abilities td,
+.statblock--monster .statblock__abilities tbody th {
   padding: 0.25rem 0.2rem;
   background: rgba(122, 31, 36, 0.18);
 }
 
-.statblock__ability {
+.statblock--monster .statblock__ability {
   color: var(--parchment);
   font-weight: 600;
   text-align: left;
 }
 
-.statblock__score {
+/* Phones: twelve columns must fit 390px even with two-digit modifiers (+10, +12). */
+@media (max-width: 30rem) {
+  .statblock--monster .statblock__abilities {
+    border-spacing: 0.1rem;
+    font-size: 0.8rem;
+  }
+
+  .statblock--monster .statblock__abilities td,
+  .statblock--monster .statblock__abilities tbody th {
+    padding: 0.25rem 0.05rem;
+  }
+
+  .statblock--monster .statblock__abilities .dice-roll {
+    padding: 0 0.12rem;
+  }
+}
+
+.statblock--monster .statblock__score {
   color: var(--parchment);
 }
 
-.statblock__lines {
+.statblock--monster .statblock__lines {
   display: grid;
   gap: 0.15rem;
   padding: 0.5rem 0;
   border-top: 1px solid var(--gold-hair);
 }
 
-.statblock__section {
+.statblock--monster .statblock__section {
   margin-top: 0.6rem;
 }
 
-.statblock__section-title {
+.statblock--monster .statblock__section-title {
   margin: 0 0 0.4rem;
   padding-bottom: 0.15rem;
   border-bottom: 1px solid var(--ares);

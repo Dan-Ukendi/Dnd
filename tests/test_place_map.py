@@ -794,3 +794,71 @@ def test_cli_import_maps(db: Session, tmp_path: Path, capsys: pytest.CaptureFixt
     assert cli_main(["import-maps", str(path)]) == 0
     assert "created" in capsys.readouterr().out
     assert cli_main(["import-maps", str(tmp_path / "absent")]) == 1
+
+
+def _node(key: str, label: str, x: float, y: float, side: str = "right") -> place_maps.NodeView:
+    label_x, label_y, anchor = place_maps._label_position(x, y, side)
+    return place_maps.NodeView(
+        key=key,
+        name=label,
+        label=label,
+        href=None,
+        kind_label="",
+        location="",
+        people=(),
+        note="",
+        stated=True,
+        secret=False,
+        tier="",
+        x=x,
+        y=y,
+        label_x=label_x,
+        label_y=label_y,
+        anchor=anchor,
+        tooltip="",
+        layout="",
+    )
+
+
+def _boxes(nodes: list[place_maps.NodeView], texts: list[place_maps.TextView]) -> list:
+    boxes = [
+        place_maps._text_box(n.label_x, n.label_y, n.anchor, n.label, place_maps.NAME_CHAR)
+        for n in nodes
+    ]
+    boxes += [place_maps._text_box(t.x, t.y, "start", t.text, place_maps.NOTE_CHAR) for t in texts]
+    return boxes
+
+
+def test_no_text_of_the_drawing_is_printed_over_another() -> None:
+    # Two dots a few units apart with their names on the same side, and an annotation written
+    # right across the first name: as placed by the file, everything collides.
+    nodes = [
+        _node("lantern-stair", "Lantern Stair", 400, 300),
+        _node("bell-hall", "Bell Hall of the Ferrymen", 404, 306),
+    ]
+    texts = [place_maps.TextView("Fog most mornings", 410, 304, False)]
+    before = _boxes(nodes, texts)
+    assert any(place_maps._hits(box, before[:n] + before[n + 1 :]) for n, box in enumerate(before))
+    moved = place_maps._declutter(nodes, texts, [])
+    after = _boxes(nodes, moved)
+    assert not any(place_maps._hits(box, after[:n] + after[n + 1 :]) for n, box in enumerate(after))
+    # Names and the annotation moved; the dots did not.
+    assert [(node.x, node.y) for node in nodes] == [(400, 300), (404, 306)]
+    assert (moved[0].x, moved[0].y) != (410, 304)
+
+
+def test_a_text_that_crosses_nothing_stays_where_the_file_put_it() -> None:
+    nodes = [_node("far-harbour", "Far Harbour", 200, 200, "left")]
+    texts = [place_maps.TextView("Salt wind", 600, 500, False)]
+    moved = place_maps._declutter(nodes, texts, [])
+    assert moved == texts
+    assert nodes[0].anchor == "end"
+
+
+def test_an_annotation_is_not_written_across_a_big_way() -> None:
+    # A stairway runs down the middle of the annotation: the annotation moves off it.
+    way = place_maps._way_boxes(460, 200, 460, 400, 9)
+    texts = [place_maps.TextView("Old walls of the upper town", 410, 304, False)]
+    assert place_maps._hits(_boxes([], texts)[0], way)
+    moved = place_maps._declutter([], texts, [], way, [])
+    assert not place_maps._hits(_boxes([], moved)[0], way)

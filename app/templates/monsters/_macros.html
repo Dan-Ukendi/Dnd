@@ -16,7 +16,7 @@
 
 {% macro stat_block(sheet, label) %}
 {% set m = sheet.monster %}
-<article class="statblock" aria-label="Stat block of {{ m.name }}">
+<article class="statblock statblock--monster" aria-label="Stat block of {{ m.name }}">
   <header class="statblock__head">
     <h2 class="statblock__name">{{ m.name }}</h2>
     <p class="statblock__meta">{{ m.size }} {{ m.creature_type }}, {{ m.alignment }}</p>

@@ -1286,3 +1286,13 @@ body:not(.player) .sheet-backdrop {
     text-align: right;
   }
 }
+
+/* The filter row, the jump row and the showcase rail scroll sideways without a scrollbar: fade
+   the right edge, and leave room after the last item so it clears the fade at the end. */
+.shop-filters,
+.shop-jump,
+.shop-showcase__rail {
+  padding-right: calc(var(--gutter) + 1.75rem);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
+}

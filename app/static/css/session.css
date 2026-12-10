@@ -43,7 +43,9 @@
   padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 1rem);
 }
 
-@media (max-width: 47.99rem) {
+/* Phones, upright or lying down (a short viewport): the bottom bar is the navigation, the header
+   row of links would only take the height. */
+@media (max-width: 47.99rem), (max-height: 30rem) {
   .player .site-header .nav {
     display: none;
   }
@@ -59,6 +61,41 @@
 
   .player--session .page {
     padding-top: 0;
+  }
+}
+
+/* Player header from 48rem: every link stays readable. The row tightens on a laptop and wraps to a
+   second line rather than hiding its end (« Log Out » was cut at 1280 and 1440). */
+@media (min-width: 48rem) {
+  .player .site-header .nav {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
+    margin: 0;
+    padding: 0;
+    overflow-x: visible;
+    /* nothing scrolls here: no fade on the last link of a row (app.css fades `.nav` under 64rem) */
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+@media (min-width: 64rem) {
+  .player .site-header__inner {
+    flex-wrap: nowrap;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .player .site-header .nav {
+    gap: 0;
+    font-size: 0.85rem;
+  }
+
+  .player .site-header .nav a,
+  .player .site-header .nav button {
+    padding: 0 0.5rem;
+    letter-spacing: 0;
   }
 }
 
@@ -200,6 +237,13 @@
     margin: 0 0 1rem;
     border: 1px solid var(--gold-hair);
     border-radius: var(--radius-lg);
+  }
+}
+
+/* A phone lying down has no header on Session pages (see the top of this file): stick to the top. */
+@media (min-width: 48rem) and (max-height: 30rem) {
+  .vitals {
+    top: 0;
   }
 }
 
@@ -1343,7 +1387,6 @@ button.is-pending::after {
 
 .hub-row__chevron {
   color: var(--parchment-faint);
-  transform: rotate(-90deg);
 }
 
 .profile-logout {
@@ -1367,7 +1410,9 @@ button.is-pending::after {
   letter-spacing: 0.06em;
 }
 
-.prose--story {
+/* prose--reference: the same reading size without the drop cap (lists of rules, not a story) */
+.prose--story,
+.prose--reference {
   font-family: var(--font-body);
   font-size: 19px;
   line-height: 1.68;

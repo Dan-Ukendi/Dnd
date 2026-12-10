@@ -265,8 +265,10 @@
   gap: 0.75rem;
   list-style: none;
   margin: 0;
-  padding: 0 0 0.4rem;
+  padding: 0 1.75rem 0.4rem 0;
   overflow-x: auto;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
 }
 
 .scene-strip--small {
@@ -2337,19 +2339,27 @@ a.place-row__go:focus-visible,
   flex: 0 1 24rem;
 }
 
+/* One row of whole chips: a chip that does not fit drops to a second row that is not shown, so no
+   name is ever cut mid-word; a single name longer than the row ends with an ellipsis (a block, not a
+   flex box: `text-overflow` does nothing on a flex container). */
 .scene-home .scene-recent {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   flex: 1 1 0;
   gap: 0.35rem;
   min-width: 0;
+  max-height: 2.2rem;
   overflow: hidden;
 }
 
-.scene-home .scene-chip-link {
+.scene-home .scene-recent .scene-chip-link {
+  display: block;
   flex: 0 1 auto;
+  max-width: 100%;
+  height: 2.2rem;
   min-width: 0;
   overflow: hidden;
+  line-height: calc(1.8rem - 2px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2362,6 +2372,7 @@ a.place-row__go:focus-visible,
   .scene-home .scene-recent {
     flex: 1 1 100%;
     flex-wrap: wrap;
+    max-height: none;
   }
 }
 
@@ -2870,3 +2881,7 @@ a.place-row__go:focus-visible,
   }
 }
 /* ===== end: Voice dictation ===== */
+
+.scene-home .scene-recent .scene-chip-link__tag {
+  margin-right: 0.4rem;
+}

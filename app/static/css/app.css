@@ -400,7 +400,7 @@ p {
 .hub-card {
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.5rem 1.25rem;
   align-items: start;
   padding: clamp(1.5rem, 3.5vw, 2.5rem);
@@ -461,6 +461,7 @@ p {
 }
 
 .hub-card__title {
+  overflow-wrap: anywhere;
   color: var(--parchment);
   font-size: clamp(1.35rem, 3vw, 1.75rem);
   letter-spacing: var(--tracking-display);
@@ -777,6 +778,8 @@ p {
 
 .fiche-hero__title {
   max-width: 24ch;
+  /* A long single word (« Mathēmatikopolis ») breaks rather than leaving the hero on a phone. */
+  overflow-wrap: anywhere;
   font-size: clamp(1.9rem, 5.2vw, 3.25rem);
   letter-spacing: 0.09em;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
@@ -1184,6 +1187,10 @@ textarea {
 select {
   appearance: none;
   padding-right: 2.5rem;
+  /* A chosen option longer than the box ends with an ellipsis instead of a cut word. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23C9A24B' stroke-width='1.5'><path d='M7 10l5 5 5-5'/></svg>");
   background-position: right 0.75rem center;
   background-repeat: no-repeat;
@@ -1710,7 +1717,7 @@ a.ledger-list__title:hover {
 
 @media (min-width: 48rem) {
   .hub {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .hub-card {
@@ -3567,10 +3574,12 @@ input[type="file"]:focus-visible {
 
 .resource__uses {
   display: grid;
+  flex: none;
   place-items: center;
   min-width: 1.9rem;
-  height: 1.9rem;
-  padding: 0 0.45rem;
+  min-height: 1.9rem;
+  padding: 0 0.55rem;
+  white-space: nowrap;
   border: 1px solid var(--gold-line);
   border-radius: 999px;
   background: radial-gradient(circle at 35% 30%, rgba(227, 196, 122, 0.22), transparent 65%);
@@ -3796,6 +3805,9 @@ input[type="file"]:focus-visible {
 
 @media (max-width: 39.99rem) {
   .tabs--ready .tabs__list {
+    /* room after the last tab: scrolled to the end, it stands clear of the fade */
+    padding-right: 2rem;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
     mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
   }
 }
@@ -4736,10 +4748,11 @@ div.card--stub:hover {
   --kind-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M1 3c2.5-1 5-1 6.5.5V14C6 12.5 3.5 12.5 1 13.5zM15 3c-2.5-1-5-1-6.5.5V14c1.5-1.5 4-1.5 6.5-.5z'/></svg>");
 }
 
+/* A linked name wraps like the prose around it: app place names are long (« Myangan Zuukhny
+   Tankhim (the Hall of a Thousand Furnaces) ») and `nowrap` pushed phone pages sideways. */
 a.autolink {
   border-radius: 2px;
   hyphens: manual;
-  white-space: nowrap;
   color: var(--kind);
   text-decoration-line: underline;
   text-decoration-style: dotted;
@@ -5442,6 +5455,18 @@ a.autolink:focus-visible {
   background: var(--ebony-2);
 }
 
+/* Phones: the map takes the whole width (beside the tray it was a 165px thumbnail), the token
+   tray sits above it in two columns. */
+@media (max-width: 40rem) {
+  .battle-dm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .battle-tray {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .battle-tray__item.is-defeated {
   color: var(--parchment-faint);
   text-decoration: line-through;
@@ -5592,7 +5617,8 @@ a.autolink:focus-visible {
 .map-wizard .scene-home .scene-recent,
 .map-wizard .scene-recent {
   flex: 1 1 100%;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  max-height: none;
 }
 
 .map-cards {
@@ -6455,3 +6481,30 @@ a.autolink:focus-visible {
   font-size: var(--text-small);
 }
 /* ===== end People by Connection ===== */
+
+/* Sideways scrollers without a scrollbar, at every width: the right edge fades so it shows there
+   is more, and the room after the last item keeps it clear of the fade once scrolled to the end
+   (or when everything fits). */
+.tabs--ready .tabs__list,
+.chrono-tabs {
+  padding-right: 2rem;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+}
+
+/* Two hub cards side by side on a tablet: a long section name (« Organizations ») fits its card. */
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  .hub-card {
+    gap: 0.5rem 0.9rem;
+    padding: 1.25rem;
+  }
+
+  .hub-card__icon {
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .hub-card__title {
+    font-size: 1.2rem;
+  }
+}

@@ -13,7 +13,7 @@
 {% for title, body in view.sheet_sections %}
 <section class="identity-section" id="aptitude-{{ loop.index }}" aria-labelledby="aptitude-titre-{{ loop.index }}">
   <h2 class="identity-section__title" id="aptitude-titre-{{ loop.index }}">{{ title }}</h2>
-  <div class="prose prose--story">{{ body }}</div>
+  <div class="prose prose--reference">{{ body }}</div>
 </section>
 {% endfor %}
 {% else %}

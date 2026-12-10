@@ -318,6 +318,37 @@ def test_a_failure_keeps_the_previous_picture(db: Session, tmp_path: Path) -> No
     assert tier_maps.has_picture(picture)
 
 
+def test_a_failed_regeneration_keeps_the_prompt_of_the_picture_it_keeps(
+    db: Session, tmp_path: Path
+) -> None:
+    row = _setup(db, tmp_path)
+    _painted(db, row, "player")
+    picture, created = tier_maps.submit(db, row, "low-ward", "player")
+    assert created and picture.status == "pending"
+    # Asking again does not rewrite what the picture on the row was painted with.
+    assert picture.prompt == "A painted test picture."
+    tier_maps.run_tier_job(picture.id, source=FakeSource(error=SceneGenerationError("timeout")))
+    db.expire_all()
+    picture = db.get(TierMapImage, picture.id)
+    assert picture.status == "failed"
+    assert picture.prompt == "A painted test picture."
+
+
+def test_a_regeneration_that_succeeds_stores_the_prompt_it_sent(
+    db: Session, tmp_path: Path
+) -> None:
+    row = _setup(db, tmp_path)
+    sha = _painted(db, row, "player", colour="red").image_sha256
+    picture, _ = tier_maps.submit(db, row, "low-ward", "player")
+    source = FakeSource()
+    tier_maps.run_tier_job(picture.id, source=source)
+    db.expire_all()
+    picture = db.get(TierMapImage, picture.id)
+    assert picture.status == "done" and picture.image_sha256 != sha
+    assert len(source.calls) == 1
+    assert picture.prompt == source.calls[0][0] != "A painted test picture."
+
+
 def test_missing_job_stops_at_the_spending_cap(db: Session, tmp_path: Path) -> None:
     row = _setup(db, tmp_path)
     ids = [
@@ -711,3 +742,36 @@ def test_migration_0053_downgrade_and_upgrade(db: Session) -> None:
     assert {"ck_tier_map_images_version", "ck_tier_map_images_status"} <= checks
     uniques = {c["name"] for c in inspect(bind).get_unique_constraints("tier_map_images")}
     assert "uq_tier_map_images_map_id" in uniques
+
+
+def test_marker_names_are_never_printed_over_one_another() -> None:
+    """Names of markers that sit close together move to the other side or a line away."""
+    marks = [
+        ("a", 500.0, 300.0, "The Drying Shed", False, True),
+        ("b", 520.0, 304.0, "The Cold Furnace", False, True),
+        ("c", 510.0, 310.0, "The Dry Vat", False, True),
+        ("d", 100.0, 100.0, "Alone", False, True),
+    ]
+    places = tier_maps.place_labels(marks, total=1600, char=8.0, gap=18)
+    boxes = [
+        tier_maps._name_box(places[mid].x, places[mid].y, places[mid].anchor, label, 8.0)
+        for mid, _, _, label, _, _ in marks
+    ]
+    for index, box in enumerate(boxes):
+        assert not tier_maps._crosses(box, boxes[:index] + boxes[index + 1 :])
+    # a name with nothing around it stays where the layout wants it
+    assert places["d"] == tier_maps.LabelPlace(118.0, 105.0, "start")
+
+
+def test_a_crowded_marker_name_sits_under_its_own_marker() -> None:
+    """Near the left edge with a neighbour on its right, the name goes centred under its marker
+    (slid inside the picture), not a line away beside the neighbour."""
+    marks = [
+        ("road", 48.0, 600.0, "The Cairn Road", False, True),
+        ("ovoo", 110.0, 596.0, "First Ovoo", False, True),
+    ]
+    places = tier_maps.place_labels(marks, total=1000, char=7.6, gap=18)
+    assert places["road"].anchor == "middle"
+    assert places["road"].y == 626.0
+    box = tier_maps._name_box(places["road"].x, places["road"].y, "middle", "The Cairn Road", 7.6)
+    assert box[0] >= 0
