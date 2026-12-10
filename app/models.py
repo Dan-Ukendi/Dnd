@@ -1379,16 +1379,43 @@ class BattleToken(Base):
 
 
 SHOP_RARITIES = ("", "Common", "Uncommon", "Rare", "Very Rare", "Legendary")
+# 0055: what a shop mostly sells (TOML key `type`); "" = not filed (`shops.SHOP_TYPE_LABELS`).
+SHOP_TYPES = (
+    "",
+    "general",
+    "gear",
+    "arms",
+    "alchemist",
+    "magic",
+    "scrolls",
+    "tools",
+    "mounts",
+    "food",
+    "services",
+    "black-market",
+)
 
 
 class Shop(Base):
     __tablename__ = "shops"
+    __table_args__ = (
+        CheckConstraint(
+            "shop_type IN ('', 'general', 'gear', 'arms', 'alchemist', 'magic', 'scrolls', "
+            "'tools', 'mounts', 'food', 'services', 'black-market')",
+            name="ck_shops_shop_type",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     key: Mapped[str] = mapped_column(String(100), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     keeper: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    # 0055: where the shop stands (TOML key `place`, a place key) and what it sells.
+    place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL"), index=True
+    )
+    shop_type: Mapped[str] = mapped_column(String(20), default="", server_default="")
     is_open: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
@@ -1404,6 +1431,7 @@ class Shop(Base):
         passive_deletes=True,
         order_by="ShopSection.position",
     )
+    place: Mapped["Place | None"] = relationship()
 
 
 class ShopSection(Base):

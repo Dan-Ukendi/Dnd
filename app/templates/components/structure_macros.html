@@ -8,6 +8,11 @@
 {% if item.visibility == "mj" %}<span class="pill pill--muted">DM Only</span>{% endif %}
 {%- endmacro %}
 
+{% macro post_pills(member) -%}
+{% if member.headcount %}<span class="pill pill--muted" title="How many hold this post">Headcount: {{ member.headcount }}</span>{% endif %}
+{% if member.stat_block %}<span class="pill pill--muted" title="Stat block on the linked page">Stat Block: {{ member.stat_block }}</span>{% endif %}
+{%- endmacro %}
+
 {% macro gm_notes(item) -%}
 {% if item.gm_notes %}
 <div class="gm-note">
@@ -34,7 +39,7 @@
       {% if member.organisation %}<span class="member__org">{{ link_to(member.organisation) }}</span>{% endif %}
       {% if member.place %}<span class="member__org">{{ link_to(member.place) }}</span>{% endif %}
     </span>
-    <span class="member__pills">{{ visibility_pill(member) }}</span>
+    <span class="member__pills">{{ post_pills(member) }}{{ visibility_pill(member) }}</span>
   </li>
   {% endfor %}
 </ul>
@@ -141,6 +146,7 @@
       {% if node.scope %}<span class="pill tree__scope" title="Scope of authority">{{ node.scope }}</span>{% endif %}
       {% if node.site %}<span class="pill pill--muted" title="Posted at">{{ node.site }}</span>{% endif %}
       {% if node.reports_to %}<span class="pill pill--muted">Reports to {{ node.reports_to }}</span>{% endif %}
+      {{ post_pills(node.member) }}
       {{ visibility_pill(node.member) }}
     </span>
   </div>
@@ -177,7 +183,7 @@
       {% if node.scope %}<span class="member__org">{{ node.scope }}</span>{% endif %}
       {% if node.site %}<span class="member__org">{{ link_to({"label": node.site, "href": node.site_href}) }}</span>{% endif %}
     </span>
-    <span class="member__pills">{{ visibility_pill(node.member) }}</span>
+    <span class="member__pills">{{ post_pills(node.member) }}{{ visibility_pill(node.member) }}</span>
   </li>
   {% endfor %}
 </ul>

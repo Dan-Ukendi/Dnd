@@ -1,7 +1,7 @@
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Path, Query, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
@@ -15,7 +15,7 @@ dm_router = APIRouter(prefix="/mj/boutiques")
 player_router = APIRouter(prefix="/joueur")
 play_router = APIRouter(prefix="/jeu")
 
-Origin = Annotated[str, Form(max_length=20)]
+Origin = Annotated[str, Form(max_length=100)]
 
 
 def _shop(db: DbSession, shop_id: int) -> Shop:
@@ -26,15 +26,44 @@ def _shop(db: DbSession, shop_id: int) -> Shop:
 
 
 def _back(origin: str) -> RedirectResponse:
-    """Back to the page the button was on: a shop page (`retour=<shop id>`) or the list."""
-    target = f"/mj/boutiques/{origin}" if origin.isdigit() else "/mj/boutiques"
+    """Back to the page the button was on: a shop page (`retour=<shop id>`), a location page
+    (`retour=<place key>`, with `?par=type` kept) or the list."""
+    key, _, view = origin.partition("?")
+    if origin.isdigit():
+        target = f"/mj/boutiques/{origin}"
+    elif shop_rules.KEY_RE.match(key) and view in ("", "par=type"):
+        target = f"/mj/boutiques/lieux/{origin}"
+    else:
+        target = "/mj/boutiques"
     return RedirectResponse(target, status_code=303)
 
 
 @dm_router.get("")
 def shop_list(request: Request, db: DbSession, dm: CurrentDm) -> Response:
-    context = {"shops": shop_rules.list_shops(db), "logs": shop_rules.purchase_log(db)}
+    """The Shops tab: the locations that have shops, then the shops filed nowhere."""
+    locations, unplaced = shop_rules.shop_locations(db)
+    context = {
+        "locations": locations,
+        "unplaced": unplaced,
+        "open_now": shop_rules.open_shop(db),
+        "logs": shop_rules.purchase_log(db),
+    }
     return render(request, "shop/dm_list.html", context)
+
+
+@dm_router.get("/lieux/{place_key}")
+def shop_location(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    place_key: Annotated[str, Path(max_length=80)],
+    par: Annotated[str, Query(max_length=20)] = "",
+) -> Response:
+    """The shops of one location, folded by level / district or (`?par=type`) by type."""
+    view = shop_rules.location_view(db, place_key, par)
+    if view is None:
+        raise HTTPException(status_code=404)
+    return render(request, "shop/dm_location.html", {"view": view})
 
 
 @dm_router.get("/{shop_id}")
@@ -42,6 +71,7 @@ def shop_detail(request: Request, db: DbSession, dm: CurrentDm, shop_id: int) ->
     shop = _shop(db, shop_id)
     context = {
         "view": shop_rules.build_shop_view(db, shop),
+        "card": shop_rules.shop_card(db, shop),
         "logs": shop_rules.purchase_log(db, shop.id),
     }
     return render(request, "shop/dm_shop.html", context)

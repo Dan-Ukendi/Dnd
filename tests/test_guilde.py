@@ -375,8 +375,11 @@ def test_the_organisation_lists_the_building_once_and_never_its_rooms(
     hierarchy = page[page.index('id="structure-hierarchie"') :]
     for expected in ('href="/mj/pnj/miri"', 'href="/mj/pnj/althaea"', 'href="/mj/pnj/makaria"'):
         assert expected in hierarchy, expected
-    for hidden in ("guilde-coordinateurs", "guilde-comptables", GRONK, "Personnel"):
-        assert hidden not in hierarchy, hidden
+    # the organisation page shows the whole chain and the staff, like the building page
+    assert 'href="/mj/roles/guilde-coordinateurs"' in hierarchy
+    org_staff = hierarchy[hierarchy.index('id="hierarchie-personnel"') :]
+    for expected in (GRONK, "Les comptables"):
+        assert expected in org_staff, expected
     building = dm_get(client, "/mj/lieux/guilde-khuchniin-khondii")
     tree = building[building.index('id="hierarchie"') :]
     assert 'href="/mj/roles/guilde-coordinateurs"' in tree

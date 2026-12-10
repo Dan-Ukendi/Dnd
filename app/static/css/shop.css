@@ -1063,3 +1063,226 @@ body:not(.player) .sheet-backdrop {
     transition: none;
   }
 }
+
+/* --- DM Shops tab by location: location cards, district / type folds --- */
+
+.shop-places {
+  margin-bottom: 1.75rem;
+}
+
+.shop-places__title {
+  margin: 0 0 0.75rem;
+  color: var(--gold-bright);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+}
+
+.shop-locations,
+.shop-folds {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.shop-location {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem 1rem;
+  align-items: center;
+  min-height: 4.5rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, var(--ebony-2), var(--ebony-1));
+  box-shadow: var(--shadow-soft);
+  color: var(--parchment);
+  text-decoration: none;
+}
+
+.shop-location:hover,
+.shop-location:focus-visible {
+  border-color: var(--gold-line);
+}
+
+.shop-location--open {
+  border-color: rgba(156, 199, 154, 0.5);
+}
+
+.shop-location__body {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.shop-location__name {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  letter-spacing: 0.06em;
+}
+
+.shop-location__meta,
+.shop-card__place,
+.shop-where__place {
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+}
+
+.shop-location__types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.shop-location__chevron,
+.shop-fold__chevron {
+  flex: none;
+  color: var(--gold);
+}
+
+.shop-card__place {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.4rem;
+}
+
+.shop-card__place .icon,
+.shop-where__place .icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+  color: var(--gold);
+}
+
+.shop-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.shop-where__place {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.shop-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.shop-switch .btn {
+  min-height: 2.75rem;
+}
+
+.shop-open-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+}
+
+.shop-fold {
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--ebony-2), var(--ebony-1));
+}
+
+.shop-fold[open],
+.shop-fold:hover {
+  border-color: var(--gold-line);
+}
+
+.shop-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3.5rem;
+  padding: 0.6rem 1rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.shop-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.shop-fold > summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.shop-fold__glyph {
+  display: inline-flex;
+  flex: none;
+  color: var(--gold-bright);
+}
+
+.shop-fold__name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: 0.05em;
+}
+
+.shop-fold__count {
+  padding: 0 0.5rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: 999px;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.shop-fold[open] > summary .shop-fold__chevron {
+  transform: rotate(90deg);
+}
+
+.shop-fold__body {
+  padding: 0.25rem 1rem 0.5rem;
+}
+
+.shop-fold__body .shop-cards {
+  margin-bottom: 1.1rem;
+}
+
+.shop-fold__link {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+}
+
+.shop-fold__sub {
+  margin: 0.5rem 0 0.6rem;
+  color: var(--gold-bright);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.shop-fold__sub a {
+  color: inherit;
+}
+
+@media (max-width: 30rem) {
+  .shop-fold__count {
+    white-space: normal;
+    text-align: right;
+  }
+}

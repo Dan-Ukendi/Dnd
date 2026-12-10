@@ -752,10 +752,14 @@ def test_city_map_link_on_the_place_page(
     _import(db, tmp_path)
     login(client, "maitre")
     assert 'href="/mj/lieux/tower-town/plan"' in client.get("/mj/lieux/tower-town").text
+    # A tier of the map has the button too: it opens the City Map at its own fold (this map
+    # has no tier maps); a place drawn on a tier opens the map at that tier.
     low_ward = client.get("/mj/lieux/low-ward").text
-    assert ">City Map</a>" not in low_ward  # no button: the map is its parent's
-    # the parent's map is reached through the DM-only « Linked From » fold instead
-    assert low_ward.count("/plan") == 1 and 'id="references"' in low_ward
+    assert 'href="/mj/lieux/tower-town/plan#tier-low-ward">City Map</a>' in low_ward
+    for key in ("ferry-gate", "ferry-gate-tollbooth"):
+        page = client.get(f"/mj/lieux/{key}").text
+        assert 'href="/mj/lieux/tower-town/plan#tier-low-ward">City Map</a>' in page
+    assert client.get("/mj/lieux/tower-town/plan").status_code == 200
     town.visibility = "joueurs"
     db.commit()
     login(other_client, "zed")

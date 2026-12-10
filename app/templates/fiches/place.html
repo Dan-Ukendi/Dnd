@@ -106,7 +106,8 @@
   {{ crumbs(home if dm else "/joueur/profil", "Home" if dm else "Profile", page.crumbs, page.name) }}
   {% set pills %}<span class="pill">{{ page.kind_label }}</span>{% if page.is_enclave %}<span class="pill">Enclave</span>{% endif %}{{ gm_pill(page.visibility) }}{% endset %}
   {{ hero("Place", page.name, page.location, pills, "map") }}
-  {% if page.city_map %}<p class="fiche-actions">{% if dm %}<a class="btn btn--small" href="/mj/lieux/{{ page.key }}/plan">City Map</a>{% else %}<a class="btn btn--small" href="/joueur/lieux/{{ page.key }}/plan">Map</a>{% endif %}</p>{% endif %}
+  {% if page.city_map %}<p class="fiche-actions"><a class="btn btn--small" href="{{ page.city_map }}">{{ "City Map" if dm else "Map" }}</a></p>{% endif %}
+  {% if dm and page.shops %}<p class="fiche-actions" id="shops">{% for card in page.shops.here %}<a class="btn btn--small" href="/mj/boutiques/{{ card.shop.id }}">Shop: {{ card.shop.name }}</a>{% endfor %}{% if page.shops.total > page.shops.here | length %}<a class="btn btn--small btn--quiet" href="{{ page.shops.href }}">Shops Here ({{ page.shops.total_label }})</a>{% endif %}</p>{% endif %}
   {% set facts = [("Type", {"label": page.kind_label})] %}
   {% if page.building and page.building.type_label %}{% set _ = facts.append(("Building Type", {"label": page.building.type_label})) %}{% endif %}
   {% if page.location %}{% set _ = facts.append(("Location", {"label": page.location})) %}{% endif %}

@@ -19,6 +19,7 @@ from app.models import (
     StatBlock,
 )
 from app.services import place_maps
+from app.services import shops as shop_rules
 from app.services.references import RefGroup, references_to
 from app.services.structures import (
     KIND_LABELS,
@@ -266,13 +267,16 @@ class PlacePage:
     # Description = no tab bar. Intrigue only for the DM.
     tabs: list[tuple[str, str]] = field(default_factory=list)
     kind: str = ""
-    # The place has a City Map linked from the page: any map for the DM, a map the DM gave
-    # to the players for a player (`place_maps.has_given_map`).
-    city_map: bool = False
+    # The « City Map » button of the page, '' = none. DM: the place's own map, or the map of
+    # an ancestor opened at this place (`place_maps.dm_map_href`: every place a map draws).
+    # Player: only the map of this very place, once the DM gave it (`has_given_map`).
+    city_map: str = ""
     # A city or a district: its places split into districts, buildings and places.
     split: PlaceSplit | None = None
     # DM only: « Linked From », what points at this place (None for players).
     references: list[RefGroup] | None = None
+    # DM only: the shops standing in this place or under it (None for players, or none).
+    shops: shop_rules.PlaceShops | None = None
 
     def sections_in(self, tab: str) -> list[SectionView]:
         return [section for section in self.sections if section.tab == tab]
@@ -524,9 +528,13 @@ class FicheBuilder:
             inhabitants=world.inhabitants(place) if place.kind == CITY_KIND else None,
             kind=place.kind,
             city_map=(
-                place_maps.has_map(self.db, place)
+                place_maps.dm_map_href(self.db, place)
                 if self.viewer.dm
-                else place_maps.has_given_map(self.db, place)
+                else (
+                    f"/joueur/lieux/{place.key}/plan"
+                    if place_maps.has_given_map(self.db, place)
+                    else ""
+                )
             ),
             split=(
                 split_places(children, "quartiers")
@@ -534,6 +542,7 @@ class FicheBuilder:
                 else None
             ),
             references=references_to(self.db, world, place) if self.viewer.dm else None,
+            shops=shop_rules.place_shops(self.db, place.id) if self.viewer.dm else None,
         )
         page.tabs.extend(self._place_tabs(page))
         return page

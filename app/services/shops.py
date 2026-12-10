@@ -13,8 +13,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models import (
     SHOP_RARITIES,
+    SHOP_TYPES,
     Character,
     CharacterPurchase,
+    Place,
     Role,
     Shop,
     ShopItem,
@@ -24,9 +26,39 @@ from app.models import (
 )
 from app.services import play as play_rules
 from app.services.imports import ImportLine
+from app.text import suggest
 
 KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-SHOP_KEYS = frozenset({"key", "name", "description", "keeper", "sections"})
+SHOP_KEYS = frozenset({"key", "name", "description", "keeper", "place", "type", "sections"})
+# Shop types in the order the DM's Shops tab lists them ("" = not filed, shown last as « Other »).
+SHOP_TYPE_LABELS = {
+    "general": "General Goods",
+    "gear": "Adventuring Gear",
+    "arms": "Weapons & Armor",
+    "alchemist": "Potions & Alchemy",
+    "magic": "Magic Items",
+    "scrolls": "Scrolls & Books",
+    "tools": "Tools & Crafts",
+    "mounts": "Mounts & Vehicles",
+    "food": "Food, Drink & Lodging",
+    "services": "Services & Hirelings",
+    "black-market": "Black Market",
+    "": "Other",
+}
+SHOP_TYPE_ICONS = {
+    "general": "pouch",
+    "gear": "pack",
+    "arms": "sword",
+    "alchemist": "flask",
+    "magic": "gem",
+    "scrolls": "scroll",
+    "tools": "hammer",
+    "mounts": "horseshoe",
+    "food": "hearth",
+    "services": "users",
+    "black-market": "mask",
+    "": "pouch",
+}
 SECTION_KEYS = frozenset({"name", "description", "items"})
 ITEM_KEYS = frozenset({"name", "price", "category", "rarity", "attunement", "stock", "text"})
 MAX_STOCK = 100000
@@ -43,6 +75,8 @@ class ShopData:
     description: str
     keeper: str
     sections: list[dict[str, Any]]
+    place: str = ""
+    shop_type: str = ""
 
 
 def shop_files(paths: Iterable[Path]) -> list[Path]:
@@ -120,12 +154,21 @@ def _shop(raw: object, where: str) -> ShopData:
     sections = data.get("sections", [])
     if not isinstance(sections, list):
         raise ShopError(f"{where}: 'sections' must be a list of tables")
+    shop_type = _text(data, "type", where, 20, required=False)
+    if shop_type not in SHOP_TYPES:
+        known = [kind for kind in SHOP_TYPES if kind]
+        raise ShopError(f"{where}: 'type' must be one of {known}{suggest(shop_type, known)}")
+    place = _text(data, "place", where, 80, required=False)
+    if place and not KEY_RE.match(place):
+        raise ShopError(f"{where}: 'place' must be a place key (kebab-case)")
     return ShopData(
         key=key,
         name=_text(data, "name", where, 200, required=True),
         description=_text(data, "description", where, 5000, required=False),
         keeper=_text(data, "keeper", where, 200, required=False),
         sections=[_section(s, f"{where}, section {n}", n) for n, s in enumerate(sections, 1)],
+        place=place,
+        shop_type=shop_type,
     )
 
 
@@ -148,10 +191,13 @@ def _count_items(shop: ShopData) -> int:
     return sum(len(section["items"]) for section in shop.sections)
 
 
-def _same_shop(row: Shop, data: ShopData) -> bool:
-    """True when the stored shop, sections and items equal the file (is_open is not compared)."""
-    if (row.name, row.description, row.keeper) != (data.name, data.description, data.keeper):
-        return False
+def _same_head(row: Shop, data: ShopData, place_id: int | None) -> bool:
+    stored = (row.name, row.description, row.keeper, row.place_id, row.shop_type)
+    return stored == (data.name, data.description, data.keeper, place_id, data.shop_type)
+
+
+def _same_sections(row: Shop, data: ShopData) -> bool:
+    """True when the stored sections and items equal the file (is_open is not compared)."""
     stored = [
         (
             section.position,
@@ -179,6 +225,25 @@ def _same_shop(row: Shop, data: ShopData) -> bool:
 _ITEM_FIELDS = ("position", "name", "price", "category", "rarity", "attunement", "stock", "text")
 
 
+def _place_ids(db: Session, documents: list[ShopData]) -> dict[str, int]:
+    """Place key -> id for every `place` of the run; every unknown key in ONE error."""
+    wanted = sorted({data.place for data in documents if data.place})
+    if not wanted:
+        return {}
+    rows = db.execute(select(Place.key, Place.id).where(Place.key.in_(wanted))).all()
+    found = {key: place_id for key, place_id in rows}
+    missing = [key for key in wanted if key not in found]
+    if missing:
+        known = list(db.scalars(select(Place.key)).all())
+        details = "; ".join(
+            f"shop '{data.key}': unknown place '{data.place}'{suggest(data.place, known)}"
+            for data in documents
+            if data.place in missing
+        )
+        raise ShopError(details)
+    return found
+
+
 def import_shops(
     db: Session, documents: list[ShopData], *, dry_run: bool = False
 ) -> list[ImportLine]:
@@ -188,15 +253,18 @@ def import_shops(
         if shop.key in seen:
             raise ShopError(f"shop key '{shop.key}' appears twice in this run")
         seen.add(shop.key)
+    places = _place_ids(db, documents)
     lines: list[ImportLine] = []
     for data in documents:
+        place_id = places.get(data.place)
         row = db.scalar(select(Shop).where(Shop.key == data.key))
         status = "updated"
+        same_sections = False
         if row is None:
             row = Shop(key=data.key, name=data.name)
             db.add(row)
             status = "created"
-        elif _same_shop(row, data):
+        elif (same_sections := _same_sections(row, data)) and _same_head(row, data, place_id):
             lines.append(
                 ImportLine(
                     "unchanged",
@@ -208,15 +276,18 @@ def import_shops(
         row.name = data.name
         row.description = data.description
         row.keeper = data.keeper
-        row.sections = [
-            ShopSection(
-                position=section["position"],
-                name=section["name"],
-                description=section["description"],
-                items=[ShopItem(**item) for item in section["items"]],
-            )
-            for section in data.sections
-        ]
+        row.place_id = place_id
+        row.shop_type = data.shop_type
+        if not same_sections:  # else the item ids stay
+            row.sections = [
+                ShopSection(
+                    position=section["position"],
+                    name=section["name"],
+                    description=section["description"],
+                    items=[ShopItem(**item) for item in section["items"]],
+                )
+                for section in data.sections
+            ]
         lines.append(
             ImportLine(
                 status,
@@ -278,6 +349,311 @@ def set_open(db: Session, shop: Shop, *, is_open: bool) -> None:
     else:
         shop.is_open = False
     db.commit()
+
+
+# --- Shops by location (the DM's Shops tab) ---
+
+CITY_KIND = "ville"
+TYPE_ORDER = tuple(SHOP_TYPE_LABELS)
+VIEW_DISTRICT = "district"
+VIEW_TYPE = "type"
+
+
+@dataclass(frozen=True)
+class PlaceRef:
+    """A place as the Shops tab names it (DM pages only: places are `mj`)."""
+
+    id: int
+    key: str
+    name: str
+    kind: str
+    position: int
+
+    @property
+    def href(self) -> str:
+        return f"/mj/lieux/{self.key}"
+
+
+@dataclass(frozen=True)
+class ShopCard:
+    shop: Shop
+    items: int
+    sections: int
+    place: PlaceRef | None = None  # where the shop stands
+    city: PlaceRef | None = None  # the location it is listed under
+    district: PlaceRef | None = None  # the level or district of that city (None: the city itself)
+
+    @property
+    def type_label(self) -> str:
+        return SHOP_TYPE_LABELS.get(self.shop.shop_type, SHOP_TYPE_LABELS[""])
+
+    @property
+    def icon(self) -> str:
+        return SHOP_TYPE_ICONS.get(self.shop.shop_type, "pouch")
+
+    @property
+    def meta(self) -> str:
+        items = "1 item" if self.items == 1 else f"{self.items} items"
+        sections = "1 section" if self.sections == 1 else f"{self.sections} sections"
+        return f"{items} · {sections}"
+
+
+@dataclass(frozen=True)
+class ShopLocation:
+    """One city (or lone place) that has shops: a card of the Shops tab."""
+
+    place: PlaceRef
+    shops: int
+    districts: int
+    types: list[str]  # type labels, in TYPE_ORDER
+    has_open: bool
+
+    @property
+    def href(self) -> str:
+        return f"/mj/boutiques/lieux/{self.place.key}"
+
+    @property
+    def shops_label(self) -> str:
+        return "1 shop" if self.shops == 1 else f"{self.shops} shops"
+
+
+@dataclass(frozen=True)
+class ShopSubgroup:
+    label: str
+    cards: list[ShopCard]
+    href: str = ""  # DM link to the district's place page ("" for a type)
+
+
+@dataclass(frozen=True)
+class ShopGroup:
+    """One closed fold of a location page: a district holding types, or a type holding districts."""
+
+    anchor: str  # the fold's id, so a link can open it (`#district-<key>`, `#type-<key>`)
+    label: str
+    icon: str
+    count: int
+    subgroups: list[ShopSubgroup]
+    href: str = ""
+    has_open: bool = False
+
+    @property
+    def count_label(self) -> str:
+        return "1 shop" if self.count == 1 else f"{self.count} shops"
+
+
+@dataclass(frozen=True)
+class LocationView:
+    place: PlaceRef
+    by: str  # VIEW_DISTRICT or VIEW_TYPE
+    groups: list[ShopGroup]
+    shops: int
+    open_shop: Shop | None
+
+    @property
+    def shops_label(self) -> str:
+        return "1 shop" if self.shops == 1 else f"{self.shops} shops"
+
+
+def _place_refs(db: Session) -> tuple[dict[int, PlaceRef], dict[int, int | None]]:
+    rows = db.execute(
+        select(Place.id, Place.key, Place.name, Place.kind, Place.position, Place.parent_id)
+    ).all()
+    refs = {row.id: PlaceRef(row.id, row.key, row.name, row.kind, row.position) for row in rows}
+    parents = {row.id: row.parent_id for row in rows}
+    return refs, parents
+
+
+def _chain(place_id: int, parents: dict[int, int | None]) -> list[int]:
+    """The place then its ancestors, nearest first (a cycle stops the walk)."""
+    chain: list[int] = []
+    current: int | None = place_id
+    while current is not None and current in parents and current not in chain:
+        chain.append(current)
+        current = parents[current]
+    return chain
+
+
+def _locate(
+    place_id: int | None, refs: dict[int, PlaceRef], parents: dict[int, int | None]
+) -> tuple[PlaceRef | None, PlaceRef | None, PlaceRef | None]:
+    """(place, city, district) of a shop: the city is the nearest ancestor of kind `ville` (the
+    place itself when it has none), the district the place just under that city on the way."""
+    if place_id is None or place_id not in refs:
+        return None, None, None
+    chain = _chain(place_id, parents)
+    for index, ancestor in enumerate(chain):
+        if refs[ancestor].kind == CITY_KIND:
+            district = refs[chain[index - 1]] if index else None
+            return refs[place_id], refs[ancestor], district
+    return refs[place_id], refs[place_id], None
+
+
+def shop_cards(db: Session) -> list[ShopCard]:
+    """Every shop with its counts and where it stands, by name."""
+    refs, parents = _place_refs(db)
+    cards = []
+    for shop, items, sections in list_shops(db):
+        place, city, district = _locate(shop.place_id, refs, parents)
+        cards.append(ShopCard(shop, items, sections, place, city, district))
+    return cards
+
+
+def _type_labels(cards: Iterable[ShopCard]) -> list[str]:
+    present = {card.shop.shop_type for card in cards}
+    return [SHOP_TYPE_LABELS[key] for key in TYPE_ORDER if key in present]
+
+
+def shop_locations(db: Session) -> tuple[list[ShopLocation], list[ShopCard]]:
+    """The locations that have shops (most shops first), and the shops filed under no place."""
+    by_city: dict[int, list[ShopCard]] = {}
+    cities: dict[int, PlaceRef] = {}
+    unplaced: list[ShopCard] = []
+    for card in shop_cards(db):
+        if card.city is None:
+            unplaced.append(card)
+            continue
+        cities[card.city.id] = card.city
+        by_city.setdefault(card.city.id, []).append(card)
+    locations = [
+        ShopLocation(
+            place=cities[city_id],
+            shops=len(cards),
+            districts=len({card.district.id for card in cards if card.district}),
+            types=_type_labels(cards),
+            has_open=any(card.shop.is_open for card in cards),
+        )
+        for city_id, cards in by_city.items()
+    ]
+    locations.sort(key=lambda location: (-location.shops, location.place.name))
+    return locations, unplaced
+
+
+def _district_sort(card: ShopCard) -> tuple[int, int, str]:
+    if card.district is None:
+        return (0, 0, "")
+    return (1, card.district.position, card.district.name)
+
+
+def _district_label(card: ShopCard) -> str:
+    return card.district.name if card.district else "City-wide"
+
+
+def _groups_by_district(cards: list[ShopCard]) -> list[ShopGroup]:
+    groups: list[ShopGroup] = []
+    districts: dict[str, list[ShopCard]] = {}
+    for card in sorted(cards, key=_district_sort):
+        districts.setdefault(card.district.key if card.district else "", []).append(card)
+    for key, members in districts.items():
+        first = members[0]
+        subgroups = [
+            ShopSubgroup(
+                SHOP_TYPE_LABELS[kind],
+                [card for card in members if card.shop.shop_type == kind],
+            )
+            for kind in TYPE_ORDER
+            if any(card.shop.shop_type == kind for card in members)
+        ]
+        groups.append(
+            ShopGroup(
+                anchor=f"district-{key or 'city'}",
+                label=_district_label(first),
+                icon="map",
+                count=len(members),
+                subgroups=subgroups,
+                href=first.district.href if first.district else "",
+                has_open=any(card.shop.is_open for card in members),
+            )
+        )
+    return groups
+
+
+def _groups_by_type(cards: list[ShopCard]) -> list[ShopGroup]:
+    groups: list[ShopGroup] = []
+    for kind in TYPE_ORDER:
+        members = sorted(
+            (card for card in cards if card.shop.shop_type == kind), key=_district_sort
+        )
+        if not members:
+            continue
+        districts: dict[str, list[ShopCard]] = {}
+        for card in members:
+            districts.setdefault(card.district.key if card.district else "", []).append(card)
+        subgroups = [
+            ShopSubgroup(
+                _district_label(found[0]),
+                found,
+                found[0].district.href if found[0].district else "",
+            )
+            for found in districts.values()
+        ]
+        groups.append(
+            ShopGroup(
+                anchor=f"type-{kind or 'other'}",
+                label=SHOP_TYPE_LABELS[kind],
+                icon=SHOP_TYPE_ICONS[kind],
+                count=len(members),
+                subgroups=subgroups,
+                has_open=any(card.shop.is_open for card in members),
+            )
+        )
+    return groups
+
+
+def location_view(db: Session, place_key: str, by: str = VIEW_DISTRICT) -> LocationView | None:
+    """The shops of one location, as closed folds: by level / district (then type), or by type
+    (then district). None when no shop is filed under that place."""
+    cards = [card for card in shop_cards(db) if card.city and card.city.key == place_key]
+    if not cards:
+        return None
+    by = VIEW_TYPE if by == VIEW_TYPE else VIEW_DISTRICT
+    groups = _groups_by_type(cards) if by == VIEW_TYPE else _groups_by_district(cards)
+    opened = next((card.shop for card in cards if card.shop.is_open), None)
+    return LocationView(cards[0].city, by, groups, len(cards), opened)
+
+
+@dataclass(frozen=True)
+class PlaceShops:
+    """DM only, for a place page: the shops standing in the place itself, and the link to the
+    Shops tab when the place (or anything under it) has shops."""
+
+    here: list[ShopCard]
+    total: int
+    href: str
+
+    @property
+    def total_label(self) -> str:
+        return "1 shop" if self.total == 1 else f"{self.total} shops"
+
+
+def place_shops(db: Session, place_id: int) -> PlaceShops | None:
+    """The shops in a place and under it; None when there is none (one cheap query then)."""
+    if db.scalar(select(Shop.id).where(Shop.place_id.is_not(None)).limit(1)) is None:
+        return None
+    refs, parents = _place_refs(db)
+    inside = [
+        card
+        for card in shop_cards(db)
+        if card.place is not None and place_id in _chain(card.place.id, parents)
+    ]
+    if not inside:
+        return None
+    _, city, district = _locate(place_id, refs, parents)
+    first = inside[0]
+    city = first.city or city
+    href = f"/mj/boutiques/lieux/{city.key}" if city else "/mj/boutiques"
+    if city is not None and city.id != place_id:
+        anchor = district or first.district
+        if anchor is not None:
+            href += f"#district-{anchor.key}"
+    here = [card for card in inside if card.place is not None and card.place.id == place_id]
+    return PlaceShops(here, len(inside), href)
+
+
+def shop_card(db: Session, shop: Shop) -> ShopCard:
+    """One shop with where it stands (its DM page: breadcrumb and facts)."""
+    refs, parents = _place_refs(db)
+    place, city, district = _locate(shop.place_id, refs, parents)
+    return ShopCard(shop, 0, 0, place, city, district)
 
 
 # --- Coins and purses ---

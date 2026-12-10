@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import ui %}
+{% from "components/ui.html" import page_head, breadcrumb %}
+{% import "shop/_cards.html" as s with context %}
+{% block title %}Shops · {{ view.place.name }}{% endblock %}
+{% block content %}
+{% set by_type = view.by == "type" %}
+{% set retour = view.place.key ~ ("?par=type" if by_type else "") %}
+{{ breadcrumb([("Home", "/mj"), ("Shops", "/mj/boutiques"), (view.place.name, "")]) }}
+{{ page_head(view.place.name, eyebrow="Shops", lead=view.shops_label ~ ". Unfold a " ~ ("type" if by_type else "district") ~ " to see its shops.") }}
+<p class="shop-switch">
+  <a class="btn btn--small{% if not by_type %} btn--primary{% endif %}" href="/mj/boutiques/lieux/{{ view.place.key }}"{% if not by_type %} aria-current="true"{% endif %}>By District</a>
+  <a class="btn btn--small{% if by_type %} btn--primary{% endif %}" href="/mj/boutiques/lieux/{{ view.place.key }}?par=type"{% if by_type %} aria-current="true"{% endif %}>By Type</a>
+  <a class="btn btn--small btn--quiet" href="{{ view.place.href }}">Place Page</a>
+</p>
+{{ s.open_banner(view.open_shop) }}
+<div class="shop-folds">
+  {% for group in view.groups %}
+  <details class="shop-fold" id="{{ group.anchor }}">
+    <summary>
+      <span class="shop-fold__glyph">{{ ui(group.icon) }}</span>
+      <span class="shop-fold__name">{{ group.label }}</span>
+      <span class="shop-fold__count">{{ group.count_label }}{% if group.has_open %} · one is open{% endif %}</span>
+      <span class="shop-fold__chevron">{{ ui("chevron") }}</span>
+    </summary>
+    <div class="shop-fold__body">
+      {% if group.href %}<p class="shop-fold__link"><a href="{{ group.href }}">{{ group.label }}: place page</a></p>{% endif %}
+      {% for sub in group.subgroups %}
+      <h3 class="shop-fold__sub">{% if sub.href %}<a href="{{ sub.href }}">{{ sub.label }}</a>{% else %}{{ sub.label }}{% endif %}</h3>
+      <ul class="shop-cards">
+        {% for card in sub.cards %}{{ s.shop_card(card, retour) }}{% endfor %}
+      </ul>
+      {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+</div>
+{% endblock %}

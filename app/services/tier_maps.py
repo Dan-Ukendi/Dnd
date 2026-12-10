@@ -24,7 +24,7 @@ import io
 import logging
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 from PIL import Image, UnidentifiedImageError
@@ -44,7 +44,7 @@ from app.models import (
     TierMapImage,
     utcnow,
 )
-from app.services import place_maps
+from app.services import place_maps, tier_fabric
 from app.services import scene_images as scenes
 from app.services.map_import import FORBIDDEN_PUBLIC, NAME_RE
 from app.services.scene_images import (
@@ -165,6 +165,81 @@ RULES = (
     "otherwise; do not add other landmarks of the same size.",
     "No modern objects. No photograph, no 3D render look, no cartoon, no anime.",
 )
+# The city fabric (`tier_fabric`): told to the painter so the tier reads as a lived-in city. A
+# picture whose prompt holds FABRIC_HEADER was painted for the plan positions (`fabric.places`);
+# an older picture keeps the positions it was painted for (`painted_for_plan`).
+FABRIC_HEADER = (
+    "THE WHOLE TIER, NOT ONLY ITS LANDMARKS (this fills the picture from edge to edge; the "
+    "landmarks below are scattered INSIDE it, far apart):"
+)
+# A BUILT tier (a city, not a cave or a bare ledge) is painted as a whole city seen from far away:
+# the size of the city comes FIRST, with its measures, then the anonymous fabric, and only then the
+# landmarks, each told in one short sentence (a long description makes the painter zoom in on it).
+CITY_TASK = (
+    "Paint one panoramic illustrated map of an ENTIRE CITY TIER built on a mountainside, for a "
+    "tabletop role-playing game: {view_phrase} A single {ratio} picture that the city fills from "
+    "edge to edge. The subject is the size and density of the whole city; its notable places are "
+    "small details inside it."
+)
+CITY_SIZE = (
+    "THE SIZE OF THE CITY (the most important instruction; get this right before anything else)\n"
+    "- Measures: the picture shows the whole tier, {altitude}: a rise of about {rise:,} m from its "
+    "lower edge to its upper edge and about {width:,} m of mountainside from its left edge to its "
+    "right edge.\n"
+    "- An ordinary house is about 8 m wide. At this scale it is a tiny roof: more than {across} "
+    "houses would fit side by side across the picture, and more than {up} rows of them stand one "
+    "above the other up the slope.\n"
+    "- So the picture is covered with at least three hundred tiny roofs, packed side by side, row "
+    "behind row, from the left edge to the right edge and from the bottom to the top. No single "
+    "building is wider than one twentieth of the picture (about {landmark} m), not even the "
+    "notable places.\n"
+    "- The great staircase is a thin pale line, lanes are hairlines, people cannot be seen at "
+    "all.\n"
+    "- Think of an old engraved bird's-eye map that shows an entire town on one sheet. It is "
+    "never a close view, never a scene of a few large buildings: if fewer than a hundred roofs "
+    "are visible, the view is far too close."
+)
+CITY_STYLE_LINE = (
+    "STYLE (the same for every tier of this city): a hand-painted fantasy map, fine ink linework "
+    "with watercolour and gouache washes, rich but muted colour, painted terrain texture (rock, "
+    "snow, forest, scree, terraces). The mass of tiny roofs is the picture; the notable places "
+    "listed below are painted at the SAME scale as the houses around them, only a little larger "
+    "and a little sharper in colour, so that a careful eye finds them inside the city. Light: "
+    "clear afternoon sun from the lower left, soft shadows falling up and to the right, the same "
+    "light on every tier."
+)
+CITY_LANDMARKS_HEADER = (
+    "NOTABLE PLACES INSIDE THE CITY (each one small, at the scale of the city, at the stated "
+    "place in the picture; the game draws its own markers and names over the picture, so the "
+    "positions matter more than anything else; never write the names):"
+)
+CITY_RULE = (
+    "Do not zoom in: the whole tier with its hundreds of roofs stays in the picture, and no "
+    "notable place is enlarged to show its details."
+)
+HOUSE_WIDTH = 8  # metres
+FABRIC_SCALE = (
+    "Scale: the whole tier is shown, so one house is tiny; draw hundreds of small roofs, yards, "
+    "lanes and stairs rather than a few large buildings."
+)
+FABRIC_KIND_LINE = "- {phrase}: in the {cells}."
+# What the painter is told for each kind of quarter. NEVER the quarter's label: a caption-like
+# line (a terrain feature with its altitude) comes back painted as writing.
+FABRIC_KIND_PHRASES = {
+    "housing": "Tightly packed rows of small flat-roofed houses",
+    "workshops": "Workshops and sheds with smoking chimneys and cluttered yards",
+    "market": "Rows of tiny market stalls under cloth awnings",
+    "warehouses": "Large plain storehouses",
+    "yards": "Walled packed-earth courtyards with stables, wagons and wooden galleries",
+    "hamlet": "Small hamlets of a few cabins round a woodpile",
+    "cloister": "Rows of small stone cells, lodgings and outbuildings",
+    "ruins": "Low clusters of worn old walls",
+    "fields": "Narrow walled terraces of crops",
+    "forest": "Dense forest",
+    "pasture": "Open bare ground (short grass, scree or snow), nothing built",
+    "caves": "Clusters of small side chambers, each glowing with its own furnace light",
+    "quarry": "A pale quarry scar cut in steps",
+}
 GRID_COLS = ("left", "centre", "right")
 GRID_ROWS = ("upper", "middle", "lower")
 DM_SECTION_TITLES = ("Places Within", "The Place", "Description", "Secrets")
@@ -220,6 +295,7 @@ class TierConfig:
     minor: tuple[str, ...]
     dm_texts: tuple[str, ...]
     sequence: dict[str, Any] | None
+    fabric: dict[str, Any] | None = None
 
     @property
     def cutaway(self) -> bool:
@@ -247,6 +323,7 @@ def tier_configs(row: PlaceMap) -> list[TierConfig]:
             minor=tuple(item.get("minor", [])),
             dm_texts=tuple(item.get("dm_texts", [])),
             sequence=item.get("sequence"),
+            fabric=item.get("fabric"),
         )
         for item in data.get("tier_maps", [])
         if item.get("tier") in order
@@ -461,7 +538,33 @@ class _Entry:
     secret: bool
 
 
-def _entries(ctx: _Data, config: TierConfig, version: str) -> list[_Entry]:
+def painted_for_plan(prompt: str) -> bool:
+    """A picture painted from a prompt that describes the city fabric: its landmarks sit at
+    the plan positions. Older pictures keep the positions computed from the City Map."""
+    return FABRIC_HEADER in (prompt or "")
+
+
+def _plan_xy(config: TierConfig, marker: str, x: float, y: float) -> tuple[float, float]:
+    place = ((config.fabric or {}).get("places") or {}).get(marker)
+    if place is None:
+        return x, y
+    return round(place[0] / 100, 3), round(place[1] / 100, 3)
+
+
+def _entries(ctx: _Data, config: TierConfig, version: str, *, plan: bool = True) -> list[_Entry]:
+    """The items of a tier map. `plan` (default): at their Street Plan position when the
+    fabric gives one; False = where the City Map data alone puts them (older pictures)."""
+    found = _legacy_entries(ctx, config, version)
+    if not plan or not config.fabric:
+        return found
+    out: list[_Entry] = []
+    for entry in found:
+        x, y = _plan_xy(config, entry.key or entry.text, entry.x, entry.y)
+        out.append(replace(entry, x=x, y=y))
+    return out
+
+
+def _legacy_entries(ctx: _Data, config: TierConfig, version: str) -> list[_Entry]:
     dm = version == "dm"
     out: list[_Entry] = []
     for rank, keys in (("important", config.important), ("minor", config.minor)):
@@ -508,7 +611,7 @@ def _entries(ctx: _Data, config: TierConfig, version: str) -> list[_Entry]:
 # --- prompts --------------------------------------------------------------------------------------
 
 
-def _look(ctx: _Data, config: TierConfig, key: str, dm: bool) -> str:
+def _look(ctx: _Data, config: TierConfig, key: str, dm: bool, *, brief: bool = False) -> str:
     """PLAYER: the first two sentences of the place's Scene Images look (interior on a cutaway),
     else the map's public note. DM: the same, then the description and the DM sections that say
     what the place looks like, without any sentence naming a person."""
@@ -517,6 +620,12 @@ def _look(ctx: _Data, config: TierConfig, key: str, dm: bool) -> str:
     if visual is not None:
         text = (visual.interior if config.cutaway else visual.exterior) or visual.exterior
     item = ctx.item(key)
+    if brief and (dm or _on_player_map(item)):
+        # A city seen from far away: what the place looks like in ONE sentence, nothing else.
+        place = ctx.places.get(key)
+        source = text or (place.description if dm and place is not None else "")
+        short = first_sentences(strip_people(ctx, source) if dm else source, 1, 200)
+        return short or str(item.get("public_note", ""))
     if dm:
         base = first_sentences(text) if text else ""
         place = ctx.places.get(key)
@@ -548,6 +657,16 @@ def _across(ctx: _Data, config: TierConfig) -> list[str]:
     if config.cutaway:
         return []
     lines: list[str] = []
+    ways = (config.fabric or {}).get("ways", [])
+    if ways:
+        # A tier with a Street Plan: the staircase and the cables are where the plan draws them.
+        for kind, line in (("stair", LADDER_LINE), ("cable", CABLE_LINE)):
+            points = [p for way in ways if way["kind"] == kind for p in way["points"]]
+            if points:
+                px = sum(p[0] for p in points) / len(points) / 100
+                third = GRID_COLS[min(2, int(px * 3))]
+                lines.append(line.format(where=ACROSS_WHERE.format(third=third, px=_pct(px))))
+        return lines
     low, high = config.frame[2], config.frame[3]
     for kind, line in (("ladder", LADDER_LINE), ("cable", CABLE_LINE)):
         ends: set[str] = set()
@@ -587,10 +706,12 @@ def _features(ctx: _Data, config: TierConfig, dm: bool) -> list[str]:
     return out
 
 
-def _hidden_lines(ctx: _Data, config: TierConfig, entries: list[_Entry]) -> list[str]:
+def _hidden_lines(
+    ctx: _Data, config: TierConfig, entries: list[_Entry], *, brief: bool = False
+) -> list[str]:
     lines: list[str] = []
     for n, entry in enumerate((e for e in entries if e.rank == "important" and not e.player), 1):
-        look = _look(ctx, config, entry.key, True)
+        look = _look(ctx, config, entry.key, True, brief=brief)
         line = LANDMARK_LINE.format(
             n=f"H{n}", cell=cell(entry.x, entry.y), px=_pct(entry.x), py=_pct(entry.y), look=look
         )
@@ -600,6 +721,8 @@ def _hidden_lines(ctx: _Data, config: TierConfig, entries: list[_Entry]) -> list
             continue
         place = ctx.places.get(entry.key)
         text = strip_people(ctx, place.description) if place is not None else ""
+        if brief:
+            text = first_sentences(text, 1, 160)
         line = HIDDEN_PLACE_LINE.format(
             cell=cell(entry.x, entry.y), px=_pct(entry.x), py=_pct(entry.y), text=text
         )
@@ -609,12 +732,13 @@ def _hidden_lines(ctx: _Data, config: TierConfig, entries: list[_Entry]) -> list
         spot = next((s for s in ctx.text_spots if s.get("text") == text), None)
         if entry is None or spot is None:
             continue
+        note = _clean_note(ctx, spot.get("note", ""))
         line = HIDDEN_TEXT_LINE.format(
             text=text[0].upper() + text[1:],
             cell=cell(entry.x, entry.y),
             px=_pct(entry.x),
             py=_pct(entry.y),
-            note=_clean_note(ctx, spot.get("note", "")),
+            note=first_sentences(note, 1, 160) if brief else note,
         )
         lines.append(line.strip())
     for link in ctx.data.get("links", []):
@@ -627,7 +751,7 @@ def _hidden_lines(ctx: _Data, config: TierConfig, entries: list[_Entry]) -> list
         for end in ends:
             node = ctx.nodes.get(end, {})
             if node.get("tier") == config.tier:
-                ex, ey = _node_xy(ctx, config, end)
+                ex, ey = _plan_xy(config, end, *_node_xy(ctx, config, end))
                 spots.append(GALLERY_END.format(cell=cell(ex, ey), px=_pct(ex), py=_pct(ey)))
             else:
                 edge = "top" if float(node.get("y", 0)) > config.frame[3] else "bottom"
@@ -636,6 +760,48 @@ def _hidden_lines(ctx: _Data, config: TierConfig, entries: list[_Entry]) -> list
             start=spots[0], end=spots[1], note=_clean_note(ctx, link.get("note", ""))
         )
         lines.append(line.strip())
+    return lines
+
+
+def _city_size(ctx: _Data, config: TierConfig) -> str:
+    """The measures of a built tier: its rise is the tier's altitude band, its width follows
+    from the rise (a slope seen at forty-five degrees in a wide picture: about twice the rise)."""
+    band = next(t for t in ctx.data.get("tiers", []) if t["key"] == config.tier).get("altitude")
+    low, high = (float(v) for v in (band or [0, 0]))
+    rise = max(200, round((high - low) / 50) * 50)
+    width = max(400, round(rise * 2 / 100) * 100)
+    return CITY_SIZE.format(
+        altitude=_altitude(ctx, config.tier),
+        rise=rise,
+        width=width,
+        across=width // HOUSE_WIDTH // 10 * 10,
+        up=max(10, rise // 20 // 5 * 5),
+        landmark=width // 20,
+    )
+
+
+def _fabric_lines(config: TierConfig, *, city: bool = False) -> list[str]:
+    """What the painter is told about the anonymous city around the landmarks: the fabric's
+    own sentence, the scale, then one line per KIND of quarter with the parts it fills. Generic
+    and public (checked at import), the same in the DM and the player prompt."""
+    fabric = config.fabric or {}
+    if not fabric.get("prompt") and not fabric.get("quarters"):
+        return []
+    built = any(q["kind"] in tier_fabric.BUILT_KINDS for q in fabric.get("quarters", []))
+    scale = FABRIC_SCALE if built and not city else ""
+    lines = [text for text in (fabric.get("prompt", ""), scale) if text]
+    cells: dict[str, list[str]] = {}
+    for quarter in fabric.get("quarters", []):
+        px = (quarter["u"] + quarter["w"] / 2) / 100
+        py = (quarter["v"] + quarter["h"] / 2) / 100
+        found = cells.setdefault(quarter["kind"], [])
+        where = cell(px, py)
+        if where not in found:
+            found.append(where)
+    for kind, where in cells.items():
+        phrase = FABRIC_KIND_PHRASES.get(kind)
+        if phrase:
+            lines.append(FABRIC_KIND_LINE.format(phrase=phrase, cells=", the ".join(where)))
     return lines
 
 
@@ -669,18 +835,40 @@ def _compose(db: Session, ctx: _Data, config: TierConfig, version: str) -> str:
     if public_note:
         tier_lines.append(public_note)
     view = VIEW_CUTAWAY if config.cutaway else VIEW_OBLIQUE
-    sections = [
-        TASK.format(view_phrase=view, ratio=config.ratio),
-        NO_LETTERS,
-        STYLE_LINE,
-        "\n".join([TIER_HEADER.format(altitude=_altitude(ctx, config.tier)), *tier_lines]),
-    ]
+    built = any(
+        q["kind"] in tier_fabric.BUILT_KINDS for q in (config.fabric or {}).get("quarters", [])
+    )
+    # A built tier seen from outside is painted as a whole city: size first, then the fabric,
+    # then the notable places in one sentence each.
+    # Only a tier with rows of houses: hamlets scattered in a forest are not « 300 roofs ».
+    dense = any(q["kind"] == "housing" for q in (config.fabric or {}).get("quarters", []))
+    city = built and dense and not config.cutaway
     across = _across(ctx, config)
-    if across:
-        sections.append("\n".join([ACROSS_HEADER, *across]))
-    features = _features(ctx, config, dm)
-    if features:
-        sections.append("\n".join([FEATURES_HEADER, *features]))
+    # The free labels sit at City Map positions and read as captions (they came back painted
+    # as writing): a tier with a city fabric describes its ground in the fabric section instead.
+    features = [] if config.fabric else _features(ctx, config, dm)
+    fabric = _fabric_lines(config, city=city)
+    tier_block = "\n".join([TIER_HEADER.format(altitude=_altitude(ctx, config.tier)), *tier_lines])
+    if city:
+        sections = [
+            CITY_TASK.format(view_phrase=view, ratio=config.ratio),
+            _city_size(ctx, config),
+            "\n".join([FABRIC_HEADER, *fabric]),
+            NO_LETTERS,
+            CITY_STYLE_LINE,
+            tier_block,
+        ]
+        if across:
+            sections.append("\n".join([ACROSS_HEADER, *across]))
+    else:
+        sections = [TASK.format(view_phrase=view, ratio=config.ratio), NO_LETTERS, STYLE_LINE]
+        sections.append(tier_block)
+        if across:
+            sections.append("\n".join([ACROSS_HEADER, *across]))
+        if features:
+            sections.append("\n".join([FEATURES_HEADER, *features]))
+        if fabric:
+            sections.append("\n".join([FABRIC_HEADER, *fabric]))
     entries = _entries(ctx, config, version)
     landmarks = [
         LANDMARK_LINE.format(
@@ -688,19 +876,23 @@ def _compose(db: Session, ctx: _Data, config: TierConfig, version: str) -> str:
             cell=cell(e.x, e.y),
             px=_pct(e.x),
             py=_pct(e.y),
-            look=_look(ctx, config, e.key, dm),
+            look=_look(ctx, config, e.key, dm, brief=city),
         ).strip()
         for n, e in enumerate((e for e in entries if e.rank == "important" and e.player), 1)
     ]
-    sections.append("\n".join([LANDMARKS_HEADER, *landmarks]))
+    header = CITY_LANDMARKS_HEADER if city else LANDMARKS_HEADER
+    sections.append("\n".join([header, *landmarks]))
     if dm:
-        hidden = _hidden_lines(ctx, config, entries)
+        hidden = _hidden_lines(ctx, config, entries, brief=city)
         if hidden:
             sections.append("\n".join([DM_HEADER, *hidden]))
-    art = _art_direction(db)
+    # The Scene Images art direction is a photorealistic film look (« no line work »): it fights
+    # the painted-map style, so a tier with a city fabric leaves it out.
+    art = "" if config.fabric else _art_direction(db)
     if art:
         sections.append(f"{ART_HEADER}\n{art}")
-    sections.append("\n".join([RULES_HEADER, *RULES]))
+    rules = (CITY_RULE, *RULES) if city else RULES
+    sections.append("\n".join([RULES_HEADER, *rules]))
     return "\n\n".join(sections)
 
 
@@ -1010,6 +1202,7 @@ def markers(
     viewer: Viewer | None = None,
     secrets: bool = False,
     nudges: dict[str, Any] | None = None,
+    plan: bool = True,
 ) -> list[MarkerView]:
     """The markers of a picture, vignettes first. DM: every item of that version, the secret
     layer only with `secrets`; player (`viewer.dm` false): only player items, their public
@@ -1020,7 +1213,7 @@ def markers(
         version = "player"
     ctx = _load(db, row)
     links = place_maps._Links(db, viewer)
-    entries = _entries(ctx, config, version)
+    entries = _entries(ctx, config, version, plan=plan)
     people: dict[int, tuple[str, ...]] = {}
     if not player:
         ids = {ctx.places[e.key].id for e in entries if e.key in ctx.places}
@@ -1148,6 +1341,10 @@ class VersionCard:
     prompt_problem: str
     poll_key: str
     has_picture: bool
+    # The picture was painted before the tier had a city fabric: `next_prompt` is what a
+    # regeneration would send (never sent by itself).
+    outdated: bool = False
+    next_prompt: str = ""
 
 
 @dataclass
@@ -1176,6 +1373,28 @@ class TierPage:
     missing_count: int = 0
     configured: bool = True
     dm_missing: bool = False
+    # The drawn Street Plan (None when the tier has no fabric) and its own markers, at the
+    # plan positions; `focus` = the place key a place page asked to point at.
+    plan: tier_fabric.FabricView | None = None
+    plan_markers: list[MarkerView] = field(default_factory=list)
+    focus: str = ""
+
+    @property
+    def plan_dots(self) -> list[MarkerView]:
+        return [m for m in self.plan_markers if not m.important and m.key != self.focus]
+
+    @property
+    def plan_vignettes(self) -> list[MarkerView]:
+        return [m for m in self.plan_markers if m.important or m.key == self.focus]
+
+    def plan_x(self, marker: MarkerView) -> float:
+        return round(marker.x * tier_fabric.WIDTH, 1)
+
+    def plan_y(self, marker: MarkerView) -> float:
+        return round(marker.y * (self.plan.height if self.plan else 0), 1)
+
+    def plan_label_left(self, marker: MarkerView) -> bool:
+        return self.plan_x(marker) >= LABEL_RIGHT_LIMIT
 
     @property
     def vignettes(self) -> list[MarkerView]:
@@ -1235,6 +1454,7 @@ def tier_page(
     secrets: bool = False,
     names: bool = False,
     move: str = "",
+    focus: str = "",
 ) -> TierPage | None:
     """The page of one tier map; None = 404 (no such tier map)."""
     config = tier_config(row, tier_key)
@@ -1250,7 +1470,21 @@ def tier_page(
     height = shown.height if shown is not None else 900
     nudges = shown.nudges if shown is not None else {}
     marker_viewer = viewer if player or version == "dm" else Viewer(dm=False)
-    marks = markers(db, row, config, version, viewer=marker_viewer, secrets=secrets, nudges=nudges)
+    marks = markers(
+        db,
+        row,
+        config,
+        version,
+        viewer=marker_viewer,
+        secrets=secrets,
+        nudges=nudges,
+        plan=shown is None or painted_for_plan(shown.prompt),
+    )
+    plan_marks: list[MarkerView] = []
+    plan = None
+    if config.fabric:
+        plan_marks = markers(db, row, config, version, viewer=marker_viewer, secrets=secrets)
+        plan = tier_fabric.build(config.fabric, config.ratio, [(m.x, m.y) for m in plan_marks])
     tier = tier_data(row, tier_key)
     tier_place = db.scalar(select(Place).where(Place.key == tier_key))
     name = str(tier.get("name") or (tier_place.name if tier_place else tier_key))
@@ -1301,6 +1535,9 @@ def tier_page(
         crumbs=crumbs,
         previous=neighbour((index or 0) - 1) if index is not None else None,
         following=neighbour((index or 0) + 1) if index is not None else None,
+        plan=plan,
+        plan_markers=plan_marks,
+        focus=focus if any(m.key == focus for m in plan_marks + marks) else "",
     )
     if not player:
         page.cards = version_cards(db, row, config)
@@ -1314,14 +1551,22 @@ def version_cards(db: Session, row: PlaceMap, config: TierConfig) -> list[Versio
     cards: list[VersionCard] = []
     for version in versions_of(row, config.tier):
         picture = get_picture(db, row, config.tier, version)
-        prompt, problem = "", ""
+        prompt, problem, next_prompt = "", "", ""
+        outdated = bool(
+            config.fabric
+            and picture is not None
+            and picture.prompt
+            and not painted_for_plan(picture.prompt)
+        )
         if picture is not None and picture.prompt:
             prompt = picture.prompt
-        else:
+        if not prompt or outdated:
             try:
-                prompt = build_prompt(db, row, config, version).text
+                fresh = build_prompt(db, row, config, version).text
             except TierMapError as exc:
                 problem = exc.message
+            else:
+                prompt, next_prompt = (prompt, fresh) if outdated else (fresh, "")
         cards.append(
             VersionCard(
                 version=version,
@@ -1338,6 +1583,8 @@ def version_cards(db: Session, row: PlaceMap, config: TierConfig) -> list[Versio
                 prompt_problem=problem,
                 poll_key=poll_key(picture),
                 has_picture=has_picture(picture),
+                outdated=outdated and has_picture(picture),
+                next_prompt=next_prompt,
             )
         )
     return cards
@@ -1354,11 +1601,13 @@ def nudges_from(
     config: TierConfig,
     version: str,
     positions: dict[str, tuple[float, float]],
+    *,
+    plan: bool = True,
 ) -> dict[str, list[float]]:
     """Nudges that put each marker where the picture's own prompt placed it, when the map data
     moved it since (`positions`: marker id -> (x, y) in 0..1, from the prompt's marker list)."""
     out: dict[str, list[float]] = {}
-    for entry in _entries(_load(db, row), config, version):
+    for entry in _entries(_load(db, row), config, version, plan=plan):
         where = positions.get(entry.id)
         if where is None:
             continue
@@ -1423,7 +1672,14 @@ def load_folder(
         config = tier_config(row, tier_key)
         wanted_positions = ((positions or {}).get(tier_key) or {}).get(version) or {}
         if config is not None and wanted_positions:
-            nudges = nudges_from(db, row, config, version, wanted_positions)
+            nudges = nudges_from(
+                db,
+                row,
+                config,
+                version,
+                wanted_positions,
+                plan=painted_for_plan(picture.prompt),
+            )
             if outcome != "unchanged" or picture.nudges != nudges:
                 picture.nudges = nudges
                 outcome = "updated" if outcome == "unchanged" else outcome

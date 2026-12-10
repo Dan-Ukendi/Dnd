@@ -130,7 +130,7 @@ def staff_names(page: str) -> list[str]:
     return re.findall(r'class="member__name"[^>]*>([^<]+)<', part)
 
 
-def test_organisation_page_shows_the_top_rank_and_direct_subordinates_only(
+def test_organisation_page_shows_the_whole_chain_of_command_and_the_staff(
     client: TestClient, db: Session, world: World
 ) -> None:
     assert not any(line.failed for line in run(db, clerge_documents()))
@@ -138,19 +138,24 @@ def test_organisation_page_shows_the_top_rank_and_direct_subordinates_only(
     assert outline(page) == [
         (1, "Kratos"),
         (2, "Berenike"),
+        (3, "Autres prélats du conseil"),
+        (4, "Les prêtres"),
+        (5, "Les acolytes"),
+        (6, "Les initiés"),
         (2, "Agathokles"),
+        (3, "Les sergents"),
+        (4, "Les gardes blancs"),
         (1, "Kara"),
         (2, "Bataar"),
+        (3, "Les gardes du tertre"),
         (1, "Ownka"),
     ]
-    for hidden in ("Autres prélats du conseil", "Les prêtres", "Les initiés", "Les sergents"):
-        assert hidden not in page, hidden
-    assert "Anton" not in page and "Hesperia" not in page
-    assert 'id="hierarchie-personnel"' not in page
-    assert page.count("1 subordinate on the place page") == 3
-    assert "Full Hierarchy by Place" in page
-    assert 'href="/mj/lieux/lux#hierarchie"' in page
-    assert 'href="/mj/lieux/tertre#hierarchie"' in page
+    assert staff_names(page) == ["Anton", "Hesperia"]
+    assert "on the place page" not in page
+    assert "Full Hierarchy by Place" not in page
+    # every node with subordinates starts collapsed, its panel inert
+    assert 'aria-expanded="true"' not in page
+    assert page.count('aria-expanded="false"') == page.count('class="tree__panel" inert')
 
 
 def test_place_fiche_shows_the_full_ladders_converging_on_the_head(
@@ -231,7 +236,19 @@ def test_players_never_see_dm_only_branches_or_staff(
     login(client, "alice")
     organisation = hierarchy_part(client.get(f"/joueur/articles/{world.clerge.wa_id}").text)
     assert outline(organisation)[:2] == [(1, "Kratos"), (2, "Berenike")]
-    assert "Agathokles" not in organisation and "Anton" not in organisation
+    assert [name for _, name in outline(organisation)] == [
+        "Kratos",
+        "Berenike",
+        "Autres prélats du conseil",
+        "Kara",
+        "Bataar",
+        "Les gardes du tertre",
+        "Ownka",
+    ]
+    for secret in ("Agathokles", "Les sergents", "Les prêtres", "Les acolytes", "Hesperia"):
+        assert secret not in organisation, secret
+    assert staff_names(organisation) == ["Anton"]
+    assert "Stat Block" not in organisation and "Headcount" not in organisation
     lux = client.get("/joueur/lieux/lux")
     assert lux.status_code == 200
     page = hierarchy_part(lux.text)

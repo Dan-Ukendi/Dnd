@@ -19,9 +19,10 @@ from sqlalchemy import func, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.models import FicheSection, Place, PlaceMap, PlaceVisual, TierMapImage
-from app.services import scene_images, tier_maps
+from app.services import scene_images, tier_fabric, tier_maps
 from app.services.map_import import MapFileError, import_maps, load_map_file
 from app.services.scene_images import GeneratedImage, SceneGenerationError, ScenePrompt
+from app.services.structures import Viewer
 from tests.factories import csrf_token, login
 from tests.test_place_map import GM_SECRET, MAP_TOML, NPC_SECRET, _give, _world
 
@@ -556,6 +557,141 @@ def test_cli_load_tier_images(
     assert main([*args, "--only", "low-ward-player"]) == 0
     assert "unchanged" in capsys.readouterr().out
     assert main([*args, "--map", "nowhere"]) == 1
+
+
+# ----------------------------------------------------------------------------- city fabric
+
+FABRIC = """
+[tier_maps.fabric]
+seed = 3
+prompt = "A crowded river ward of small houses and boat sheds."
+
+[[tier_maps.fabric.quarters]]
+kind = "housing"
+label = "Boatmen rows"
+u = 5
+v = 10
+w = 60
+h = 60
+
+[[tier_maps.fabric.ways]]
+kind = "street"
+points = [[0, 80], [100, 80]]
+
+[[tier_maps.fabric.features]]
+kind = "well"
+u = 80
+v = 30
+
+[tier_maps.fabric.places]
+"ferry-gate" = [20, 30]
+"ferry-gate-tollbooth" = [70, 60]
+"Salt cellar" = [40, 40]
+"""
+FABRIC_TOML = TIER_TOML.replace(
+    'dm_texts = ["Salt cellar"]\n', 'dm_texts = ["Salt cellar"]\n' + FABRIC, 1
+)
+
+
+def test_fabric_is_imported_and_drawn(client: TestClient, db: Session, tmp_path: Path) -> None:
+    row = _setup(db, tmp_path, FABRIC_TOML)
+    config = _config(row)
+    assert config.fabric is not None and config.fabric["places"]["ferry-gate"] == [20.0, 30.0]
+    assert _config(row, "undercroft").fabric is None
+    ctx = tier_maps._load(db, row)
+    plan = {e.id: (e.x, e.y) for e in tier_maps._entries(ctx, config, "dm")}
+    old = {e.id: (e.x, e.y) for e in tier_maps._entries(ctx, config, "dm", plan=False)}
+    assert plan["ferry-gate"] == (0.2, 0.3) and old["ferry-gate"] != plan["ferry-gate"]
+    assert plan[tier_maps.marker_id("", DM_TEXT)] == (0.4, 0.4)
+    # The prompt tells the painter about the city, the same in both versions.
+    for version in ("dm", "player"):
+        prompt = tier_maps.build_prompt(db, row, config, version).text
+        assert tier_maps.FABRIC_HEADER in prompt and "A crowded river ward" in prompt
+        assert "oatmen rows" not in prompt  # never a label: captions come back as writing
+        assert "Tightly packed rows of small flat-roofed houses: in the" in prompt
+        assert tier_maps.ART_HEADER not in prompt and tier_maps.painted_for_plan(prompt)
+        assert "20% from the left edge and 30% from the top" in prompt
+    login(client, "maitre")
+    page = client.get(LOW).text
+    assert 'id="street-plan"' in page and "Boatmen rows" in page and "tierplan__quarter" in page
+    assert not re.search(r"<details[^>]* open", page) and "style=" not in page
+    assert 'id="street-plan"' not in client.get(LOW.replace("low-ward", "undercroft")).text
+    # A place page under the tier opens the tier map pointed at the place.
+    gate = client.get("/mj/lieux/ferry-gate").text
+    assert 'href="/mj/lieux/tower-town/plan/low-ward?lieu=ferry-gate#street-plan"' in gate
+    assert (
+        'href="/mj/lieux/tower-town/plan/low-ward">City Map</a>'
+        in client.get("/mj/lieux/low-ward").text
+    )
+    assert "tiermap__mark--focus" in client.get(LOW + "?lieu=ferry-gate").text
+    assert "tiermap__mark--focus" not in client.get(LOW + "?lieu=nowhere").text
+
+
+def test_fabric_never_shows_a_hidden_place(
+    client: TestClient, other_client: TestClient, db: Session, tmp_path: Path
+) -> None:
+    row = _setup(db, tmp_path, FABRIC_TOML)
+    config = _config(row)
+    # Room is cleared only around the markers given: none given, none cleared.
+    everything = tier_fabric.build(config.fabric, config.ratio, [])
+    around = tier_fabric.build(config.fabric, config.ratio, [(0.4, 0.4)])
+    assert everything is not None and around is not None
+    assert around.buildings < everything.buildings
+    _painted(db, row, "player", "blue")
+    login(client, "maitre")
+    assert _give(client) == 303
+    login(other_client, "zed")
+    page = other_client.get(PLAYER_LOW)
+    assert page.status_code == 200 and 'id="street-plan"' in page.text
+    assert "Boatmen rows" in page.text
+    for word in (DM_TEXT, "Quillon", "/mj/", "Prompt"):
+        assert word not in page.text
+    # The player's fabric is the one drawn without the DM-only « Salt cellar » clearing.
+    viewer = Viewer(dm=False)
+    marks = tier_maps.markers(db, row, config, "player", viewer=viewer)
+    assert all(m.label != DM_TEXT for m in marks)
+
+
+def test_an_older_picture_keeps_its_markers(
+    client: TestClient, db: Session, tmp_path: Path
+) -> None:
+    row = _setup(db, tmp_path, FABRIC_TOML)
+    config = _config(row)
+    _painted(db, row, "dm")  # its prompt does not hold the fabric header
+    page = tier_maps.tier_page(db, row.place, row, "low-ward", viewer=Viewer(dm=True))
+    assert page is not None
+    old = {
+        e.id: (e.x, e.y)
+        for e in tier_maps._entries(tier_maps._load(db, row), config, "dm", plan=False)
+    }
+    assert {m.id: (m.x, m.y) for m in page.markers} == old
+    assert {m.id: (m.x, m.y) for m in page.plan_markers}["ferry-gate"] == (0.2, 0.3)
+    card = next(c for c in page.cards if c.version == "dm")
+    assert card.outdated and tier_maps.FABRIC_HEADER in card.next_prompt
+    login(client, "maitre")
+    assert "Painted before this tier had its city fabric" in client.get(LOW).text
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ('kind = "housing"', 'kind = "castle"', "'kind' must be one of"),
+        ('"ferry-gate" = [20, 30]', '"bell-hall" = [20, 30]', "is not listed in important"),
+        ('"ferry-gate" = [20, 30]', '"ferry-gate" = [20, 130]', "must be [u, v]"),
+        ("seed = 3", "seed = 3\ncolour = 1", "unknown keys"),
+        ('label = "Boatmen rows"', 'label = "Quillon rows"', "holds 'Quillon'"),
+    ],
+)
+def test_bad_fabric_is_refused(
+    db: Session, tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    _world(db)
+    path = tmp_path / "tower-town.toml"
+    assert old in FABRIC_TOML
+    path.write_text(FABRIC_TOML.replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(MapFileError) as error:
+        import_maps(db, [load_map_file(path)], dry_run=True)
+    assert message in str(error.value)
 
 
 def test_migration_0053_downgrade_and_upgrade(db: Session) -> None:

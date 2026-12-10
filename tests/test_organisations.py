@@ -20,6 +20,7 @@ from app.cli import main as cli_main
 from app.models import (
     FicheSection,
     Npc,
+    NpcRole,
     Organisation,
     Place,
     Position,
@@ -370,10 +371,12 @@ def test_dm_page_has_the_article_territory_and_hierarchy(
     assert "The Court is bankrupt." in page
     # territory: the palace it owns, not the barracks of the Guard
     assert "The Test Palace" in page and "The Test Barracks" not in page
-    # hierarchy: two levels, the third one only counted; staff are not in the tree
+    # hierarchy: the whole chain down to the last post; staff apart, under « Staff »
     assert 'role="tree"' in page and "Top</h3>" in page
     assert "Ruler Altan" in page and "Chamberlain Bold" in page
-    assert "Scribe Dorj" not in page and "Cook Erdene" not in page
+    assert "Scribe Dorj" in page and "on the place page" not in page
+    staff = page[page.index('id="hierarchie-personnel"') :]
+    assert "Cook Erdene" in staff and "Scribe Dorj" not in staff
     assert 'href="/mj/pnj/khan-test"' in page
     assert 'href="/mj/lieux/palais-test"' in page
     # the organisations inside, and the seat
@@ -470,6 +473,42 @@ def test_people_and_places_link_to_their_organisation(
     assert "/mj/" not in palace
 
 
+def test_a_post_shows_its_stat_block_and_headcount_to_the_dm_only(
+    client: TestClient, db: Session, dm: None
+) -> None:
+    docs = documents()
+    data = docs[0][1]
+    data["statblocks"] = [{"key": "test-sentry", "n": "Test Sentry", "ac": 12, "hp": 9}]
+    data["roles"][0] |= {"statblock": "test-sentry", "headcount": "about 30"}
+    data["positions"].append(
+        {
+            "key": "garde-test-recrues",
+            "organisation_key": "garde-test",
+            "npc_role": "gardes-test",
+            "name": "Test Recruits",
+            "title": "Recruits",
+            "group": True,
+            "superior": "garde-test-soldats",
+        }
+    )
+    run_import(db, docs)
+    login(client, "maitre")
+    page = client.get("/mj/organisations/garde-test").text
+    # captain -> soldiers -> recruits: the whole chain, each generic post with its stat block
+    assert page.index("Captain Chuluun") < page.index("Test Guards") < page.index("Test Recruits")
+    assert page.count("Stat Block: Test Sentry") == 2
+    assert page.count("Headcount: about 30") == 2
+    assert 'href="/mj/roles/gardes-test"' in page
+    assert 'aria-expanded="true"' not in page
+    reveal(db, Organisation, Place, Position, Npc, NpcRole)
+    login(client, "alice")
+    player = client.get("/joueur/organisations/garde-test")
+    assert player.status_code == 200
+    assert "Test Guards" in player.text
+    assert "Stat Block" not in player.text and "Test Sentry" not in player.text
+    assert "Headcount" not in player.text
+
+
 def test_hierarchy_tree_and_territory_of_the_service(db: Session, dm: None) -> None:
     run_import(db)
     page = service.build_page(db, "cour-test", Viewer(dm=True), dm_render_context(db))
@@ -477,9 +516,11 @@ def test_hierarchy_tree_and_territory_of_the_service(db: Session, dm: None) -> N
     assert [node.member.name for node in hierarchy.heads] == ["Ruler Altan"]
     head = hierarchy.heads[0]
     assert [node.member.name for node in head.children] == ["Chamberlain Bold"]
-    assert head.children[0].hidden == 1 and head.children[0].children == []
+    # the whole chain is built, down to the last post
+    assert head.children[0].hidden == 0 and len(head.children[0].children) == 1
     assert head.site == "The Test Palace" and head.site_href == "/mj/lieux/palais-test"
-    assert hierarchy.staff == [] and hierarchy.orphans == []
+    assert [node.member.name for node in hierarchy.staff] == ["Cook Erdene"]
+    assert hierarchy.orphans == []
     territory = page.structure.territory
     assert [card.key for card in territory.cards] == ["palais-test"]
     assert territory.total == 1

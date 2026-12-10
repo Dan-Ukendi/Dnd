@@ -31,6 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Npc, Place, PlaceMap
+from app.services import tier_fabric
 from app.services.imports import ImportLine
 
 DOCUMENT_KEYS = frozenset(
@@ -124,6 +125,7 @@ TIER_MAP_KEYS = frozenset(
         "minor",
         "dm_texts",
         "sequence",
+        "fabric",
     }
 )
 SEQUENCE_KEYS = frozenset({"start", "end", "at", "inside"})
@@ -686,6 +688,9 @@ def _tier_maps(
                 if key not in listed:
                     r.fail(seq_where, f"'{key}' is not listed in important or minor")
             sequence = {"start": start, "end": end, "at": at, "inside": seq_inside}
+        fabric: dict[str, Any] | None = None
+        if "fabric" in data:
+            fabric = tier_fabric.read(r, data["fabric"], where, [*listed, *dm_texts])
         found.append(
             {
                 "tier": tier,
@@ -697,6 +702,7 @@ def _tier_maps(
                 "minor": minor,
                 "dm_texts": dm_texts,
                 "sequence": sequence,
+                "fabric": fabric,
             }
         )
     return found
@@ -746,6 +752,10 @@ def public_texts(data: dict[str, Any]) -> list[tuple[str, str]]:
         if item.get("player"):
             where = f"beyond {item['text']}"
             found += [(where, item["text"]), (where, item.get("public_note", ""))]
+    # The drawn fabric of a tier is generic and shown to everyone who opens the tier.
+    for item in data.get("tier_maps", []):
+        where = f"tier map {item['tier']}, fabric"
+        found += [(where, text) for text in tier_fabric.texts(item.get("fabric"))]
     return [(where, text) for where, text in found if text]
 
 

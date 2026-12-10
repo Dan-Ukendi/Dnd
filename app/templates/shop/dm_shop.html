@@ -1,12 +1,22 @@
 {% extends "base.html" %}
 {% from "components/ui.html" import breadcrumb %}
+{% from "components/icons.html" import ui %}
 {% import "shop/_catalogue.html" as c with context %}
 {% import "shop/_log.html" as l with context %}
 {% block title %}{{ view.shop.name }}{% endblock %}
 {% block content %}
 {% set shop = view.shop %}
-{{ breadcrumb([("Home", "/mj"), ("Shops", "/mj/boutiques"), (shop.name, "")]) }}
+{% set trail = [("Home", "/mj"), ("Shops", "/mj/boutiques")] %}
+{% if card.city %}{% set _ = trail.append((card.city.name, "/mj/boutiques/lieux/" ~ card.city.key)) %}{% endif %}
+{% set _ = trail.append((shop.name, "")) %}
+{{ breadcrumb(trail) }}
 {{ c.hero(view, "Shop", shop.is_open) }}
+{% if card.place or shop.shop_type %}
+<p class="shop-where">
+  <span class="pill pill--muted">{{ card.type_label }}</span>
+  {% if card.place %}<span class="shop-where__place">{{ ui("map") }}<a href="{{ card.place.href }}">{{ card.place.name }}</a>{% if card.district and card.district.id != card.place.id %} · <a href="{{ card.district.href }}">{{ card.district.name }}</a>{% endif %}{% if card.city and card.city.id != card.place.id %} · <a href="{{ card.city.href }}">{{ card.city.name }}</a>{% endif %}</span>{% endif %}
+</p>
+{% endif %}
 <div class="shop-control{% if shop.is_open %} shop-control--open{% endif %}">
   <p class="shop-control__text">{% if shop.is_open %}Your players see this catalogue in their Shop tab and can buy from it.{% else %}Closed: the players have no Shop tab. Opening this shop closes any other.{% endif %}</p>
   <form method="post" action="/mj/boutiques/{{ shop.id }}/{{ 'fermer' if shop.is_open else 'ouvrir' }}">

@@ -30,6 +30,7 @@ from app.models import (
     PersonGroupMember,
     Position,
     Role,
+    Shop,
 )
 from app.services import monsters
 from app.services import scene_images as si
@@ -84,6 +85,8 @@ PAGES: list[Page] = [
     Page("/mj/rencontres/{encounter}"),
     # Shops
     Page("/mj/boutiques"),
+    Page("/mj/boutiques/lieux/town"),
+    Page("/mj/boutiques/lieux/town?par=type"),
     # Player
     Page("/joueur/actions", player=True),
     Page("/joueur/jets", player=True),
@@ -164,6 +167,8 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
     encounter = monsters.create_encounter(db, "Bog Ambush")
     monsters.add_monsters(db, encounter, lurker, 2)
     seed_timeline(db)  # chronology events, so the filter panel shows
+    # A shop filed under the hall: the Shops tab by location (district and type folds).
+    db.add(Shop(key="test-shop", name="Test Shop", place_id=world["hall"].id, shop_type="gear"))
     db.commit()
     story = _seed_team3(db, tmp_path, world)
     episode = Episode(number=1, title="The Test Road", journal="We walked.", gm_notes="Hidden.")

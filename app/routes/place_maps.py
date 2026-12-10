@@ -154,6 +154,7 @@ def tier_map(
     noms: str = "",
     deplacer: str = "",
     statut: str = "",
+    lieu: str = "",
 ) -> Response:
     place = _place(db, key)
     if not TIER_KEY_RE.fullmatch(tier):
@@ -167,8 +168,14 @@ def tier_map(
         if tier_maps.poll_key(picture) == request.query_params.get("cle", ""):
             return Response(status_code=204)
     preview = vue == "joueur"
-    if not vue and not tier_maps.has_picture(tier_maps.get_picture(db, row, tier, "dm")):
-        # No DM picture yet: open on the player picture when there is one.
+    config = tier_maps.tier_config(row, tier)
+    if (
+        not vue
+        and (config is None or not config.fabric)
+        and not tier_maps.has_picture(tier_maps.get_picture(db, row, tier, "dm"))
+    ):
+        # No DM picture yet: open on the player picture when there is one (a tier with a
+        # Street Plan always opens on the DM version: the plan is what the DM came for).
         preview = tier_maps.has_picture(tier_maps.get_picture(db, row, tier, "player"))
     move = deplacer if MARKER_RE.fullmatch(deplacer) or deplacer == "1" else ""
     page = tier_maps.tier_page(
@@ -181,6 +188,7 @@ def tier_map(
         secrets=secrets == "1",
         names=noms == "1",
         move=move,
+        focus=lieu if TIER_KEY_RE.fullmatch(lieu) else "",
     )
     if page is None:
         raise HTTPException(status_code=404)

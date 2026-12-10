@@ -1,0 +1,32 @@
+{# DM Shops tab: one shop as a card (`card` = shops.ShopCard). `retour` = where the Open / Close
+   button comes back to (a shop id, a place key, or "" for the list). Import with context. #}
+{% from "components/icons.html" import ui %}
+
+{% macro shop_card(card, retour="", show_place=True) -%}
+{% set shop = card.shop %}
+<li class="shop-card{% if shop.is_open %} shop-card--open{% endif %}">
+  <span class="shop-card__badge">{{ ui(card.icon) }}</span>
+  <div class="shop-card__body">
+    <a class="shop-card__title" href="/mj/boutiques/{{ shop.id }}">{{ shop.name }}</a>
+    <p class="shop-card__meta">{{ card.meta }}{% if shop.keeper %} · Shopkeeper: {{ shop.keeper }}{% endif %}</p>
+    {% if show_place and card.place %}<p class="shop-card__place">{{ ui("map") }}<a href="{{ card.place.href }}">{{ card.place.name }}</a></p>{% endif %}
+    <span class="pill pill--muted">{{ card.type_label }}</span>
+    <span class="pill {{ 'pill--ok' if shop.is_open else 'pill--muted' }}">{{ "Open for the players" if shop.is_open else "Closed" }}</span>
+  </div>
+  <div class="shop-card__actions">
+    <form method="post" action="/mj/boutiques/{{ shop.id }}/{{ 'fermer' if shop.is_open else 'ouvrir' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if retour %}<input type="hidden" name="retour" value="{{ retour }}">{% endif %}
+      {% if shop.is_open %}<button type="submit" class="btn">Close the Shop</button>{% else %}<button type="submit" class="btn btn--primary">Open for the Players</button>{% endif %}
+    </form>
+    <a class="btn btn--quiet" href="/mj/boutiques/{{ shop.id }}">View Catalogue</a>
+  </div>
+</li>
+{%- endmacro %}
+
+{# The shop the players see right now, on top of the list and of a location page. #}
+{% macro open_banner(shop) -%}
+{% if shop %}
+<p class="shop-open-now"><span class="pill pill--ok">Open for the players</span> <a href="/mj/boutiques/{{ shop.id }}">{{ shop.name }}</a></p>
+{% endif %}
+{%- endmacro %}

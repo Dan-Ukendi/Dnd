@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Character, CharacterPurchase, Role, Shop, ShopItem
+from app.models import Character, CharacterPurchase, Place, Role, Shop, ShopItem
 from app.services import play as play_rules
 from app.services import shops as shop_rules
 from app.services.dossiers import import_dossier
@@ -89,6 +89,8 @@ def test_import_valid_and_idempotent_keeps_open_state(db: Session, tmp_path: Pat
         SHOP_TOML.replace("stock = 3", 'stock = "3"'),
         SHOP_TOML.replace('key = "guilde"', 'key = "Guilde Shop"'),
         SHOP_TOML.replace("attunement = true", 'attunement = "yes"'),
+        SHOP_TOML.replace('keeper = "Maren"', 'keeper = "Maren"\ntype = "bazaar"'),
+        SHOP_TOML.replace('keeper = "Maren"', 'keeper = "Maren"\nplace = "Not A Key"'),
     ],
 )
 def test_import_rejects_bad_files(tmp_path: Path, text: str) -> None:
@@ -518,3 +520,144 @@ def test_a_second_identical_import_says_unchanged(db: Session, tmp_path: Path) -
     assert sorted(item.id for section in shop.sections for item in section.items) == item_ids
     lines = import_shops(db, _load(tmp_path, SHOP_TOML.replace("Longsword", "Greatsword")))
     assert [line.status for line in lines] == ["updated"]
+
+
+# --- Shops by location: `place` and `type` (0055), the DM tab by city, district and type ---
+
+PLACED = 'keeper = "Maren"\nplace = "counter"\ntype = "gear"'
+
+
+def _city(db: Session) -> dict[str, Place]:
+    """Town of Test (ville) > Low Quarter (quartier) > The Counter (batiment); a lone Mill."""
+    town = Place(key="town", name="Town of Test", kind="ville")
+    db.add(town)
+    db.flush()
+    quarter = Place(key="low", name="Low Quarter", kind="quartier", parent_id=town.id, position=2)
+    db.add(quarter)
+    db.flush()
+    counter = Place(key="counter", name="The Counter", kind="batiment", parent_id=quarter.id)
+    mill = Place(key="mill", name="The Lone Mill", kind="lieu")
+    db.add_all([counter, mill])
+    db.commit()
+    return {"town": town, "low": quarter, "counter": counter, "mill": mill}
+
+
+def test_import_files_a_shop_under_a_place_and_a_type(db: Session, tmp_path: Path) -> None:
+    places = _city(db)
+    lines = import_shops(db, _load(tmp_path, SHOP_TOML.replace('keeper = "Maren"', PLACED)))
+    assert [line.status for line in lines] == ["created"]
+    shop = db.scalars(select(Shop)).one()
+    assert (shop.place_id, shop.shop_type) == (places["counter"].id, "gear")
+    item_ids = sorted(item.id for section in shop.sections for item in section.items)
+    again = import_shops(db, _load(tmp_path, SHOP_TOML.replace('keeper = "Maren"', PLACED)))
+    assert [line.status for line in again] == ["unchanged"]
+    # Moving the shop is an update that keeps the items (and their ids).
+    moved = PLACED.replace('"counter"', '"mill"').replace('"gear"', '"tools"')
+    lines = import_shops(db, _load(tmp_path, SHOP_TOML.replace('keeper = "Maren"', moved)))
+    assert [line.status for line in lines] == ["updated"]
+    db.expire_all()
+    shop = db.scalars(select(Shop)).one()
+    assert (shop.place_id, shop.shop_type) == (places["mill"].id, "tools")
+    assert sorted(item.id for section in shop.sections for item in section.items) == item_ids
+    # A file without `place` / `type` clears them.
+    import_shops(db, _load(tmp_path, SHOP_TOML))
+    db.expire_all()
+    shop = db.scalars(select(Shop)).one()
+    assert (shop.place_id, shop.shop_type) == (None, "")
+
+
+def test_import_names_an_unknown_place_and_writes_nothing(db: Session, tmp_path: Path) -> None:
+    _city(db)
+    text = SHOP_TOML.replace('keeper = "Maren"', PLACED.replace('"counter"', '"countr"'))
+    with pytest.raises(ShopError) as error:
+        import_shops(db, _load(tmp_path, text))
+    assert "unknown place 'countr'" in str(error.value)
+    assert "did you mean 'counter'" in str(error.value)
+    db.rollback()
+    assert db.scalars(select(Shop)).all() == []
+
+
+def test_dm_shops_tab_by_location_district_and_type(
+    db: Session, client: TestClient, tmp_path: Path
+) -> None:
+    _city(db)
+    _import(db, tmp_path, SHOP_TOML.replace('keeper = "Maren"', PLACED))
+    lone = OTHER_TOML.replace('name = "The Forge"', 'name = "The Forge"\nplace = "mill"')
+    _import(db, tmp_path, lone)
+    _import(db, tmp_path, OTHER_TOML.replace("forge", "cellar").replace("Forge", "Cellar"))
+    make_user(db, "maitre", Role.DM)
+    login(client, "maitre")
+    ids = {s.key: s.id for s in db.scalars(select(Shop))}
+
+    page = client.get("/mj/boutiques").text
+    assert 'href="/mj/boutiques/lieux/town"' in page
+    assert 'href="/mj/boutiques/lieux/mill"' in page  # a place under no city is its own location
+    assert "Town of Test" in page and "Gear" in page
+    assert "No Location" in page and "The Cellar" in page  # a shop filed nowhere stays listed
+    assert "<details open" not in page
+    assert bare_numbers(page) == []
+
+    town = client.get("/mj/boutiques/lieux/town")
+    assert town.status_code == 200
+    assert '<details class="shop-fold" id="district-low">' in town.text
+    assert "Low Quarter" in town.text and "Adventuring Gear" in town.text
+    assert f'href="/mj/boutiques/{ids["guilde"]}"' in town.text
+    assert 'href="/mj/lieux/counter"' in town.text
+    assert "The Forge" not in town.text
+    assert "<details open" not in town.text
+    assert bare_numbers(town.text) == []
+    by_type = client.get("/mj/boutiques/lieux/town?par=type").text
+    assert '<details class="shop-fold" id="type-gear">' in by_type
+    assert "<details open" not in by_type
+    assert client.get("/mj/boutiques/lieux/low").status_code == 404  # a district is not a location
+    assert client.get("/mj/boutiques/lieux/nowhere").status_code == 404
+
+    # The shop page says where it stands; the place pages link back (DM only).
+    shop_page = client.get(f"/mj/boutiques/{ids['guilde']}").text
+    assert 'href="/mj/boutiques/lieux/town"' in shop_page
+    assert 'href="/mj/lieux/counter"' in shop_page and "Adventuring Gear" in shop_page
+    counter = client.get("/mj/lieux/counter").text
+    assert f'href="/mj/boutiques/{ids["guilde"]}"' in counter
+    district = client.get("/mj/lieux/low").text
+    assert 'href="/mj/boutiques/lieux/town#district-low"' in district
+
+    # Open / Close from a location page comes back to it.
+    token = csrf_token(client, "/mj/boutiques")
+    response = client.post(
+        f"/mj/boutiques/{ids['guilde']}/ouvrir",
+        data={"csrf_token": token, "retour": "town?par=type"},
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == "/mj/boutiques/lieux/town?par=type"
+    assert "one is open" in client.get("/mj/boutiques/lieux/town").text
+    response = client.post(
+        f"/mj/boutiques/{ids['guilde']}/fermer",
+        data={"csrf_token": token, "retour": "//evil.example"},
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == "/mj/boutiques"
+
+
+def test_players_never_see_where_a_shop_stands(
+    db: Session, client: TestClient, other_client: TestClient, tmp_path: Path
+) -> None:
+    places = _city(db)
+    _import(db, tmp_path, SHOP_TOML.replace('keeper = "Maren"', PLACED))
+    _players(db, client)
+    shop = db.scalars(select(Shop)).one()
+    shop_rules.set_open(db, shop, is_open=True)
+    # Even a place the players may read gives no link to the DM's Shops tab.
+    places["counter"].visibility = "joueurs"
+    places["low"].visibility = "joueurs"
+    places["town"].visibility = "joueurs"
+    db.commit()
+    login(client, "zilvra")
+    page = client.get("/joueur/boutique")
+    assert page.status_code == 200 and "Adventurers&#39; Guild Counter" in page.text
+    for hidden in ("The Counter", "Low Quarter", "Town of Test", "/mj/", "Adventuring Gear"):
+        assert hidden not in page.text
+    assert client.get("/mj/boutiques/lieux/town").status_code == 404
+    place_page = client.get("/joueur/lieux/counter")
+    if place_page.status_code == 200:
+        assert "/mj/boutiques" not in place_page.text and 'id="shops"' not in place_page.text
+    assert other_client.get("/mj/boutiques/lieux/town", follow_redirects=False).status_code == 303

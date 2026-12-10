@@ -16,6 +16,7 @@ from app.models import (
     Organisation,
     Place,
     Position,
+    StatBlock,
     WaArticle,
 )
 from app.sections import section_of
@@ -42,7 +43,9 @@ KIND_LABELS = {
     "lieu": "Place",
 }
 UNNAMED = "Unnamed holder"
-ORGANISATION_DEPTH = 2
+# None = the whole chain of command, down to the generic posts (DM: chiefs, their
+# subordinates, then the posts with their stat block). A number cuts the tree there.
+ORGANISATION_DEPTH: int | None = None
 ARCHITECTURE = "architecture"
 CITY = "ville"
 CITY_CATEGORY = WORLD_CATEGORIES[1]
@@ -224,6 +227,8 @@ class Member:
     gm_notes: str = ""
     visibility: str = ""
     place: Link | None = None
+    stat_block: str = ""
+    headcount: str = ""
 
     @property
     def initial(self) -> str:
@@ -406,6 +411,8 @@ class _World:
         self._place_visible: dict[int, bool] = {}
         self._position_visible: dict[int, bool] = {}
         self._sections: dict[int, list[FicheSection]] | None = None
+        self._stat_blocks: dict[int, str] | None = None
+        self._sheets: dict[str, Npc] | None = None
 
     def article(self, wa_id: str | None) -> WaArticle | None:
         return self.articles.get(wa_id) if wa_id else None
@@ -596,8 +603,30 @@ class _World:
             article=article,
             is_group=position.is_group,
             organisation=organisation,
+            **self._post_fields(article, npc, role),
             **self._dm_fields(position),
         )
+
+    def _post_fields(
+        self, article: WaArticle | None, npc: Npc | None, role: NpcRole | None
+    ) -> dict[str, str]:
+        """DM only: the stat block that plays this member, and a group post's headcount."""
+        if not self.viewer.dm:
+            return {}
+        if self._stat_blocks is None:
+            rows = self.db.execute(select(StatBlock.id, StatBlock.name))
+            self._stat_blocks = {block_id: name for block_id, name in rows}
+            self._sheets = {
+                row.wa_article_id: row for row in self.npcs.values() if row.wa_article_id
+            }
+        if npc is None and role is None and article is not None:
+            npc = (self._sheets or {}).get(article.wa_id)
+        holder = npc or role
+        block_id = holder.stat_block_id if holder is not None else None
+        return {
+            "stat_block": self._stat_blocks.get(block_id, "") if block_id else "",
+            "headcount": role.headcount if role is not None else "",
+        }
 
     def _dm_fields(self, row: Place | Position) -> dict[str, str]:
         if not self.viewer.dm:
@@ -967,12 +996,12 @@ class _World:
         return self.tree(self.local_positions(place), place)
 
     def organisation_hierarchy(self, owner: Owner) -> Hierarchy:
-        """The hierarchy of an organisation, app or World Anvil: same depth, staff apart."""
+        """The hierarchy of an organisation, app or World Anvil: whole chain, staff apart."""
         positions = [
             position
             for position in self.ordered
             if self.owner_of(position) == owner
-            and in_tree(position)
+            and position.in_hierarchy
             and self.position_visible(position)
         ]
         return self.tree(positions, None, ORGANISATION_DEPTH)

@@ -350,6 +350,61 @@ def has_map(db: Session, place: Place) -> bool:
     return db.scalar(select(PlaceMap.id).where(PlaceMap.place_id == place.id)) is not None
 
 
+def dm_map_href(db: Session, place: Place) -> str:
+    """Where the DM place page's « City Map » button leads, '' when no map draws the place.
+
+    The place's own City Map; else the map of the nearest ancestor that has one, opened as
+    close to the place as the map allows: the tier's own map (`/plan/<tier>`) for a tier, a
+    place listed on a tier map (`?lieu=<key>` points at it) or anything under them (a room of
+    a building: the building is pointed at); else the City Map at the tier's fold. DM only:
+    the player button keeps its own rule (`has_given_map` on the mapped place itself)."""
+    if has_map(db, place):
+        return f"/mj/lieux/{place.key}/plan"
+    chain: list[Place] = []
+    seen: set[int] = set()
+    current: Place | None = place
+    row: PlaceMap | None = None
+    while current is not None and current.id not in seen:
+        seen.add(current.id)
+        row = get_map(db, current)
+        if row is not None:
+            break
+        chain.append(current)
+        current = db.get(Place, current.parent_id) if current.parent_id else None
+    if row is None or current is None:
+        return ""
+    data: dict[str, Any] = row.data or {}
+    base = f"/mj/lieux/{current.key}/plan"
+    tiers = {t["key"] for t in data.get("tiers", [])}
+    nodes = {n["key"]: n for n in data.get("nodes", [])}
+    spots = {s["key"]: s for s in data.get("spots", []) if s.get("key")}
+    tier_maps = {t["tier"]: t for t in data.get("tier_maps", [])}
+
+    def listed(tier: str, key: str) -> bool:
+        block = tier_maps.get(tier) or {}
+        return key in block.get("important", []) or key in block.get("minor", [])
+
+    for item in chain:  # the place first, then its ancestors below the mapped place
+        key = item.key
+        if key in tiers:
+            return f"{base}/{key}" if key in tier_maps else f"{base}#tier-{key}"
+        spot = spots.get(key) or {}
+        node = nodes.get(key) or nodes.get(spot.get("parent", ""))
+        if node is None:
+            continue
+        own = node.get("tier") or ""
+        # The place itself when a tier map lists it, else the node that holds it.
+        for target in dict.fromkeys((key, node["key"])):
+            tier = next((t for t in (own, *tier_maps) if t and listed(t, target)), "")
+            if tier:
+                item_data = nodes.get(target) or spots.get(target) or {}
+                secret = "secret" in (item_data.get("layer"), node.get("layer"))
+                query = f"lieu={target}" + ("&secrets=1" if secret else "")
+                return f"{base}/{tier}?{query}#street-plan"
+        return f"{base}#tier-{own}" if own else base
+    return base
+
+
 def is_given(row: PlaceMap | None) -> bool:
     """True when the DM gave this map to the players."""
     return row is not None and row.visibility == "joueurs"
