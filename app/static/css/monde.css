@@ -1087,169 +1087,8 @@ a.citymap-inset__spot:focus text {
 .tiermap-all {
   margin-top: 0.75rem;
 }
-/* End of the Illustrated tier maps block. */
 
-/* --- Street Plan of a tier (drawn city fabric, `tier_fabric`) --- */
-.tierplan {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.tierplan__ground {
-  fill: #2b2823;
-}
-
-.tierplan__ground--cutaway {
-  fill: #191715;
-}
-
-.tierplan__quarter {
-  fill: #b9a98c;
-  stroke: rgba(14, 13, 12, 0.75);
-  stroke-width: 0.6;
-}
-
-.tierplan__quarter--workshops {
-  fill: #a9825a;
-}
-
-.tierplan__quarter--market {
-  fill: #d9b45a;
-}
-
-.tierplan__quarter--warehouses {
-  fill: #8d8371;
-}
-
-.tierplan__quarter--yards {
-  fill: #9c8a68;
-}
-
-.tierplan__quarter--cloister {
-  fill: #a3a8ad;
-}
-
-.tierplan__quarter--ruins {
-  fill: #d8d4ca;
-  fill-opacity: 0.7;
-}
-
-.tierplan__quarter--fields {
-  fill: #6f8a4e;
-  stroke-width: 0.3;
-}
-
-.tierplan__quarter--forest {
-  fill: #3f6b45;
-  stroke: none;
-}
-
-.tierplan__quarter--pasture {
-  fill: #8c9478;
-  stroke: none;
-}
-
-.tierplan__quarter--caves {
-  fill: #c98a45;
-  stroke: #5a3d22;
-}
-
-.tierplan__way {
-  fill: none;
-  stroke: #e8dcc0;
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.tierplan__way--alley {
-  stroke-width: 1.1;
-  stroke-opacity: 0.8;
-}
-
-.tierplan__way--stair {
-  stroke-width: 4.5;
-  stroke-dasharray: 1.6 1.6;
-  stroke-linecap: butt;
-}
-
-.tierplan__way--bridge {
-  stroke: #fff;
-  stroke-width: 4;
-  stroke-linecap: butt;
-}
-
-.tierplan__way--walkway {
-  stroke-width: 1.4;
-  stroke-dasharray: 5 3;
-}
-
-.tierplan__way--path {
-  stroke-width: 1.2;
-  stroke-dasharray: 3 3;
-  stroke-opacity: 0.8;
-}
-
-.tierplan__way--torrent {
-  stroke: #5a9fd0;
-  stroke-width: 5;
-}
-
-.tierplan__way--gallery {
-  stroke: #6a5540;
-  stroke-width: 6;
-}
-
-.tierplan__way--edge {
-  stroke: #6b6358;
-  stroke-width: 1.4;
-}
-
-.tierplan__feature {
-  fill: #5a9fd0;
-  stroke: rgba(14, 13, 12, 0.85);
-  stroke-width: 1;
-}
-
-.tierplan__feature--ovoo {
-  fill: #d8d4ca;
-}
-
-.tierplan__feature--cistern {
-  fill: #cfd6dc;
-}
-
-.tierplan__feature--kiln {
-  fill: #e2702c;
-}
-
-.tierplan__feature--square {
-  fill: rgba(232, 220, 192, 0.18);
-  stroke: #e8dcc0;
-  stroke-dasharray: 2 2;
-}
-
-.tierplan__label {
-  fill: var(--parchment, #f0e6d2);
-  fill-opacity: 0.9;
-  font-size: 11px;
-  font-style: italic;
-  paint-order: stroke;
-  stroke: rgba(14, 13, 12, 0.85);
-  stroke-width: 3px;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-
-.tierplan__label--way,
-.tierplan__label--feature {
-  font-size: 9.5px;
-}
-
-.tierplan__svg .tiermap__label {
-  font-size: 13px;
-}
-
+/* The place a place page pointed at (`?lieu=`): a white ring, its name always shown. */
 .tiermap__mark--focus .tiermap__ring {
   stroke: #fff;
   stroke-width: 4;
@@ -1260,21 +1099,15 @@ a.citymap-inset__spot:focus text {
   fill: #fff;
 }
 
-.tierplan__quarter--quarry {
-  fill: #e4dfd2;
-  stroke-width: 0.3;
+.tiermap__painted {
+  display: grid;
+  gap: 0.5rem;
 }
 
-.tierplan__way--cable {
-  stroke: #c9c2b2;
-  stroke-width: 1;
-  stroke-dasharray: 9 2;
+.tiermap__focus {
+  margin: 0;
 }
-
-.tierplan__feature--cave {
-  fill: #0e0d0c;
-  stroke: #c98a45;
-}
+/* End of the Illustrated tier maps block. */
 
 /* Narrow side-column selects with long options (building type, battle map format). */
 .world-category select,

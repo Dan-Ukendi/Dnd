@@ -176,14 +176,8 @@ def tier_map(
         if tier_maps.poll_key(picture) == request.query_params.get("cle", ""):
             return Response(status_code=204)
     preview = vue == "joueur"
-    config = tier_maps.tier_config(row, tier)
-    if (
-        not vue
-        and (config is None or not config.fabric)
-        and not tier_maps.has_picture(tier_maps.get_picture(db, row, tier, "dm"))
-    ):
-        # No DM picture yet: open on the player picture when there is one (a tier with a
-        # Street Plan always opens on the DM version: the plan is what the DM came for).
+    if not vue and not tier_maps.has_picture(tier_maps.get_picture(db, row, tier, "dm")):
+        # No DM picture yet: open on the player picture when there is one.
         preview = tier_maps.has_picture(tier_maps.get_picture(db, row, tier, "player"))
     move = deplacer if MARKER_RE.fullmatch(deplacer) or deplacer == "1" else ""
     page = tier_maps.tier_page(

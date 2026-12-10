@@ -19,7 +19,7 @@ from sqlalchemy import func, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.models import FicheSection, Place, PlaceMap, PlaceVisual, TierMapImage
-from app.services import scene_images, tier_fabric, tier_maps
+from app.services import scene_images, tier_maps
 from app.services.map_import import MapFileError, import_maps, load_map_file
 from app.services.scene_images import GeneratedImage, SceneGenerationError, ScenePrompt
 from app.services.structures import Viewer
@@ -109,13 +109,19 @@ def _config(row: PlaceMap, tier: str = "low-ward") -> tier_maps.TierConfig:
     return config
 
 
-def _painted(db: Session, row: PlaceMap, version: str, colour: str = "teal") -> TierMapImage:
+def _painted(
+    db: Session,
+    row: PlaceMap,
+    version: str,
+    colour: str = "teal",
+    prompt: str = "A painted test picture.",
+) -> TierMapImage:
     picture = tier_maps.get_picture(db, row, "low-ward", version)
     if picture is None:
         picture = TierMapImage(map_id=row.id, tier_key="low-ward", version=version)
         db.add(picture)
     tier_maps.store_picture(picture, _png(colour=colour))
-    picture.prompt = "A painted test picture."
+    picture.prompt = prompt
     db.commit()
     return picture
 
@@ -624,7 +630,9 @@ FABRIC_TOML = TIER_TOML.replace(
 )
 
 
-def test_fabric_is_imported_and_drawn(client: TestClient, db: Session, tmp_path: Path) -> None:
+def test_fabric_is_imported_and_the_painted_picture_is_the_page(
+    client: TestClient, db: Session, tmp_path: Path
+) -> None:
     row = _setup(db, tmp_path, FABRIC_TOML)
     config = _config(row)
     assert config.fabric is not None and config.fabric["places"]["ferry-gate"] == [20.0, 30.0]
@@ -642,20 +650,33 @@ def test_fabric_is_imported_and_drawn(client: TestClient, db: Session, tmp_path:
         assert "Tightly packed rows of small flat-roofed houses: in the" in prompt
         assert tier_maps.ART_HEADER not in prompt and tier_maps.painted_for_plan(prompt)
         assert "20% from the left edge and 30% from the top" in prompt
+    # The page shows the PAINTED picture only: no schematic Street Plan is drawn any more.
+    _painted(db, row, "dm", prompt=tier_maps.build_prompt(db, row, config, "dm").text)
     login(client, "maitre")
     page = client.get(LOW).text
-    assert 'id="street-plan"' in page and "Boatmen rows" in page and "tierplan__quarter" in page
+    assert 'id="painted-picture"' in page and "tiermap__svg" in page
+    assert "street-plan" not in page and "tierplan" not in page and "Street Plan" not in page
+    assert "Boatmen rows" not in page  # fabric labels are for the painter, never drawn
     assert not re.search(r"<details[^>]* open", page) and "style=" not in page
-    assert 'id="street-plan"' not in client.get(LOW.replace("low-ward", "undercroft")).text
-    # A place page under the tier opens the tier map pointed at the place.
+    # The picture comes first: before the list of places and the version cards.
+    assert page.index('id="painted-picture"') < page.index("Places on This Map")
+    assert page.index('id="painted-picture"') < page.index("tiermap-versions")
+    # A place page under the tier opens the tier map pointed at the place on the picture.
     gate = client.get("/mj/lieux/ferry-gate").text
-    assert 'href="/mj/lieux/tower-town/plan/low-ward?lieu=ferry-gate#street-plan"' in gate
+    assert 'href="/mj/lieux/tower-town/plan/low-ward?lieu=ferry-gate#painted-picture"' in gate
     assert (
         'href="/mj/lieux/tower-town/plan/low-ward">City Map</a>'
         in client.get("/mj/lieux/low-ward").text
     )
-    assert "tiermap__mark--focus" in client.get(LOW + "?lieu=ferry-gate").text
-    assert "tiermap__mark--focus" not in client.get(LOW + "?lieu=nowhere").text
+    focused = client.get(LOW + "?lieu=ferry-gate").text
+    assert "tiermap__mark--focus" in focused and "is ringed in white on the picture" in focused
+    # The pointed place is drawn last (on top) and its name is written.
+    marks = re.findall(r'data-tiermap-marker="([^"]+)"', focused)
+    assert marks[-1] == "ferry-gate"
+    unfocused = client.get(LOW + "?lieu=nowhere").text
+    assert "tiermap__mark--focus" not in unfocused and "is ringed" not in unfocused
+    # Without a focus every marker is still drawn (text spots have no key).
+    assert sorted(re.findall(r'data-tiermap-marker="([^"]+)"', unfocused)) == sorted(marks)
 
 
 def test_fabric_never_shows_a_hidden_place(
@@ -663,21 +684,15 @@ def test_fabric_never_shows_a_hidden_place(
 ) -> None:
     row = _setup(db, tmp_path, FABRIC_TOML)
     config = _config(row)
-    # Room is cleared only around the markers given: none given, none cleared.
-    everything = tier_fabric.build(config.fabric, config.ratio, [])
-    around = tier_fabric.build(config.fabric, config.ratio, [(0.4, 0.4)])
-    assert everything is not None and around is not None
-    assert around.buildings < everything.buildings
     _painted(db, row, "player", "blue")
     login(client, "maitre")
     assert _give(client) == 303
     login(other_client, "zed")
     page = other_client.get(PLAYER_LOW)
-    assert page.status_code == 200 and 'id="street-plan"' in page.text
-    assert "Boatmen rows" in page.text
+    assert page.status_code == 200 and 'id="painted-picture"' in page.text
+    assert "street-plan" not in page.text and "Boatmen rows" not in page.text
     for word in (DM_TEXT, "Quillon", "/mj/", "Prompt"):
         assert word not in page.text
-    # The player's fabric is the one drawn without the DM-only « Salt cellar » clearing.
     viewer = Viewer(dm=False)
     marks = tier_maps.markers(db, row, config, "player", viewer=viewer)
     assert all(m.label != DM_TEXT for m in marks)
@@ -696,7 +711,6 @@ def test_an_older_picture_keeps_its_markers(
         for e in tier_maps._entries(tier_maps._load(db, row), config, "dm", plan=False)
     }
     assert {m.id: (m.x, m.y) for m in page.markers} == old
-    assert {m.id: (m.x, m.y) for m in page.plan_markers}["ferry-gate"] == (0.2, 0.3)
     card = next(c for c in page.cards if c.version == "dm")
     assert card.outdated and tier_maps.FABRIC_HEADER in card.next_prompt
     login(client, "maitre")

@@ -74,7 +74,6 @@ LABEL_RIGHT_LIMIT = 720  # overlay units: a label starting further right would l
 LABEL_ROOM = 300  # overlay units a label needs on its side
 LABEL_LINE = 30  # two markers closer than this vertically share a line
 LABEL_CHAR = 7.6  # overlay units one letter of a marker name takes (15px semi-bold)
-PLAN_LABEL_CHAR = 6.6  # the same on the Street Plan (13px)
 LABEL_GAP = 24  # overlay units between a marker's centre and the far end of its name's gap
 
 
@@ -96,7 +95,6 @@ LABEL_DESCENT = 4.0
 LABEL_STEP = 17.0  # one line: how far a name moves up or down to leave another one alone
 LABEL_SHIFTS = (0.0, -LABEL_STEP, LABEL_STEP, -2 * LABEL_STEP, 2 * LABEL_STEP, -3 * LABEL_STEP)
 LABEL_SHIFTS += (3 * LABEL_STEP,)
-PLAN_NOTE_CHAR = 5.6  # one letter of a quarter / way / feature label of the Street Plan
 
 
 @dataclass(frozen=True)
@@ -127,18 +125,17 @@ def place_labels(
     total: float,
     char: float,
     gap: float,
-    fixed: Iterable[LabelBox] = (),
 ) -> dict[str, LabelPlace]:
     """One place per marker name, none printed over another.
 
     `marks` = (id, x, y, label, wants the left side, always shown), in drawing order. The names
     that are always on screen are placed first, each on the side the layout wants unless it
-    would cross a name already placed, another marker or a `fixed` text; then it tries the other
+    would cross a name already placed or another marker; then it tries the other
     side, then centred under or over its marker, then one, two, three lines up or down. A name
     shown only on hover is placed the same way but reserves nothing. Whatever finds no free
     place keeps the wanted side."""
     discs = {mid: (x - 9, y - 9, x + 9, y + 9) for mid, x, y, _, _, _ in marks}
-    taken: list[LabelBox] = list(fixed)
+    taken: list[LabelBox] = []
     places: dict[str, LabelPlace] = {}
     for shown_pass in (True, False):
         for mid, x, y, label, left, shown in marks:
@@ -181,19 +178,19 @@ TASK = (
     "role-playing game: {view_phrase} A single {ratio} picture that the map fills from edge to "
     "edge."
 )
+# No compass word here (« North is on the LEFT edge » came back painted as NORTH / SOUTH) and no
+# « old atlas » / « engraved sheet » (they came back as a cream paper frame round the picture).
 VIEW_OBLIQUE = (
-    "a bird's-eye view from high above the valley to the west, looking east and down at the "
-    "mountainside at about forty-five degrees, like the illustrated city maps of an old atlas. "
-    "North is on the LEFT edge, south on the RIGHT edge; the lower edge is the valley side (lower "
-    "ground, closer to the viewer), the upper edge is the mountain side (higher ground, farther "
-    "away)."
+    "a bird's-eye view from high in the air above the valley, looking down at the mountainside "
+    "at about forty-five degrees, like a classic painted bird's-eye view of a city. "
+    "The lower edge is the valley side (lower ground, closer to the viewer), the upper edge is the "
+    "mountain side (higher ground, farther away)."
 )
 VIEW_CUTAWAY = (
     "a cutaway cross-section of the inside of a mountain, seen from the west as if the rock face "
-    "had been sliced away, like an illustrated cave map in an old atlas. North is on the LEFT "
-    "edge, south on the RIGHT edge; the top of the picture is higher in the mountain, the bottom "
-    "is deeper. Solid rock is dark and textured; caverns and galleries are hollow spaces lit from "
-    "inside."
+    "had been sliced away, like an illustrated cave map in an old atlas. The top of the picture "
+    "is higher in the mountain, the bottom is deeper. Solid rock is dark and textured; caverns "
+    "and galleries are hollow spaces lit from inside."
 )
 NO_LETTERS = (
     "ABSOLUTE RULE: the finished picture contains no letters, words, names or numbers anywhere, "
@@ -229,8 +226,9 @@ LANDMARKS_HEADER = (
     "game draws its own markers and names over the picture, so the positions matter more than "
     "anything else; never write the names):"
 )
+# A plain list, never numbered: the numbers came back painted on the picture.
 LANDMARK_LINE = (
-    "{n}. In the {cell} of the picture (about {px}% from the left edge and {py}% from the top "
+    "- In the {cell} of the picture (about {px}% from the left edge and {py}% from the top "
     "edge): {look}"
 )
 DM_HEADER = (
@@ -261,11 +259,14 @@ RULES_HEADER = "RULES"
 RULES = (
     "No writing of any kind: no names, labels, letters, numbers, runes that read as text, legend, "
     "compass rose, scale bar, title, cartouche, banner with words, signature or watermark. No "
-    "signboards or plaques; carved or chalked signs are plain circles and strokes that cannot be "
-    "read as letters. No compass letters (N, S, E, W) at the edges: the directions above are for "
-    "you only.",
-    "No border, no frame, no margin, no parchment edge, no torn paper, no vignette darkening: the "
-    "map fills the whole picture so that positions can be measured on it.",
+    "signboards or plaques. Signs, marks, runes or symbols that the descriptions mention on walls "
+    "or rocks are NOT painted: walls and rocks stay bare.",
+    # Said as what IS there: a list of « no border, no frame, no parchment edge » named the very
+    # things that came back (a cream paper frame).
+    "Full bleed: the mountain goes on beyond all four edges of the picture, so the painted "
+    "scenery (rock, buildings, snow) is cut off by the edges of the picture itself, in all four "
+    "corners too. Paint covers the whole surface, up to the last pixel of every edge, and nothing "
+    "surrounds the painting, so that positions can be measured on it.",
     "No people, no creatures, no animals large enough to see: the map shows places only.",
     "Keep the landmarks at the stated positions even if the composition would look better "
     "otherwise; do not add other landmarks of the same size.",
@@ -284,8 +285,8 @@ FABRIC_HEADER = (
 CITY_TASK = (
     "Paint one panoramic illustrated map of an ENTIRE CITY TIER built on a mountainside, for a "
     "tabletop role-playing game: {view_phrase} A single {ratio} picture that the city fills from "
-    "edge to edge. The subject is the size and density of the whole city; its notable places are "
-    "small details inside it."
+    "edge to edge and from corner to corner. The subject is the size and density of the whole "
+    "city; its notable places are small details inside it."
 )
 CITY_SIZE = (
     "THE SIZE OF THE CITY (the most important instruction; get this right before anything else)\n"
@@ -301,7 +302,7 @@ CITY_SIZE = (
     "notable places.\n"
     "- The great staircase is a thin pale line, lanes are hairlines, people cannot be seen at "
     "all.\n"
-    "- Think of an old engraved bird's-eye map that shows an entire town on one sheet. It is "
+    "- Think of a classic bird's-eye view that takes in an entire town at once. It is "
     "never a close view, never a scene of a few large buildings: if fewer than a hundred roofs "
     "are visible, the view is far too close."
 )
@@ -658,8 +659,9 @@ def _plan_xy(config: TierConfig, marker: str, x: float, y: float) -> tuple[float
 
 
 def _entries(ctx: _Data, config: TierConfig, version: str, *, plan: bool = True) -> list[_Entry]:
-    """The items of a tier map. `plan` (default): at their Street Plan position when the
-    fabric gives one; False = where the City Map data alone puts them (older pictures)."""
+    """The items of a tier map. `plan` (default): at their fabric position (`fabric.places`,
+    where the picture was told to paint them) when the fabric gives one; False = where the
+    City Map data alone puts them (older pictures)."""
     found = _legacy_entries(ctx, config, version)
     if not plan or not config.fabric:
         return found
@@ -765,7 +767,7 @@ def _across(ctx: _Data, config: TierConfig) -> list[str]:
     lines: list[str] = []
     ways = (config.fabric or {}).get("ways", [])
     if ways:
-        # A tier with a Street Plan: the staircase and the cables are where the plan draws them.
+        # A tier with a city fabric: the staircase and the cables are where its ways put them.
         for kind, line in (("stair", LADDER_LINE), ("cable", CABLE_LINE)):
             points = [p for way in ways if way["kind"] == kind for p in way["points"]]
             if points:
@@ -978,13 +980,13 @@ def _compose(db: Session, ctx: _Data, config: TierConfig, version: str) -> str:
     entries = _entries(ctx, config, version)
     landmarks = [
         LANDMARK_LINE.format(
-            n=n,
             cell=cell(e.x, e.y),
             px=_pct(e.x),
             py=_pct(e.y),
             look=_look(ctx, config, e.key, dm, brief=city),
         ).strip()
-        for n, e in enumerate((e for e in entries if e.rank == "important" and e.player), 1)
+        for e in entries
+        if e.rank == "important" and e.player
     ]
     header = CITY_LANDMARKS_HEADER if city else LANDMARKS_HEADER
     sections.append("\n".join([header, *landmarks]))
@@ -1496,10 +1498,7 @@ class TierPage:
     missing_count: int = 0
     configured: bool = True
     dm_missing: bool = False
-    # The drawn Street Plan (None when the tier has no fabric) and its own markers, at the
-    # plan positions; `focus` = the place key a place page asked to point at.
-    plan: tier_fabric.FabricView | None = None
-    plan_markers: list[MarkerView] = field(default_factory=list)
+    # The place key a place page asked to point at (`?lieu=`): that marker is ringed and named.
     focus: str = ""
     _places: dict[str, dict[str, LabelPlace]] = field(default_factory=dict, repr=False)
 
@@ -1516,7 +1515,7 @@ class TierPage:
                         self.mark_y(m),
                         m.label,
                         self.label_left(m),
-                        m.important or self.names,
+                        m.important or self.names or bool(self.focus and m.key == self.focus),
                     )
                     for m in ordered
                 ],
@@ -1526,56 +1525,6 @@ class TierPage:
             )
         return self._places["picture"][marker.id]
 
-    def plan_label_place(self, marker: MarkerView) -> LabelPlace:
-        """The same on the Street Plan, whose own labels (quarters, ways, features) are kept
-        clear too."""
-        if "plan" not in self._places:
-            fixed: list[LabelBox] = []
-            if self.plan is not None:
-                texts = [(q.x, q.y, q.label) for q in self.plan.quarters if q.label]
-                texts += [(w.x, w.y - 5, w.label) for w in self.plan.ways if w.label]
-                texts += [(f.x, f.y - 7, f.label) for f in self.plan.features if f.label]
-                fixed = [_name_box(x, y, "middle", label, PLAN_NOTE_CHAR) for x, y, label in texts]
-            ordered = self.plan_vignettes + self.plan_dots
-            self._places["plan"] = place_labels(
-                [
-                    (
-                        m.id,
-                        self.plan_x(m),
-                        self.plan_y(m),
-                        m.label,
-                        self.plan_label_left(m),
-                        m.important or self.names or m.key == self.focus,
-                    )
-                    for m in ordered
-                ],
-                total=tier_fabric.WIDTH,
-                char=PLAN_LABEL_CHAR,
-                gap=14,
-                fixed=fixed,
-            )
-        return self._places["plan"][marker.id]
-
-    @property
-    def plan_dots(self) -> list[MarkerView]:
-        return [m for m in self.plan_markers if not m.important and m.key != self.focus]
-
-    @property
-    def plan_vignettes(self) -> list[MarkerView]:
-        return [m for m in self.plan_markers if m.important or m.key == self.focus]
-
-    def plan_x(self, marker: MarkerView) -> float:
-        return round(marker.x * tier_fabric.WIDTH, 1)
-
-    def plan_y(self, marker: MarkerView) -> float:
-        return round(marker.y * (self.plan.height if self.plan else 0), 1)
-
-    def plan_label_left(self, marker: MarkerView) -> bool:
-        x = self.plan_x(marker)
-        return _label_side(
-            x >= LABEL_RIGHT_LIMIT, x, marker.label, tier_fabric.WIDTH, PLAN_LABEL_CHAR
-        )
-
     @property
     def vignettes(self) -> list[MarkerView]:
         return [m for m in self.markers if m.important]
@@ -1583,6 +1532,11 @@ class TierPage:
     @property
     def dots(self) -> list[MarkerView]:
         return [m for m in self.markers if not m.important]
+
+    @property
+    def focus_marker(self) -> MarkerView | None:
+        """The marker a place page pointed at (drawn last, ringed and named)."""
+        return next((m for m in self.markers if m.key == self.focus), None) if self.focus else None
 
     @property
     def base(self) -> str:
@@ -1663,11 +1617,6 @@ def tier_page(
         nudges=nudges,
         plan=shown is None or painted_for_plan(shown.prompt),
     )
-    plan_marks: list[MarkerView] = []
-    plan = None
-    if config.fabric:
-        plan_marks = markers(db, row, config, version, viewer=marker_viewer, secrets=secrets)
-        plan = tier_fabric.build(config.fabric, config.ratio, [(m.x, m.y) for m in plan_marks])
     tier = tier_data(row, tier_key)
     tier_place = db.scalar(select(Place).where(Place.key == tier_key))
     name = str(tier.get("name") or (tier_place.name if tier_place else tier_key))
@@ -1718,9 +1667,7 @@ def tier_page(
         crumbs=crumbs,
         previous=neighbour((index or 0) - 1) if index is not None else None,
         following=neighbour((index or 0) + 1) if index is not None else None,
-        plan=plan,
-        plan_markers=plan_marks,
-        focus=focus if any(m.key == focus for m in plan_marks + marks) else "",
+        focus=focus if focus and any(m.key == focus for m in marks) else "",
     )
     if not player:
         page.cards = version_cards(db, row, config)

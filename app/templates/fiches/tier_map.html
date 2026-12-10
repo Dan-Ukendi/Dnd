@@ -13,7 +13,7 @@
   {% if preview %}<p class="citymap__warning citymap__preview">Player preview: the player picture and what the players read on it once you give them the map.{% if page.dm_missing %} The DM picture of this tier is not painted yet: generate it with its card below.{% else %} <a href="{{ page.url(vue='', deplacer='') }}">Back to the DM picture</a>{% endif %}</p>{% endif %}
   <header class="citymap__head">
     <div>
-      <div class="eyebrow">{{ "Level Map" if page.plan else "Illustrated Map" }}</div>
+      <div class="eyebrow">Illustrated Map</div>
       <h1 class="citymap__title">{{ page.name }}</h1>
       <p class="citymap__hint">{{ page.altitude }}. Seen from the west: north on the left, south on the right, the mountain at the top. Gold rings mark the painted landmarks; dots mark the other places (point at one for its name).</p>
     </div>

@@ -400,7 +400,7 @@ def dm_map_href(db: Session, place: Place) -> str:
                 item_data = nodes.get(target) or spots.get(target) or {}
                 secret = "secret" in (item_data.get("layer"), node.get("layer"))
                 query = f"lieu={target}" + ("&secrets=1" if secret else "")
-                return f"{base}/{tier}?{query}#street-plan"
+                return f"{base}/{tier}?{query}#painted-picture"
         return f"{base}#tier-{own}" if own else base
     return base
 
