@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% from "components/ui.html" import breadcrumb %}
-{# One illustrated tier map (MAP3). The DM page shows the DM picture (`?vue=joueur` = the player
-   picture as the players see it), the version cards and the « Move Markers » mode; the player
-   page (`page.player`) shows the player picture and the player markers only. Only the small
-   « Painting » box of a version card polls (see `fiches/_tier_map.html`). #}
+{# One illustrated tier map (MAP3). One painted picture per tier. The DM page shows it with every
+   marker (`?vue=joueur` = the same picture as the players see it), its card and the « Move
+   Markers » mode; the player page (`page.player`) shows the same picture with the player
+   markers only. Only the small « Painting » box of the card polls (see `fiches/_tier_map.html`). #}
 {% block title %}{{ page.name }}{% endblock %}
 {% block main_attrs %}data-section="monde" data-desk{% endblock %}
 
 {% block content %}
 <div class="fiche-page citymap tiermap-page{% if page.player %} citymap--player{% endif %}" data-section="monde">
   {{ breadcrumb(page.crumbs) }}
-  {% if preview %}<p class="citymap__warning citymap__preview">Player preview: the player picture and what the players read on it once you give them the map.{% if page.dm_missing %} The DM picture of this tier is not painted yet: generate it with its card below.{% else %} <a href="{{ page.url(vue='', deplacer='') }}">Back to the DM picture</a>{% endif %}</p>{% endif %}
+  {% if preview %}<p class="citymap__warning citymap__preview">Player preview: the same picture, with only the places and names the players may read on it once you give them the map.{% if page.dm_missing %} This tier is not painted yet: generate it with its card below.{% endif %} <a href="{{ page.url(vue='', deplacer='') }}">Back to every marker</a></p>{% endif %}
   <header class="citymap__head">
     <div>
       <div class="eyebrow">Illustrated Map</div>
@@ -36,7 +36,7 @@
       {% if page.version == "dm" %}
       <a class="btn btn--small" href="{{ page.url(vue='joueur', secrets='', deplacer='') }}">Player Version</a>
       {% endif %}
-      {% if page.picture %}
+      {% if page.picture and page.version == "dm" %}
       {% if page.move %}
       <a class="btn btn--small" href="{{ page.url(deplacer='') }}">Done Moving</a>
       {% else %}

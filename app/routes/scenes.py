@@ -399,14 +399,19 @@ class ControlView:
     label: str
     choices: list[tuple[str, str]]
     value: str
+    default_label: str = "As stored"
 
 
-def _controls(view: scenes.ScenePreview, options: SceneOptions) -> list[ControlView]:
-    """The prompt controls that make sense for this place."""
+def _controls(
+    view: scenes.ScenePreview, options: SceneOptions, kind: str = ""
+) -> list[ControlView]:
+    """The prompt controls that make sense for this place. A building is seen from outside
+    unless « Inside » is chosen: its View dial shows whenever it has an inside to choose."""
     result: list[ControlView] = []
+    building = kind in scenes.OUTSIDE_FIRST_KINDS
     for control in scenes.CONTROLS:
         choices = [(choice.key, choice.label) for choice in control.choices]
-        if control.key == "view" and not (view.interior and view.exterior):
+        if control.key == "view" and not (view.interior and (view.exterior or building)):
             continue
         if control.key == "weather" and not view.open_air:
             continue
@@ -414,7 +419,11 @@ def _controls(view: scenes.ScenePreview, options: SceneOptions) -> list[ControlV
             choices = [pair for pair in choices if pair[0] not in scenes.SKY_HOURS]
         result.append(
             ControlView(
-                CONTROL_FIELDS[control.key], control.label, choices, getattr(options, control.key)
+                CONTROL_FIELDS[control.key],
+                control.label,
+                choices,
+                getattr(options, control.key),
+                "As stored (Outside)" if control.key == "view" and building else "As stored",
             )
         )
     return result
@@ -459,7 +468,7 @@ def _form_context(db: DbSession, place: Place, values: FormValues) -> dict[str, 
         view=view,
         occupant_info={o.id: o for o in view.occupants},
         has_visual=any((view.style, view.exterior, view.interior, view.atmosphere)),
-        controls=_controls(view, values.options),
+        controls=_controls(view, values.options, place.kind),
         show_characters=values.options.show_characters,
         message=values.message,
         show_when_ready=values.show_when_ready,

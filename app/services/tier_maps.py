@@ -366,7 +366,11 @@ TIER_ERRORS = {
     "unknown_tier": "This tier has no illustrated map.",
     "bad_version": "That version does not exist.",
 }
-VERSION_LABELS = {"dm": "DM Picture", "player": "Player Picture"}
+VERSION_LABELS = {"dm": "Painted Picture", "player": "Old Player Picture"}
+# One painted picture per tier (DM decision 2026-12-11): the players see the SAME picture as the
+# DM, with only the markers and names of the player map. The `player` rows of `tier_map_images`
+# are no longer made, loaded or shown.
+PICTURE = "dm"
 
 
 class TierMapError(SceneGenerationError):
@@ -1088,8 +1092,8 @@ def poll_key(picture: TierMapImage | None) -> str:
 
 
 def versions_of(row: PlaceMap, tier_key: str) -> tuple[str, ...]:
-    """A tier that is not on the player map has no player picture."""
-    return ("dm", "player") if tier_is_public(row, tier_key) else ("dm",)
+    """The pictures a tier gets: only the one painted picture, whoever looks at it."""
+    return (PICTURE,)
 
 
 def missing(db: Session, row: PlaceMap) -> list[tuple[str, str]]:
@@ -1330,12 +1334,13 @@ def markers(
     plan: bool = True,
 ) -> list[MarkerView]:
     """The markers of a picture, vignettes first. DM: every item of that version, the secret
-    layer only with `secrets`; player (`viewer.dm` false): only player items, their public
+    layer only with `secrets`; player (`viewer.dm` false): the same picture's markers reduced
+    to the items of the player map (never a DM text, never the secret layer), with their public
     label and note, links only to reachable places."""
     viewer = viewer or Viewer(dm=True)
     player = not viewer.dm
     if player:
-        version = "player"
+        version = PICTURE
     ctx = _load(db, row)
     links = place_maps._Links(db, viewer)
     entries = _entries(ctx, config, version, plan=plan)
@@ -1429,19 +1434,19 @@ def player_href(place: Place, tier_key: str) -> str:
 
 def player_can_open(db: Session, row: PlaceMap, tier_key: str) -> bool:
     """A player opens a tier map once the City Map is given, the tier is on the player map and
-    its PLAYER picture exists."""
+    its painted picture exists."""
     if not place_maps.is_given(row) or tier_config(row, tier_key) is None:
         return False
     if not tier_is_public(row, tier_key):
         return False
-    return has_picture(get_picture(db, row, tier_key, "player"))
+    return has_picture(get_picture(db, row, tier_key, PICTURE))
 
 
 def tier_links(
     db: Session, row: PlaceMap, place: Place, *, player: bool, preview: bool = False
 ) -> dict[str, str]:
     """tier key -> its illustrated map, for the City Map page. DM: every tier map; player (or
-    the DM's player preview, pointing at `?vue=joueur`): the public tiers whose PLAYER picture
+    the DM's player preview, pointing at `?vue=joueur`): the public tiers whose painted picture
     exists, and only once the map is given (the preview shows them before)."""
     if not player and not preview:
         return {c.tier: dm_href(place, c.tier) for c in tier_configs(row)}
@@ -1451,7 +1456,7 @@ def tier_links(
     return {
         c.tier: (player_href(place, c.tier) if player else dm_href(place, c.tier) + "?vue=joueur")
         for c in tier_configs(row)
-        if tier_is_public(row, c.tier) and has_picture(found.get((c.tier, "player")))
+        if tier_is_public(row, c.tier) and has_picture(found.get((c.tier, PICTURE)))
     }
 
 
@@ -1593,15 +1598,17 @@ def tier_page(
     move: str = "",
     focus: str = "",
 ) -> TierPage | None:
-    """The page of one tier map; None = 404 (no such tier map)."""
+    """The page of one tier map; None = 404 (no such tier map). There is one painted picture;
+    `version` is the VIEW: "dm" (every marker) or "player" (the DM's preview of the player
+    page: the same picture with the player markers only). A player always gets "player"."""
     config = tier_config(row, tier_key)
     if config is None:
         return None
     player = not viewer.dm
-    if player or version not in versions_of(row, tier_key):
+    if player or version not in TIER_MAP_VERSIONS:
         version = "player" if player else "dm"
     secrets = secrets and not player and version == "dm"
-    picture = get_picture(db, row, tier_key, version)
+    picture = get_picture(db, row, tier_key, PICTURE)
     shown = picture if has_picture(picture) else None
     width = shown.width if shown is not None else 1600
     height = shown.height if shown is not None else 900
@@ -1611,7 +1618,7 @@ def tier_page(
         db,
         row,
         config,
-        version,
+        PICTURE,
         viewer=marker_viewer,
         secrets=secrets,
         nudges=nudges,
@@ -1623,7 +1630,7 @@ def tier_page(
     if player:
         url = f"{player_href(place, tier_key)}/image"
     else:
-        url = f"{dm_href(place, tier_key)}/image?version={version}"
+        url = f"{dm_href(place, tier_key)}/image?version={PICTURE}"
     if shown is not None:
         url += ("&" if "?" in url else "?") + f"v={shown.image_sha256[:12]}"
     configs = tier_configs(row)
@@ -1663,7 +1670,7 @@ def tier_page(
         and version == "dm"
         and any(e.secret for e in _entries(_load(db, row), config, "dm")),
         names=names,
-        move=move if not player and shown is not None else "",
+        move=move if not player and version == "dm" and shown is not None else "",
         crumbs=crumbs,
         previous=neighbour((index or 0) - 1) if index is not None else None,
         following=neighbour((index or 0) + 1) if index is not None else None,
@@ -1673,7 +1680,7 @@ def tier_page(
         page.cards = version_cards(db, row, config)
         page.missing_count = len(missing(db, row))
         page.configured = scenes.is_configured()
-        page.dm_missing = not has_picture(get_picture(db, row, tier_key, "dm"))
+        page.dm_missing = shown is None
     return page
 
 
@@ -1781,6 +1788,11 @@ def load_folder(
         if version not in TIER_MAP_VERSIONS or tier_config(row, tier_key) is None:
             if wanted:
                 lines.append(ImportLine("failed", label, "not <tier key>-<dm|player> of this map"))
+            continue
+        if version not in versions_of(row, tier_key):
+            # Old player pictures: the players now see the painted (dm) picture.
+            if wanted:
+                lines.append(ImportLine("failed", label, f"only {tier_key}-{PICTURE} is used now"))
             continue
         prompt_file = path.with_name(f"{name}.prompt.txt")
         if not prompt_file.is_file():

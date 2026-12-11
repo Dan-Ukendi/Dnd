@@ -9,13 +9,14 @@ A visitor is sent to the login page. A place without a map answers 404.
 
 Illustrated tier maps (MAP3, `app/services/tier_maps.py`):
 - DM `GET /mj/lieux/<key>/plan/<tier>[?vue=joueur][&secrets=1][&noms=1][&deplacer=1|<marker>]`:
-  the DM picture (or the player one with `vue=joueur`) with its markers, the two version cards
-  and their Generate buttons. `POST .../plan/<tier>/generer` (`version`), `POST
+  the one painted picture with every marker (`vue=joueur`: the same picture with the player
+  markers only, as the players see it), its card and Generate button.
+  `POST .../plan/<tier>/generer` (`version`), `POST
   .../plan/generer-tout` (`retour` = tier key or empty), `POST .../plan/<tier>/marqueurs`
   (`version`, `marqueur`, `x`, `y` 0..100) and `.../marqueurs/retirer` (`marqueur` empty =
   all). `GET .../plan/<tier>/image?version=dm|player[&taille=vignette]`.
-- Player `GET /joueur/lieux/<key>/plan/<tier>` and `.../image`: the PLAYER picture only, 404
-  until the City Map is given and that picture exists.
+- Player `GET /joueur/lieux/<key>/plan/<tier>` and `.../image`: the same painted picture with
+  only the player-map markers and names, 404 until the City Map is given and the picture exists.
 
 The Jinja global `given_place_maps()` (registered here) lists the given maps for the player
 Profile hub (« Maps » row).
@@ -176,9 +177,6 @@ def tier_map(
         if tier_maps.poll_key(picture) == request.query_params.get("cle", ""):
             return Response(status_code=204)
     preview = vue == "joueur"
-    if not vue and not tier_maps.has_picture(tier_maps.get_picture(db, row, tier, "dm")):
-        # No DM picture yet: open on the player picture when there is one.
-        preview = tier_maps.has_picture(tier_maps.get_picture(db, row, tier, "player"))
     move = deplacer if MARKER_RE.fullmatch(deplacer) or deplacer == "1" else ""
     page = tier_maps.tier_page(
         db,
@@ -283,7 +281,7 @@ def _picture_for_move(
     config = tier_maps.tier_config(row, tier)
     if config is None:
         raise HTTPException(status_code=404)
-    if version not in TIER_MAP_VERSIONS:
+    if version not in tier_maps.versions_of(row, tier):
         raise HTTPException(status_code=400)
     picture = tier_maps.get_picture(db, row, tier, version)
     if picture is None or not tier_maps.has_picture(picture):
@@ -386,9 +384,10 @@ def player_tier_map(
 def player_tier_map_image(
     request: Request, key: str, tier: str, db: DbSession, player: CurrentPlayer, taille: str = ""
 ) -> Response:
-    """The PLAYER picture only: there is no version parameter on this route."""
+    """The tier's one painted picture (the same as the DM's; the player page draws only the
+    player markers over it). There is no version parameter on this route."""
     _, row = _player_row(db, key, tier)
-    picture = tier_maps.get_picture(db, row, tier, "player")
+    picture = tier_maps.get_picture(db, row, tier, tier_maps.PICTURE)
     if not tier_maps.has_picture(picture):
         raise HTTPException(status_code=404)
     return _image_response(request, picture, taille == "vignette")

@@ -1,6 +1,6 @@
 {% from "components/icons.html" import ui %}
-{# The picture of a tier map with its markers, the list of its places and (DM) the two version
-   cards. Only `#tier-map-pending-<version>` polls (204 while that picture is unchanged); when
+{# The one painted picture of a tier map with its markers (players and the DM's player preview:
+   the player-map markers only), the list of its places and (DM) the picture's card. Only `#tier-map-pending-<version>` polls (204 while that picture is unchanged); when
    it is done or failed the answer replaces this whole block once (HX-Retarget #tier-map). #}
 {% macro mark(m, link=True) -%}
 {% set focus = page.focus and m.key == page.focus %}
@@ -92,7 +92,7 @@
   </details>
 
   {% if not page.player %}
-  <section class="tiermap-versions" aria-label="The two pictures of this tier">
+  <section class="tiermap-versions" aria-label="The painted picture of this tier">
     {% if not page.configured %}<p class="citymap-place__line">Image generation is not configured (no Gemini API key): the Generate buttons are off.</p>{% endif %}
     {% for card in page.cards %}
     <article class="tiermap-version{% if card.version == page.version %} tiermap-version--shown{% endif %}">
@@ -110,7 +110,6 @@
       {% if card.prompt_problem %}<p class="alert alert--error" role="alert">{{ card.prompt_problem }}</p>{% endif %}
       {% if card.outdated %}<p class="citymap-place__line">Painted before this tier had its city fabric: the picture shows only the landmarks. Regenerate to paint the whole city of the tier (the landmarks move to the positions of its city fabric).</p>{% endif %}
       <div class="tiermap-version__actions">
-        {% if card.version != page.version and card.has_picture %}<a class="btn btn--small" href="{{ page.url(vue='joueur' if card.version == 'player' else '', secrets='', deplacer='') }}">Show This Picture</a>{% endif %}
         {% if card.status != "pending" %}
         <form method="post" action="{{ page.base }}/generer" data-once{% if card.has_picture %} data-confirm="Generate a new picture for this tier? The current one stays until the new one arrives."{% endif %}>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

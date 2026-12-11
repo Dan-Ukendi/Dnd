@@ -142,7 +142,8 @@ def test_import_stores_the_tier_maps(db: Session, tmp_path: Path) -> None:
     assert low.important == ("ferry-gate",)
     assert low.dm_texts == (DM_TEXT,)
     assert _config(row, "undercroft").cutaway
-    assert tier_maps.versions_of(row, "low-ward") == ("dm", "player")
+    # One painted picture per tier, whoever looks at it.
+    assert tier_maps.versions_of(row, "low-ward") == ("dm",)
     assert tier_maps.versions_of(row, "undercroft") == ("dm",)
 
 
@@ -214,7 +215,7 @@ def test_a_player_prompt_naming_a_person_is_refused_before_any_row(
     visual.exterior = NAMED_LOOK
     db.commit()
     with pytest.raises(tier_maps.TierMapError) as info:
-        tier_maps.submit(db, row, "low-ward", "player")
+        tier_maps.build_prompt(db, row, _config(row), "player")
     assert info.value.code == "not_player_safe"
     assert "Quillon" in info.value.message
     assert db.scalar(select(func.count()).select_from(TierMapImage)) == 0
@@ -243,28 +244,26 @@ def test_guards_on_version_and_tier(db: Session, tmp_path: Path) -> None:
     with pytest.raises(tier_maps.TierMapError):
         tier_maps.submit(db, row, "undercroft", "player")  # not on the player map
     with pytest.raises(tier_maps.TierMapError):
+        tier_maps.submit(db, row, "low-ward", "player")  # one picture: players see the DM's
+    with pytest.raises(tier_maps.TierMapError):
         tier_maps.submit(db, row, "high-ward", "dm")  # no [[tier_maps]] block
     with pytest.raises(tier_maps.TierMapError):
         tier_maps.submit(db, row, "low-ward", "sepia")
 
 
-def test_duplicate_guard_and_independent_versions(db: Session, tmp_path: Path) -> None:
+def test_duplicate_guard_and_one_picture(db: Session, tmp_path: Path) -> None:
     row = _setup(db, tmp_path)
     first, created = tier_maps.submit(db, row, "low-ward", "dm")
     assert created and first.status == "pending" and first.ratio == "16:9"
     again, created = tier_maps.submit(db, row, "low-ward", "dm")
     assert again.id == first.id and not created
-    # The player version is its own row; the DM row is untouched by it.
-    assert tier_maps.get_picture(db, row, "low-ward", "player") is None
-    player, created = tier_maps.submit(db, row, "low-ward", "player")
-    assert created and player.id != first.id
     source = FakeSource()
-    tier_maps.run_tier_job(player.id, source=source)
+    tier_maps.run_tier_job(first.id, source=source)
     db.expire_all()
-    assert tier_maps.get_picture(db, row, "low-ward", "player").status == "done"
-    dm_row = tier_maps.get_picture(db, row, "low-ward", "dm")
-    assert dm_row.status == "pending" and not dm_row.image_sha256
-    assert source.calls == [(player.prompt, "16:9")]
+    assert tier_maps.get_picture(db, row, "low-ward", "dm").status == "done"
+    assert tier_maps.get_picture(db, row, "low-ward", "player") is None
+    assert source.calls == [(first.prompt, "16:9")]
+    assert db.scalar(select(func.count()).select_from(TierMapImage)) == 1
 
 
 def test_job_success_stores_a_webp(db: Session, tmp_path: Path) -> None:
@@ -314,8 +313,8 @@ def test_spending_cap_answer_is_a_failed_status_with_its_message(
 
 def test_a_failure_keeps_the_previous_picture(db: Session, tmp_path: Path) -> None:
     row = _setup(db, tmp_path)
-    sha = _painted(db, row, "player").image_sha256
-    picture, _ = tier_maps.submit(db, row, "low-ward", "player")
+    sha = _painted(db, row, "dm").image_sha256
+    picture, _ = tier_maps.submit(db, row, "low-ward", "dm")
     tier_maps.run_tier_job(picture.id, source=FakeSource(error=SceneGenerationError("timeout")))
     db.expire_all()
     picture = db.get(TierMapImage, picture.id)
@@ -328,8 +327,8 @@ def test_a_failed_regeneration_keeps_the_prompt_of_the_picture_it_keeps(
     db: Session, tmp_path: Path
 ) -> None:
     row = _setup(db, tmp_path)
-    _painted(db, row, "player")
-    picture, created = tier_maps.submit(db, row, "low-ward", "player")
+    _painted(db, row, "dm")
+    picture, created = tier_maps.submit(db, row, "low-ward", "dm")
     assert created and picture.status == "pending"
     # Asking again does not rewrite what the picture on the row was painted with.
     assert picture.prompt == "A painted test picture."
@@ -344,8 +343,8 @@ def test_a_regeneration_that_succeeds_stores_the_prompt_it_sent(
     db: Session, tmp_path: Path
 ) -> None:
     row = _setup(db, tmp_path)
-    sha = _painted(db, row, "player", colour="red").image_sha256
-    picture, _ = tier_maps.submit(db, row, "low-ward", "player")
+    sha = _painted(db, row, "dm", colour="red").image_sha256
+    picture, _ = tier_maps.submit(db, row, "low-ward", "dm")
     source = FakeSource()
     tier_maps.run_tier_job(picture.id, source=source)
     db.expire_all()
@@ -361,7 +360,7 @@ def test_missing_job_stops_at_the_spending_cap(db: Session, tmp_path: Path) -> N
         tier_maps.submit(db, row, tier, version)[0].id
         for tier, version in tier_maps.missing(db, row)
     ]
-    assert len(ids) == 3
+    assert len(ids) == 2  # one picture per tier
     error = SceneGenerationError("http_error", "HTTP 429 from Google")
     tier_maps.run_missing_job(ids, source=FakeSource(error=error))
     db.expire_all()
@@ -381,25 +380,26 @@ def test_dm_page_and_versions(client: TestClient, db: Session, tmp_path: Path) -
     page = client.get(LOW)
     assert page.status_code == 200
     assert 'data-tiermap-marker="text:salt-cellar"' in page.text
-    assert "DM Picture" in page.text and "Player Picture" in page.text
+    assert "Painted Picture" in page.text and "Player Picture" not in page.text
     assert "<details open" not in page.text and " open>" not in page.text
     assert "style=" not in page.text
     city = client.get("/mj/lieux/tower-town/plan").text
     assert f'href="{LOW}"' in city
     assert "Open the Illustrated Map" in city
-    # The player version on the DM side: only the player items.
-    _painted(db, row, "player")
+    # The player preview: the SAME picture with only the player items.
     preview = client.get(LOW + "?vue=joueur").text
     assert 'data-tiermap-marker="ferry-gate"' in preview
     assert "text:salt-cellar" not in preview
+    assert "image?version=dm" in preview and "Move Markers" not in preview
     assert client.get(LOW + "/image?version=dm").status_code == 200
-    assert client.get(LOW + "/image?version=player&taille=vignette").status_code == 200
+    assert client.get(LOW + "/image?version=dm&taille=vignette").status_code == 200
+    assert client.get(LOW + "/image?version=player").status_code == 404
     assert client.get("/mj/lieux/tower-town/plan/high-ward").status_code == 404
 
 
 def test_no_price_anywhere(client: TestClient, db: Session, tmp_path: Path) -> None:
     row = _setup(db, tmp_path)
-    _painted(db, row, "player")
+    _painted(db, row, "dm")
     login(client, "maitre")
     for path in (
         LOW,
@@ -413,31 +413,33 @@ def test_no_price_anywhere(client: TestClient, db: Session, tmp_path: Path) -> N
     assert "Generate All Missing Tier Maps" in client.get("/mj/lieux/tower-town/plan").text
 
 
-def test_player_gets_the_player_picture_only_once_given(
+def test_player_gets_the_same_picture_with_player_markers_only_once_given(
     client: TestClient, other_client: TestClient, db: Session, tmp_path: Path
 ) -> None:
     row = _setup(db, tmp_path)
-    _painted(db, row, "dm", "red")
     login(client, "maitre")
     login(other_client, "zed")
     # The DM routes answer 404 to a player, whatever the version.
     for path in (LOW, LOW + "/image?version=dm", LOW + "/image?version=player"):
         assert other_client.get(path).status_code == 404
-    # Not given, no player picture: 404.
+    # Not given: 404.
     assert other_client.get(PLAYER_LOW).status_code == 404
     assert _give(client) == 303
-    assert other_client.get(PLAYER_LOW).status_code == 404  # still no player picture
+    assert other_client.get(PLAYER_LOW).status_code == 404  # given, but nothing painted yet
     assert other_client.get(PLAYER_LOW + "/image").status_code == 404
-    player = _painted(db, row, "player", "blue")
+    painted = _painted(db, row, "dm", "red")
     page = other_client.get(PLAYER_LOW)
     assert page.status_code == 200
-    for word in (DM_TEXT, "Quillon", "Ilvaine", "DM Picture", "Generate", SECRET_SECTION):
+    assert 'data-tiermap-marker="ferry-gate"' in page.text
+    assert "text:salt-cellar" not in page.text
+    for word in (DM_TEXT, "Quillon", "Ilvaine", "Painted Picture", "Generate", SECRET_SECTION):
         assert word not in page.text
-    image = other_client.get(PLAYER_LOW + "/image?version=dm")
+    image = other_client.get(PLAYER_LOW + "/image?version=player")
     assert image.status_code == 200
-    assert image.headers["etag"].strip('"').startswith(player.image_sha256[:32])
+    # The very picture the DM sees.
+    assert image.headers["etag"].strip('"').startswith(painted.image_sha256[:32])
     assert other_client.get(PLAYER_LOW + "/image?taille=vignette").status_code == 200
-    # The interior tier has no player picture: never open to players.
+    # The interior tier is not on the player map: never open to players.
     assert other_client.get("/joueur/lieux/tower-town/plan/undercroft").status_code == 404
     city = other_client.get("/joueur/lieux/tower-town/plan").text
     assert f'href="{PLAYER_LOW}"' in city
@@ -473,8 +475,10 @@ def test_generate_routes(
     assert _post(client, LOW + "/generer", {"version": "sepia"}).status_code == 400
     answer = _post(client, "/mj/lieux/tower-town/plan/generer-tout", {"retour": "low-ward"})
     assert answer.status_code == 303 and answer.headers["location"] == LOW
-    assert len(many) == 1 and len(many[0]) == 2  # low-ward player + undercroft dm
-    assert db.scalar(select(func.count()).select_from(TierMapImage)) == 3
+    assert len(many) == 1 and len(many[0]) == 1  # undercroft (low-ward is being painted)
+    assert db.scalar(select(func.count()).select_from(TierMapImage)) == 2
+    assert _post(client, LOW + "/generer", {"version": "player"}).status_code == 303
+    assert db.scalar(select(func.count()).select_from(TierMapImage)) == 2  # refused
 
 
 def test_generate_refused_when_not_configured(
@@ -549,12 +553,12 @@ def test_move_a_marker_and_put_it_back(client: TestClient, db: Session, tmp_path
         ).status_code
         == 400
     )
-    # The player picture is not touched (and has no picture to move yet).
+    # There is no player picture to move markers on.
     assert (
         _post(
             client, LOW + "/marqueurs", {"version": "player", "marqueur": "ferry-gate"}
         ).status_code
-        == 404
+        == 400
     )
     _post(
         client,
@@ -581,17 +585,22 @@ def test_cli_load_tier_images(
     _setup(db, tmp_path)
     folder = tmp_path / "pictures"
     folder.mkdir()
-    (folder / "low-ward-player.png").write_bytes(_png())
-    (folder / "low-ward-player.prompt.txt").write_text("A test prompt.", encoding="utf-8")
-    (folder / "low-ward-dm.png").write_bytes(_png())  # no prompt file
+    (folder / "low-ward-dm.png").write_bytes(_png())
+    (folder / "low-ward-dm.prompt.txt").write_text("A test prompt.", encoding="utf-8")
+    (folder / "undercroft-dm.png").write_bytes(_png())  # no prompt file
+    # An old player picture is skipped (players see the dm picture), or refused when named.
+    (folder / "low-ward-player.png").write_bytes(_png(colour="blue"))
+    (folder / "low-ward-player.prompt.txt").write_text("Old.", encoding="utf-8")
     args = ["load-tier-images", str(folder), "--map", "tower-town"]
     assert main([*args, "--dry-run"]) == 1
     assert db.scalar(select(func.count()).select_from(TierMapImage)) == 0
-    assert main([*args, "--only", "low-ward-player"]) == 0
+    assert main([*args, "--only", "low-ward-player"]) == 1
+    assert main([*args, "--only", "low-ward-dm"]) == 0
     db.expire_all()
-    picture = tier_maps.get_picture(db, _row(db), "low-ward", "player")
+    picture = tier_maps.get_picture(db, _row(db), "low-ward", "dm")
     assert picture is not None and picture.prompt == "A test prompt."
-    assert main([*args, "--only", "low-ward-player"]) == 0
+    assert tier_maps.get_picture(db, _row(db), "low-ward", "player") is None
+    assert main([*args, "--only", "low-ward-dm"]) == 0
     assert "unchanged" in capsys.readouterr().out
     assert main([*args, "--map", "nowhere"]) == 1
 
@@ -684,7 +693,7 @@ def test_fabric_never_shows_a_hidden_place(
 ) -> None:
     row = _setup(db, tmp_path, FABRIC_TOML)
     config = _config(row)
-    _painted(db, row, "player", "blue")
+    _painted(db, row, "dm", "blue")
     login(client, "maitre")
     assert _give(client) == 303
     login(other_client, "zed")

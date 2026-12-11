@@ -58,6 +58,9 @@ class FakeSource:
         return GeneratedImage(self.data, "image/png")
 
 
+INSIDE = si.SceneOptions.parse({"view": "inside"})  # a building is seen from outside by default
+
+
 def _world(db: Session) -> dict:
     country = Place(key="land", name="Land of Test", kind="territoire")
     db.add(country)
@@ -133,7 +136,14 @@ def _player(db: Session, login: str, name: str, portrait: bool = True):
 
 def test_prompt_sections_order_and_inheritance(db: Session) -> None:
     w = _world(db)
-    prompt = build_prompt(db, w["hall"], "You stand at the counter.", [], [w["own"], w["fallback"]])
+    prompt = build_prompt(
+        db,
+        w["hall"],
+        "You stand at the counter.",
+        [],
+        [w["own"], w["fallback"]],
+        options=si.SceneOptions.parse({"view": "inside"}),
+    )
     text = prompt.text
     assert text.startswith("Create one photorealistic cinematic film still")
     assert "a single wide 16:9 view" in text
@@ -155,7 +165,7 @@ def test_prompt_sections_order_and_inheritance(db: Session) -> None:
     # nearest ancestor first
     assert text.index("Town of Test: Black timber") < text.index("Land of Test: Salt flats")
     assert "Painterly dark fantasy." in text
-    # one of interior / exterior (interior by default), never the place's own style line with it
+    # one of interior / exterior (« Inside » chosen here), never the place's own style line with it
     assert "What is seen: A long room with a counter." in text
     assert "A squat hall." not in text and "Brass fittings." not in text
     assert "Light and mood: Smoke and murmurs." in text
@@ -181,7 +191,7 @@ def test_children_only_for_big_places_and_only_described_ones(db: Session) -> No
     w = _world(db)
     db.add(Place(key="closet", name="Bare Closet", kind="piece", parent_id=w["hall"].id))
     db.commit()
-    text = build_prompt(db, w["hall"], "x", [], []).text
+    text = build_prompt(db, w["hall"], "x", [], [], options=INSIDE).text
     assert si.CHILDREN_HEADER in text
     assert "- The Vault: A cold cellar." in text
     assert "Bare Closet" not in text  # no description: noise
@@ -201,6 +211,29 @@ def test_children_only_for_big_places_and_only_described_ones(db: Session) -> No
     assert si.OUTSIDE_PHRASE in outside
 
 
+def test_a_building_is_seen_from_outside_unless_inside_is_chosen(db: Session) -> None:
+    """DM rule: a scene made from a building's page shows the building from the street; a
+    scene inside it is made from one of its rooms (or with « Inside » chosen)."""
+    w = _world(db)
+    plain = build_prompt(db, w["hall"], "x", [], []).text
+    assert "What is seen: A squat hall." in plain and "A long room" not in plain
+    assert si.OUTSIDE_PHRASE in plain and si.CHILDREN_HEADER not in plain
+    inside = build_prompt(
+        db, w["hall"], "x", [], [], options=si.SceneOptions.parse({"view": "inside"})
+    ).text
+    assert "What is seen: A long room with a counter." in inside
+    assert si.OUTSIDE_PHRASE not in inside
+    # A building with no outside text is still seen from the street.
+    visual = db.get(PlaceVisual, w["hall"].id)
+    visual.exterior = ""
+    db.commit()
+    bare = build_prompt(db, w["hall"], "x", [], []).text
+    assert "A long room" not in bare and si.OUTSIDE_PHRASE in bare
+    # A room keeps its inside.
+    room = build_prompt(db, w["room"], "x", [], []).text
+    assert "What is seen: A cold cellar." in room and si.OUTSIDE_PHRASE not in room
+
+
 def test_at_most_six_children(db: Session) -> None:
     w = _world(db)
     for index in range(8):
@@ -209,7 +242,7 @@ def test_at_most_six_children(db: Session) -> None:
         db.flush()
         db.add(PlaceVisual(place_id=child.id, style=f"Look {index}."))
     db.commit()
-    text = build_prompt(db, w["hall"], "x", [], []).text
+    text = build_prompt(db, w["hall"], "x", [], [], options=INSIDE).text
     assert sum(1 for line in text.splitlines() if line.startswith("- Child")) <= 6
     assert text.count("\n- ") >= 6
 

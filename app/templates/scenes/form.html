@@ -212,7 +212,7 @@
         <label class="desk-dial" for="dial-{{ control.field }}">
           <span>{{ control.label }}</span>
           <select id="dial-{{ control.field }}" name="{{ control.field }}">
-            <option value=""{% if not control.value %} selected{% endif %}>As stored</option>
+            <option value=""{% if not control.value %} selected{% endif %}>{{ control.default_label }}</option>
             {% for key, label in control.choices %}
             <option value="{{ key }}"{% if control.value == key %} selected{% endif %}>{{ label }}</option>
             {% endfor %}

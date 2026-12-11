@@ -76,6 +76,8 @@ SEARCH_LIMIT = 8
 # Kinds whose child places may show in the background (rooms and plain places list none).
 CHILD_KINDS = frozenset({"ville", "quartier", "batiment", "niveau"})
 INSIDE_ONLY_KINDS = frozenset({"batiment", "niveau"})
+# A scene made from a building's page shows the building from the street (inside = its rooms).
+OUTSIDE_FIRST_KINDS = frozenset({"batiment"})
 
 ERROR_MESSAGES = {
     "not_configured": "Image generation is not configured (no Gemini API key).",
@@ -724,16 +726,23 @@ def _section(title: str, lines: list[str]) -> str:
     return f"{title}\n" + "\n".join(lines) if lines else ""
 
 
-def _effective_options(options: SceneOptions, visual: PlaceVisual | None) -> dict[str, Any]:
-    """The choices that apply to this place (no weather or sky under a roof)."""
+def _effective_options(
+    options: SceneOptions, visual: PlaceVisual | None, kind: str = ""
+) -> dict[str, Any]:
+    """The choices that apply to this place (no weather or sky under a roof).
+
+    A BUILDING is seen from outside unless « Inside » is chosen (DM rule: a scene inside a
+    building is made from one of its rooms, in the Architecture tab)."""
     open_air = bool(visual and visual.open_air)
     has_exterior = bool(visual and visual.exterior.strip())
     has_interior = bool(visual and visual.interior.strip())
     view = options.view
-    if view == "outside" and not has_exterior:
+    if view == "outside" and not has_exterior and kind not in OUTSIDE_FIRST_KINDS:
         view = ""
     if view == "inside" and not has_interior:
         view = ""
+    if not view and kind in OUTSIDE_FIRST_KINDS:
+        view = "outside"
     outside = view == "outside" or (not view and has_exterior and not has_interior)
     return {
         "outside": outside,
@@ -784,7 +793,7 @@ def build_prompt(
     options = options or SceneOptions()
     states = states or {}
     visual = _visual(db, place)
-    choice = _effective_options(options, visual)
+    choice = _effective_options(options, visual, place.kind)
     shown = characters if options.show_characters else []
     images: list[ReferenceImage] = []
 
