@@ -1,0 +1,9 @@
+{# Tokens waiting beside the map: drag one onto a square, or tap it then tap a square. Hidden by
+   CSS when its last disc is gone. #}
+{% import "battle/_token.html" as tokens with context %}
+<div id="battle-strip" class="battle-strip"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <p class="battle-strip__title" id="battle-strip-title">Off the map</p>
+  <div class="battle-strip__tokens" role="group" aria-labelledby="battle-strip-title">
+    {% for token in board.strip %}{{ tokens.disc(token, False) }}{% endfor %}
+  </div>
+</div>

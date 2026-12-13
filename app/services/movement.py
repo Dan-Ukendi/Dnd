@@ -14,15 +14,24 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Battle, BattleToken, CharacterProfile, Monster, MonsterInstance, User
+from app.models import (
+    Battle,
+    BattleToken,
+    CharacterProfile,
+    Monster,
+    MonsterInstance,
+    StatBlock,
+    User,
+)
 from app.services.battles import (
     BattleError,
     Window,
     player_token,
     player_window,
+    token_mark,
     visible_tokens,
     window_at,
 )
@@ -93,15 +102,19 @@ def parse_speed_line(text: str | None) -> tuple[int | None, tuple[tuple[str, int
 
 
 def monster_speed_lines(db: Session, token_ids: Collection[int]) -> dict[int, str]:
-    """Token id -> the printed Speed line of the monster it plays. THE ONLY PLACE that knows how a
-    token is tied to a Monster Manual monster (several instances on one token: the lowest id)."""
+    """Token id -> the printed Speed line of the creature it plays: a Monster Manual monster or an
+    app stat block (0057). THE ONLY PLACE of this module that knows how a token is tied to one (at
+    most one instance per token)."""
     if not token_ids:
         return {}
     rows = db.execute(
-        select(MonsterInstance.battle_token_id, Monster.data["speed"].astext)
-        .join(Monster, Monster.id == MonsterInstance.monster_id)
+        select(
+            MonsterInstance.battle_token_id,
+            func.coalesce(Monster.data["speed"].astext, StatBlock.speed),
+        )
+        .outerjoin(Monster, Monster.id == MonsterInstance.monster_id)
+        .outerjoin(StatBlock, StatBlock.id == MonsterInstance.stat_block_id)
         .where(MonsterInstance.battle_token_id.in_(token_ids))
-        .order_by(MonsterInstance.id.desc())
     )
     return {token_id: line or "" for token_id, line in rows if token_id is not None}
 
@@ -335,6 +348,12 @@ def clear_token(token: BattleToken) -> None:
     token.dashes = 0
 
 
+def take_off_map(token: BattleToken) -> None:
+    """The token is on no square any more; its movement is forgotten."""
+    token.col = token.row = token.facing = None
+    clear_token(token)
+
+
 def _add_leg(token: BattleToken, col: int, row: int, *, feet: int, by: str) -> None:
     legs: list[dict[str, Any]] = [
         *token.trail,
@@ -351,7 +370,9 @@ def _add_leg(token: BattleToken, col: int, row: int, *, feet: int, by: str) -> N
 def _undo_leg(token: BattleToken) -> None:
     *legs, last = token.trail
     token.trail = legs
-    token.col, token.row, token.facing = last["c"], last["r"], last["f"]
+    # Clamped: the token may have been given a bigger size since that leg.
+    token.col, token.row = clamp_anchor(token.battle, token, last["c"], last["r"])
+    token.facing = last["f"]
 
 
 def _occupied(
@@ -529,6 +550,14 @@ def dm_set_speed(db: Session, token: BattleToken, feet: int | None) -> None:
     token.speed_override = feet
 
 
+def set_size(db: Session, token: BattleToken, size: str) -> None:
+    """Another creature size; a token on the map stays whole on it."""
+    _lock(db, token.battle)
+    token.size = size
+    if token.col is not None and token.row is not None:
+        token.col, token.row = clamp_anchor(token.battle, token, token.col, token.row)
+
+
 def _set_round(db: Session, battle: Battle, number: int | None) -> None:
     """`None` = the next round. Every token gets its whole movement back."""
     _lock(db, battle)
@@ -654,6 +683,13 @@ class DmTokenState:
     readout: str
     over: bool
     key: str  # digest of the movement controls (`MoveState.key`)
+    mark: str
+    label: str
+    size: str
+
+    @property
+    def squares(self) -> int:
+        return squares_of(self.size)
 
 
 def dm_states(db: Session, battle: Battle) -> list[DmTokenState]:
@@ -675,6 +711,9 @@ def dm_states(db: Session, battle: Battle) -> list[DmTokenState]:
                 readout=state.readout,
                 over=state.over_ft > 0,
                 key=state.key,
+                mark=token_mark(token),
+                label=token.label,
+                size=token.size,
             )
         )
     return found

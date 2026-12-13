@@ -1327,11 +1327,17 @@ class Battle(Base):
     # 0056 (`services/movement.py`): 0 = free movement, 1 and more = rounds.
     round_number: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     moves_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # 0057: the encounter this battle OWNS (`services/battle_monsters.py`): its instances are the
+    # enemies with a stat block, one token each.
+    encounter_id: Mapped[int | None] = mapped_column(
+        ForeignKey("encounters.id", ondelete="SET NULL"), unique=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
 
     map: Mapped[BattleMap | None] = relationship()
+    encounter: Mapped["Encounter | None"] = relationship()
     tokens: Mapped[list["BattleToken"]] = relationship(
         back_populates="battle",
         cascade="all, delete-orphan",
@@ -1351,7 +1357,10 @@ class Battle(Base):
 class BattleToken(Base):
     __tablename__ = "battle_tokens"
     __table_args__ = (
-        CheckConstraint("size IN ('small', 'medium', 'large')", name="ck_battle_tokens_size"),
+        CheckConstraint(
+            "size IN ('tiny', 'small', 'medium', 'large', 'huge', 'gargantuan')",
+            name="ck_battle_tokens_size",
+        ),
         CheckConstraint("(col IS NULL) = (row IS NULL)", name="ck_battle_tokens_cell"),
         CheckConstraint("col IS NULL OR (col >= 0 AND row >= 0)", name="ck_battle_tokens_range"),
         CheckConstraint(
@@ -1389,6 +1398,8 @@ class BattleToken(Base):
     dashes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     move_mode: Mapped[str] = mapped_column(String(10), default="", server_default="")
     speed_override: Mapped[int | None] = mapped_column(Integer)
+    # 0057: copy number inside the enemy type (`B3`), shown to the DM only; NULL = a character.
+    number: Mapped[int | None] = mapped_column(Integer)
 
     battle: Mapped[Battle] = relationship(back_populates="tokens")
     character: Mapped[Character | None] = relationship()
@@ -1610,7 +1621,8 @@ class Encounter(Base):
 
 
 class MonsterInstance(Base):
-    """One monster of an encounter (`Goblin Warrior 2`) and its play state.
+    """One monster of an encounter (`Goblin Warrior 2`) and its play state. It plays a Monster
+    Manual monster or, since 0057, an app stat block (NPCs, roles): `monsters.source_of`.
 
     `uses` = {pool key: used count} for every counter of `monster_rules.pools_of` (N/Day,
     per-spell N/Day, Recharge and rest abilities as 0/1, `legendary`).
@@ -1621,6 +1633,9 @@ class MonsterInstance(Base):
         CheckConstraint(
             "max_hp >= 0 AND current_hp >= 0 AND temp_hp >= 0", name="ck_monster_instances_hp"
         ),
+        CheckConstraint(
+            "num_nonnulls(monster_id, stat_block_id) = 1", name="ck_monster_instances_source"
+        ),
         UniqueConstraint("encounter_id", "label", name="uq_monster_instances_label"),
     )
 
@@ -1628,8 +1643,11 @@ class MonsterInstance(Base):
     encounter_id: Mapped[int] = mapped_column(
         ForeignKey("encounters.id", ondelete="CASCADE"), index=True
     )
-    monster_id: Mapped[int] = mapped_column(
+    monster_id: Mapped[int | None] = mapped_column(
         ForeignKey("monsters.id", ondelete="RESTRICT"), index=True
+    )
+    stat_block_id: Mapped[int | None] = mapped_column(
+        ForeignKey("stat_blocks.id", ondelete="CASCADE"), index=True
     )
     label: Mapped[str] = mapped_column(String(120))
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
@@ -1641,14 +1659,15 @@ class MonsterInstance(Base):
     defeated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     notes: Mapped[str] = mapped_column(String(300), default="", server_default="")
     battle_token_id: Mapped[int | None] = mapped_column(
-        ForeignKey("battle_tokens.id", ondelete="SET NULL"), index=True
+        ForeignKey("battle_tokens.id", ondelete="SET NULL"), unique=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
 
     encounter: Mapped[Encounter] = relationship(back_populates="instances")
-    monster: Mapped[Monster] = relationship(lazy="joined")
+    monster: Mapped[Monster | None] = relationship(lazy="joined")
+    stat_block: Mapped[StatBlock | None] = relationship(lazy="joined")
     battle_token: Mapped[BattleToken | None] = relationship()
 
 

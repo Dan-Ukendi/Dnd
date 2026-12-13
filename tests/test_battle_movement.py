@@ -143,7 +143,6 @@ def test_speeds_come_from_sheet_monster_or_dm(
     fight = create_battle(db, battle_map, "Speeds", [("noir", "Linked"), ("vert", "Plain")])
     found = tokens(db, fight)
     _monster_for(db, found["Linked"], "40 ft., Fly 80 ft.")
-    _monster_for(db, found["Linked"], "10 ft.", "Second Link")  # the first link wins
     expected = {
         "Zilvra": TokenSpeeds(30, (), "sheet"),
         "Guest Test": TokenSpeeds(25, (), "sheet"),
@@ -687,7 +686,7 @@ def test_sync_poll_and_selection(
     url = re.search(r'hx-get="(/mj/combat/\d+/etat\?vue=[^"]+)"', page).group(1)
     assert dm.get(url, headers=HTMX).status_code == 204
     assert 'data-selected-token=""' in page and "battle-move-controls" not in page
-    assert re.search(r'<aside id="battle-panel"[^>]*></aside>', page)  # `:empty` hides it
+    assert 'id="battle-adder"' in page  # nothing selected: the panel is the picker
     assert bare_numbers(page) == []
     login(other_client, "alice")
     assert Phone(other_client).open().step(2, 0) == ""

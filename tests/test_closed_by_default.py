@@ -35,7 +35,7 @@ from app.models import (
     Role,
     Shop,
 )
-from app.services import monsters
+from app.services import battle_monsters, monsters
 from app.services import scene_images as si
 from app.services.dossiers import import_dossier
 from app.services.lore_import import import_lore, load_lore_file
@@ -75,6 +75,7 @@ PAGES: list[Page] = [
     Page("/mj/combat/nouveau?lieu=hall"),
     # Battle board, a token selected, and the player's map
     Page("/mj/combat/{battle}?pion={token}"),
+    Page("/mj/combat/{battle}?pion={monster_token}"),
     Page("/joueur/combat", player=True),
     # Monde
     Page("/mj/articles?section=monde"),
@@ -194,10 +195,13 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
         BattleToken(label="Lurker", color="#111111", col=4, row=2, position=1),
     ]
     db.add(battle)
+    db.flush()
+    linked = battle_monsters.add_monsters(db, battle, battle_monsters.Creature(lurker), 1)
     db.commit()
     return {
         "battle": battle.id,
         "token": battle.tokens[1].id,
+        "monster_token": linked.tokens[0].id,
         "episode_scene": episode.scenes[0].id,
         "story": story,
         "world": world,

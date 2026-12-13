@@ -1,12 +1,111 @@
-{# Panel of the selected token. Nothing selected: an EMPTY element (no whitespace: `:empty` hides
-   it). `GET /mj/combat/{id}/pions/{tid}/fiche` answers it whole (outerHTML). #}
-<aside id="battle-panel" class="battle-panel" data-selected-token="{{ selected.id if selected else "" }}" aria-label="Selected token">{% if selected %}
-  <h2 class="battle-panel__title">{{ selected.label }}</h2>
+{# `#battle-panel`: the sheet of the selected token, or the picker « Add Enemies » when nothing is
+   selected. Answered whole (outerHTML) by GET …/pions/{tid}/fiche, GET …/ennemis and every change
+   of an enemy. Never polled. The play forms come from `monsters/_macros.html` (`play_target`). #}
+{% import "monsters/_macros.html" as mm with context %}
+{% set row = board.view %}
+{% macro token_form(path, cls="battle-form", confirm="") %}
+{% set url = "/mj/combat/" ~ battle.id ~ "/pions/" ~ selected.id ~ "/" ~ path %}
+<form class="{{ cls }}" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#battle-panel" hx-swap="outerHTML"{% if confirm %} hx-confirm="{{ confirm }}"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {{ caller() }}
+</form>
+{% endmacro %}
+{% macro token_button(path, text, cls="btn btn--small", confirm="") %}{% call token_form(path, "mplay-form", confirm) %}<button type="submit" class="{{ cls }}">{{ text }}</button>{% endcall %}{% endmacro %}
+{% macro token_fold() %}
+<details class="battle-panel__fold" id="battle-token-settings">
+  <summary>Token</summary>
+  {% call token_form("renommer") %}
+    <label for="battle-token-name">Name</label>
+    <input id="battle-token-name" type="text" name="nom" maxlength="60" value="{{ selected.label }}" autocomplete="off" required>
+    <button type="submit" class="btn btn--small">Rename</button>
+  {% endcall %}
+  {% call token_form("taille") %}
+    <label for="battle-token-size">Size on the map</label>
+    <select id="battle-token-size" name="taille">
+      {% for size in board.sizes %}<option value="{{ size }}"{% if size == selected.size %} selected{% endif %}>{{ size | capitalize }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn--small">Resize</button>
+  {% endcall %}
+  <div class="battle-panel__buttons">
+    {% if row %}
+    {{ mm.lair_toggle(row.instance, row.sheet, row.instance.id) }}
+    {{ mm.act(row.instance, "repos-long", "Long Rest", row.instance.id, confirm="Long Rest for " ~ selected.label ~ "? Hit Points and every use come back.") }}
+    {% endif %}
+    {{ token_button("retirer", "Remove from the Battle", "btn btn--small btn--danger", "Remove " ~ selected.label ~ " from the battle?") }}
+  </div>
+</details>
+{% endmacro %}
+<aside id="battle-panel" class="battle-panel" data-selected-token="{{ selected.id if selected else "" }}" aria-label="{{ "Selected token" if selected else "Add enemies" }}">
+{% if notice %}<p class="battle-panel__notice{% if notice_error %} error-text{% endif %}" role="{{ "alert" if notice_error else "status" }}">{{ notice }}</p>{% endif %}
+{% if not selected %}
+  {% include "battle/_adder.html" %}
+{% elif selected.character_id is not none %}
+  <h2 class="battle-panel__title" data-panel-heading tabindex="-1">{{ selected.label }}</h2>
+  {% if selected.character %}<p class="battle-panel__meta">Played by {{ selected.character.player.display_name }} · <a href="/mj/personnages/{{ selected.character_id }}">Character page</a></p>{% endif %}
   {% include "battle/_move_controls.html" %}
-  {% if selected.character_id is none and not selected.defeated %}
-  <form method="post" action="/mj/combat/{{ selected.battle_id }}/pions/{{ selected.id }}/tuer" class="inline-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit" class="btn btn--danger">Kill</button>
-  </form>
-  {% endif %}
-{% endif %}</aside>
+{% elif not row %}
+  <h2 class="battle-panel__title" data-panel-heading tabindex="-1"><span class="battle-roster__mark">{{ token_mark(selected) }}</span> {{ selected.label }}</h2>
+  <p class="battle-panel__meta">{{ selected.size | capitalize }} · no stat block{% if selected.defeated %} · <span class="pill pill--muted">Defeated</span>{% endif %}</p>
+  <div class="battle-panel__buttons">
+    {% if selected.defeated %}{{ token_button("relever", "Back in the Fight") }}{% else %}{{ token_button("tuer", "Kill", "btn btn--small btn--danger") }}{% endif %}
+  </div>
+  {% if not selected.defeated %}{% include "battle/_move_controls.html" %}{% endif %}
+  <details class="battle-panel__fold" id="battle-attach">
+    <summary>Attach a Monster</summary>
+    <label for="battle-attach-search">Monster, NPC or stat block</label>
+    <input id="battle-attach-search" type="search" name="q" autocomplete="off" maxlength="100" hx-get="/mj/combat/{{ battle.id }}/ennemis?pion={{ selected.id }}" hx-trigger="input changed delay:250ms, search" hx-target="#battle-adder-results" hx-sync="this:replace">
+    <div id="battle-adder-results" aria-live="polite"></div>
+  </details>
+  {{ token_fold() }}
+{% else %}
+  {% set instance = row.instance %}
+  {% set sheet = row.sheet %}
+  {% set source = row.source %}
+  {% set label = instance.label %}
+  {% set iid = instance.id %}
+  <header class="battle-panel__head">
+    <h2 class="battle-panel__title" data-panel-heading tabindex="-1"><span class="battle-roster__mark">{{ token_mark(selected) }}</span> {{ selected.label }}</h2>
+    <p class="battle-panel__meta">{% if source.name not in selected.label %}{{ source.name }} · {% endif %}{{ source.size }} {{ source.creature_type }}{% if source.cr %} · CR {{ source.cr }}{% endif %} · <a href="/mj/rencontres/{{ instance.encounter_id }}?creature={{ iid }}">Full sheet</a></p>
+  </header>
+  <div class="battle-panel__buttons">
+    {{ mm.act(instance, "debut-tour", "Start of Turn", iid, "btn btn--small btn--primary") }}
+    {% if selected.defeated %}{{ token_button("relever", "Back in the Fight") }}{% else %}{{ mm.act(instance, "vaincu", "Mark Defeated", iid, "btn btn--small btn--quiet", values={"valeur": "1"}) }}{% endif %}
+    {% if selected.defeated %}<span class="pill pill--muted">Defeated</span>{% elif row.hp_band == "bloodied" %}<span class="pill pill--warn">Bloodied</span>{% endif %}
+    {% if instance.in_lair %}<span class="pill pill--ok">In Lair</span>{% endif %}
+  </div>
+  {% if instance.notes %}<p class="battle-panel__notes">{{ instance.notes }}</p>{% endif %}
+  <div class="battle-panel__hp{% if instance.current_hp == 0 %} msheet__hp--down{% endif %}">
+    <p class="msheet__hp-value">HP {{ mm.hp_value(instance) }}</p>
+    {{ mm.hp_meter(instance) }}
+    {{ mm.hp_form(instance, iid) }}
+  </div>
+  <dl class="msheet__facts">
+    <div><dt>AC</dt><dd>{{ source.armor_class }}</dd></div>
+    <div><dt>Initiative</dt><dd>{{ mm.initiative(sheet, label) }}</dd></div>
+    <div><dt>Speed</dt><dd>{{ (sheet.line("speed") | metric).rstrip(".") }}</dd></div>
+    {{ mm.fact_lines(sheet, [("vulnerabilities", "Vulnerabilities"), ("resistances", "Resistances"), ("immunities", "Immunities")]) }}
+  </dl>
+  <div>
+    <h3 class="msheet__block-title">Saving Throws</h3>
+    {{ mm.ability_rolls(sheet, label, rows=("save",)) }}
+    {% if sheet.line("saves_note") %}<p class="battle-panel__meta">{{ sheet.line("saves_note") }}</p>{% endif %}
+  </div>
+  {% if not selected.defeated %}{% include "battle/_move_controls.html" %}{% endif %}
+  {{ mm.sections(row, label, iid) }}
+  <details class="battle-panel__fold" id="battle-checks">
+    <summary>Checks, Skills and Senses</summary>
+    {{ mm.ability_rolls(sheet, label, rows=("check",)) }}
+    {{ mm.skills(sheet, label) }}
+    <dl class="msheet__facts">
+      {% if not sheet.skill_rolls %}{{ mm.fact_lines(sheet, [("skills", "Skills")]) }}{% endif %}
+      {{ mm.fact_lines(sheet, [("senses", "Senses"), ("languages", "Languages"), ("gear", "Gear")]) }}
+      <div><dt>CR</dt><dd>{{ sheet.challenge or "not set" }}</dd></div>
+    </dl>
+  </details>
+  <details class="battle-panel__fold" id="battle-notes">
+    <summary>Notes and Conditions{% if instance.notes %} · set{% endif %}</summary>
+    {{ mm.notes_form(instance, iid) }}
+  </details>
+  {{ token_fold() }}
+{% endif %}
+</aside>

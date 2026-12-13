@@ -48,6 +48,7 @@ ENEMY_COLOR_BY_KEY = {color.key: color for color in ENEMY_COLORS}
 ENEMY_MARKS = {color.color: color.mark for color in ENEMY_COLORS}
 # Enemy colours of battles created before 2026-12-04 keep a letter too.
 ENEMY_MARKS |= {"#2f9e44": "D", "#7b2cbf": "E", "#e8590c": "G", "#1c7ed6": "B"}
+ENEMY_SIZES = ("tiny", "small", "medium", "large", "huge", "gargantuan")
 
 # Fixed colour of a played character, by lower-cased first name: nobody else ever gets it.
 PARTY_COLORS = {"zilvra": "#9a9a9a", "khaetar": "#c0392b", "lilith": "#d0bfff"}
@@ -365,26 +366,8 @@ def active_battle(db: Session) -> Battle | None:
     )
 
 
-def enemy_counts(values: dict[str, str]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for color in ENEMY_COLORS:
-        try:
-            count = int(values.get(color.key, "0") or 0)
-        except ValueError:
-            count = 0
-        counts[color.key] = min(max(count, 0), MAX_ENEMIES_PER_COLOR)
-    return counts
-
-
-def default_enemies(counts: dict[str, int]) -> list[tuple[TokenColor, str]]:
-    return [
-        (color, f"{color.label} {number}")
-        for color in ENEMY_COLORS
-        for number in range(1, counts.get(color.key, 0) + 1)
-    ]
-
-
-def _unique(wanted: str, taken: set[str], limit: int = LABEL_LENGTH) -> str:
+def unique_label(wanted: str, taken: set[str], limit: int = LABEL_LENGTH) -> str:
+    """`wanted`, or `wanted 2`, `wanted 3`… when it is taken (`taken`: folded labels, updated)."""
     candidate, number = wanted, 2
     while candidate.casefold() in taken:
         suffix = f" {number}"
@@ -453,11 +436,54 @@ def _free_color(battle: Battle, character: Character, preferred: str) -> str:
     return _generated_color(number)
 
 
-def token_mark(token: BattleToken) -> str:
-    """The letter printed on a token: the enemy type's letter, or the character's initial."""
+def player_mark(token: BattleToken) -> str:
+    """The letter a PLAYER reads on a token: the enemy type's letter (never the copy number, which
+    would tell how many enemies exist), or the character's initial."""
     if token.character_id is None:
         return ENEMY_MARKS.get(token.color.lower(), "")
     return next((char.upper() for char in token.label if char.isalnum()), "")
+
+
+def token_mark(token: BattleToken) -> str:
+    """What the DM reads on a token: the same letter, with the copy number (`B3`) when the enemy
+    type has several tokens in the battle."""
+    mark = player_mark(token)
+    if token.character_id is not None or token.number is None or token.battle is None:
+        return mark
+    several = any(
+        other is not token
+        and other.character_id is None
+        and other.color.lower() == token.color.lower()
+        for other in token.battle.tokens
+    )
+    return f"{mark}{token.number}" if several else mark
+
+
+def next_number(battle: Battle, color: str) -> int:
+    """The copy number of the next enemy token of that colour."""
+    return 1 + max(
+        (
+            token.number or 0
+            for token in battle.tokens
+            if token.character_id is None and token.color.lower() == color.lower()
+        ),
+        default=0,
+    )
+
+
+def enemy_token(
+    battle: Battle, color: str, label: str, taken: set[str], size: str = "medium"
+) -> BattleToken:
+    """A new enemy token, off the map, with its copy number. `taken`: the folded labels used."""
+    token = BattleToken(
+        label=unique_label(label[:LABEL_LENGTH], taken),
+        color=color,
+        size=size,
+        number=next_number(battle, color),
+        position=max((other.position for other in battle.tokens), default=-1) + 1,
+    )
+    battle.tokens.append(token)
+    return token
 
 
 def token_ink(color: str) -> str:
@@ -467,15 +493,6 @@ def token_ink(color: str) -> str:
     except ValueError:
         return "light"
     return "dark" if 0.299 * red + 0.587 * green + 0.114 * blue > 140 else "light"
-
-
-def shown_enemy_types(counts: dict[str, int], wanted: int = 1) -> int:
-    """How many enemy types the wizard shows: one, plus those added or already filled."""
-    filled = max(
-        (index + 1 for index, color in enumerate(ENEMY_COLORS) if counts.get(color.key)),
-        default=1,
-    )
-    return min(max(wanted, filled, 1), len(ENEMY_COLORS))
 
 
 def enemies_of_types(types: list[tuple[str, int, str]]) -> list[tuple[str, str]]:
@@ -497,7 +514,7 @@ def enemies_of_types(types: list[tuple[str, int, str]]) -> list[tuple[str, str]]
 
 def _party_token(db: Session, battle: Battle, character: Character, taken: set[str]) -> BattleToken:
     token = BattleToken(
-        label=_unique(_first_name(character), taken),
+        label=unique_label(_first_name(character), taken),
         color=_free_color(battle, character, party_color(db, character)),
         size="medium",
         character_id=character.id,
@@ -540,7 +557,7 @@ def guest_color(db: Session, character: Character) -> str:
 
 def _guest_token(db: Session, battle: Battle, character: Character, taken: set[str]) -> BattleToken:
     token = BattleToken(
-        label=_unique(" ".join(character.name.split())[:LABEL_LENGTH], taken),
+        label=unique_label(" ".join(character.name.split())[:LABEL_LENGTH], taken),
         color=_free_color(battle, character, guest_color(db, character)),
         size="medium",
         character_id=character.id,
@@ -569,7 +586,7 @@ def create_battle(
     name = " ".join(name.split())[:NAME_LENGTH] or default_battle_name(db)
     if db.scalar(select(Battle.id).where(func.lower(Battle.name) == name.casefold())):
         names = {value.casefold() for value in db.scalars(select(Battle.name))}
-        name = _unique(name, names, NAME_LENGTH)
+        name = unique_label(name, names, NAME_LENGTH)
     battle = Battle(name=name, map_id=battle_map.id)
     db.add(battle)
     taken: set[str] = set()
@@ -582,14 +599,7 @@ def create_battle(
         if color is None:
             raise BattleError("unknown colour")
         label = " ".join(label.split())[:LABEL_LENGTH] or color.label
-        battle.tokens.append(
-            BattleToken(
-                label=_unique(label, taken),
-                color=color.color,
-                size="medium",
-                position=len(battle.tokens),
-            )
-        )
+        enemy_token(battle, color.color, label, taken)
     db.commit()
     return battle
 

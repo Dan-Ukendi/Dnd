@@ -5439,86 +5439,186 @@ a.autolink:focus-visible {
   }
 }
 
-/* Desktop: the selected token's panel above the tray, the map beside them. */
+/* The DM's board. Wide: roster, map (the strip above it), panel. Middle: roster beside the map,
+   panel under it. Phones: strip, map, panel, roster in one column, no inner scroll. */
+.page[data-desk] {
+  max-width: 96rem;
+  padding-top: 1.25rem;
+}
+
+.page[data-desk] .page-head {
+  margin-bottom: 1rem;
+}
+
+.page[data-desk] .page-title {
+  font-size: clamp(1.4rem, 3vw, 1.8rem);
+}
+
+.page[data-desk] .page-lead {
+  max-width: none;
+  margin-top: 0.5rem;
+  font-size: var(--text-ui);
+}
+
+.page[data-desk] .page-head .divider {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .page[data-desk] .battle-actions .btn {
+    min-height: 2.4rem;
+    padding: 0.35rem 0.8rem;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+  }
+
+  /* The dice tray opens over the roster, never over the panel that rolled. */
+  body:has([data-battle-dm]) .dice-tray {
+    right: auto;
+    left: max(1rem, env(safe-area-inset-left));
+    align-items: flex-start;
+  }
+}
+
 .battle-dm {
   display: grid;
-  grid-template-columns: 14rem minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
 }
 
 .battle-dm > * {
-  grid-row: 1 / span 2;
-  grid-column: 2;
+  min-width: 0;
 }
 
-.battle-dm > .battle-panel {
-  grid-row: 1;
-  grid-column: 1;
+@media (min-width: 40rem) {
+  .battle-dm {
+    grid-template-columns: 13rem minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .battle-dm > .battle-strip,
+  .battle-dm > .battle-map,
+  .battle-dm > .battle-panel {
+    grid-column: 2;
+  }
+
+  .battle-dm > .battle-strip {
+    grid-row: 1;
+  }
+
+  .battle-dm > .battle-map {
+    grid-row: 2;
+  }
+
+  .battle-dm > .battle-panel {
+    grid-row: 3;
+  }
+
+  .battle-dm > .battle-roster {
+    grid-row: 1 / span 3;
+    grid-column: 1;
+  }
 }
 
-.battle-dm > .battle-tray {
-  grid-row: 2;
-  grid-column: 1;
+@media (min-width: 64rem) {
+  .battle-dm {
+    grid-template-columns: 13rem minmax(0, 1fr) 23rem;
+    grid-template-rows: auto 1fr;
+  }
+
+  .battle-dm > .battle-roster {
+    grid-row: 1 / span 2;
+  }
+
+  .battle-dm > .battle-panel {
+    position: sticky;
+    top: calc(var(--header-offset, 0px) + 0.75rem);
+    grid-row: 1 / span 2;
+    grid-column: 3;
+    max-height: calc(100vh - var(--header-offset, 0px) - 1.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 
-.battle-dm > .battle-panel:empty + .battle-tray {
-  grid-row: 1 / span 2;
-}
-
-.battle-tray {
-  display: grid;
-  gap: 0.6rem;
-  padding: 0.8rem;
+.battle-strip,
+.battle-roster {
+  padding: 0.7rem 0.8rem;
   border: 1px solid var(--gold-hair);
   border-radius: 6px;
   background: var(--ebony-2);
 }
 
-/* Phones: one column, the map first at full width (beside the tray it was a 165px thumbnail),
-   then the selected token's panel, then the tray in two columns. */
-@media (max-width: 40rem) {
-  .battle-dm {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .battle-dm > .battle-panel {
-    order: 1;
-  }
-
-  .battle-dm > .battle-tray {
-    order: 2;
-  }
-
-  .battle-tray {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.battle-strip:not(:has([data-battle-token])) {
+  display: none;
 }
 
-.battle-tray__item.is-defeated {
+.battle-strip__title,
+.battle-roster__title {
+  margin: 0;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.battle-strip__tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.battle-strip .battle-token {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.battle-strip .battle-token[data-mark]::before {
+  font-size: 0.9rem;
+}
+
+.battle-roster__title:not(:first-child) {
+  margin-top: 0.9rem;
+}
+
+.battle-roster__swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1px solid var(--parchment);
+  border-radius: 50%;
+  background: var(--token-color, var(--parchment-faint));
+}
+
+.battle-roster__list {
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.battle-roster__row {
+  padding: 0.15rem 0 0.35rem 0.5rem;
+  border-left: 3px solid transparent;
+}
+
+.battle-roster__row p {
+  margin: 0;
+}
+
+.battle-roster__row.is-selected {
+  border-left-color: var(--gold-bright);
+}
+
+.battle-roster__row.is-defeated .battle-roster__name {
   color: var(--parchment-faint);
   text-decoration: line-through;
 }
 
-.battle-tray__item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.2rem 0.6rem;
-  min-height: 2.2rem;
-  padding-left: 0.5rem;
-  border-left: 3px solid transparent;
-}
-
-.battle-tray__item.is-selected {
-  border-left-color: var(--gold-bright);
-}
-
 /* The name selects the token: the way to reach a small token on a phone. */
-.battle-tray__name {
+.battle-roster__name {
+  width: 100%;
   min-height: 2rem;
   padding: 0;
   border: 0;
@@ -5530,27 +5630,47 @@ a.autolink:focus-visible {
   cursor: pointer;
 }
 
-.battle-tray__name:hover,
-.battle-tray__item.is-selected .battle-tray__name {
+.battle-roster__name:hover,
+.battle-roster__row.is-selected .battle-roster__name {
   color: var(--gold-bright);
 }
 
-.battle-tray__move {
-  flex-basis: 100%;
+.battle-roster__mark {
+  color: var(--gold-bright);
+  font-family: var(--font-ui);
+  font-weight: 700;
+}
+
+.battle-roster__move,
+.battle-roster__hp {
   color: var(--parchment-dim);
   font-family: var(--font-ui);
   font-size: var(--text-small);
 }
 
-.battle-tray__move.is-over,
+.battle-roster__move.is-over,
 .battle-move-controls__left.is-over {
   color: var(--danger);
   font-weight: 600;
 }
 
-@media (max-width: 40rem) {
-  .battle-tray__name {
+@media (max-width: 39.99rem) {
+  .battle-roster__name {
     min-height: 2.75rem;
+  }
+
+  .battle-panel .btn,
+  .battle-panel input:not([type="checkbox"]),
+  .battle-panel select,
+  .battle-panel .dice-roll,
+  .battle-panel summary {
+    min-height: 2.75rem;
+  }
+
+  .battle-roster__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 0.75rem;
   }
 }
 
@@ -5574,8 +5694,265 @@ a.autolink:focus-visible {
   background: var(--ebony-2);
 }
 
-.battle-panel:empty {
-  display: none;
+/* A panel of forms and tiles, in a narrow column: the same play macros as the Encounters page,
+   tighter. */
+.battle-panel > * {
+  min-width: 0;
+}
+
+.battle-panel p,
+.battle-panel dl {
+  margin: 0;
+}
+
+.battle-panel {
+  align-content: start;
+  scroll-margin-top: calc(var(--header-offset, 0px) + 0.5rem);
+}
+
+.battle-panel__title:focus {
+  outline: none;
+}
+
+.battle-panel__meta {
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+}
+
+.battle-panel__notes {
+  padding: 0.35rem 0.6rem;
+  border-left: 3px solid var(--gold);
+  background: var(--gold-wash);
+  overflow-wrap: anywhere;
+}
+
+.battle-panel__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.battle-panel__hp {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.battle-roster .play__meter,
+.battle-panel .play__meter {
+  display: block;
+}
+
+.battle-panel .battle-move-controls .btn {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+}
+
+@media (min-width: 40rem) {
+  .battle-panel .battle-move-controls .btn {
+    min-height: 2.4rem;
+  }
+}
+
+.battle-panel .msheet__facts > div {
+  align-items: center;
+}
+
+.battle-panel .battle-move-controls__set select {
+  flex: 1 1 8rem;
+  width: auto;
+  padding-block: 0.4rem;
+}
+
+.battle-panel .play__hp-form {
+  gap: 0.35rem;
+}
+
+.battle-panel .play__amount {
+  width: 4.2rem;
+}
+
+.battle-panel .mtiles {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.45rem;
+}
+
+.battle-panel .mtile {
+  gap: 0.35rem;
+  padding: 0.5rem 0.65rem;
+}
+
+.battle-panel .mtile__stats dt,
+.battle-panel .msheet__facts dt {
+  flex: none;
+  min-width: 0;
+}
+
+.battle-panel .msheet__abilities {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0.15rem;
+}
+
+.battle-panel .msheet__abilities th:first-child {
+  width: 3rem;
+  text-align: left;
+}
+
+.battle-panel .msheet__abilities .dice-roll {
+  width: 100%;
+  padding-inline: 0;
+  text-align: center;
+}
+
+.battle-panel .msheet__section-head {
+  gap: 0.4rem 0.75rem;
+}
+
+.battle-panel__fold {
+  border-top: 1px solid var(--gold-hair);
+  padding-top: 0.6rem;
+}
+
+.battle-panel__fold > summary {
+  color: var(--parchment);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.battle-panel__fold[open] {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.battle-adder {
+  display: grid;
+  gap: 1rem;
+}
+
+.battle-adder .field {
+  margin: 0;
+}
+
+.battle-panel input[type="search"],
+.battle-form input[type="text"],
+.battle-form select {
+  width: 100%;
+  min-width: 0;
+}
+
+.battle-panel__fold .field,
+.battle-panel__fold .form {
+  margin: 0;
+}
+
+.battle-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.battle-chip {
+  min-height: 2.4rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--gold-line);
+  border-radius: 1.2rem;
+  background: var(--ebony-0);
+  color: var(--parchment);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.battle-chip:hover {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+
+.battle-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  margin: 0;
+}
+
+.battle-form label {
+  flex-basis: 100%;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+}
+
+.battle-form input[type="text"],
+.battle-form select {
+  flex: 1 1 8rem;
+  width: auto;
+}
+
+.battle-panel .battle-form__count {
+  flex: none;
+  width: 4rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--gold-line);
+  border-radius: var(--radius);
+  background: var(--ebony-0);
+  color: var(--parchment);
+  font: inherit;
+}
+
+.battle-panel__notice {
+  padding: 0.35rem 0.6rem;
+  border-left: 3px solid var(--gold);
+  background: var(--gold-wash);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+}
+
+.battle-panel__notice.error-text {
+  border-left-color: var(--danger);
+}
+
+.battle-picks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.battle-pick {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--gold-hair);
+}
+
+.battle-pick__name {
+  font-family: var(--font-display);
+}
+
+.battle-pick__meta {
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.battle-pick__row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.battle-pick__row select {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
 }
 
 .battle-panel__title {
@@ -5925,7 +6302,11 @@ a.autolink:focus-visible {
 }
 
 .battle-grid .battle-token--small {
-  width: calc(var(--cell-width) * 0.4);
+  width: calc(var(--cell-width) * 0.45);
+}
+
+.battle-grid .battle-token--tiny {
+  width: calc(var(--cell-width) * 0.35);
 }
 
 /* A large creature fills the squares it occupies (`data-squares` per side). */
@@ -5981,8 +6362,50 @@ a.autolink:focus-visible {
   font-size: 0.55rem;
 }
 
+.battle-token--tiny {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
 .battle-grid .battle-token[data-mark]::before {
   font-size: calc(var(--cell-width) * 0.3 * var(--squares, 1));
+}
+
+/* The DM reads a letter and a number on every token: bigger discs than the player's, still inside
+   their square, with a pointer that stays short. */
+[data-battle-dm] .battle-grid .battle-token[data-squares="1"] {
+  width: calc(var(--cell-width) * 0.88);
+  border-width: 1px;
+}
+
+[data-battle-dm] .battle-grid .battle-token--small[data-squares="1"] {
+  width: calc(var(--cell-width) * 0.76);
+}
+
+[data-battle-dm] .battle-grid .battle-token--tiny[data-squares="1"] {
+  width: calc(var(--cell-width) * 0.64);
+}
+
+[data-battle-dm] .battle-grid .battle-token[data-squares="1"]::before {
+  font-size: calc(var(--cell-width) * 0.48);
+}
+
+[data-battle-dm] .battle-grid .battle-token[data-squares="1"][data-facing]::after {
+  inset: -28%;
+}
+
+/* « A12 »: a letter and a copy number in the same disc. */
+.battle-grid .battle-token[data-mark-long]::before {
+  font-size: calc(var(--cell-width) * 0.24 * var(--squares, 1));
+}
+
+[data-battle-dm] .battle-grid .battle-token[data-squares="1"][data-mark-long]::before {
+  font-size: calc(var(--cell-width) * 0.4);
+  letter-spacing: -0.04em;
+}
+
+.battle-grid .battle-token--tiny[data-mark]::before {
+  font-size: calc(var(--cell-width) * 0.2);
 }
 
 .battle-token--self {
@@ -6211,16 +6634,6 @@ body:has(.battle-move-bar:not([hidden])) .toast {
 
 .battle-chosen img {
   width: 9rem;
-}
-
-.battle-count label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.battle-count input[type="number"] {
-  max-width: 7rem;
 }
 
 .battle-list {

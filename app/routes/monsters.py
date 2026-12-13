@@ -1,13 +1,17 @@
 import json
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.deps import CurrentDm, DbSession
-from app.models import Encounter, MonsterInstance
+from app.models import Battle, Encounter, Monster, MonsterInstance
+from app.routes.battles import PANEL_TARGET, board_update
 from app.routes.play import Rng
+from app.services import battle_monsters, movement
 from app.services import monsters as monster_rules
+from app.services.battles import BattleError
 from app.templating import flash, is_htmx, render
 
 dm_router = APIRouter(prefix="/mj")
@@ -43,9 +47,9 @@ def monster_list(request: Request, db: DbSession, dm: CurrentDm) -> Response:
     partial = BROWSE_PARTIALS.get(request.headers.get("hx-target", ""))
     if is_htmx(request) and partial:
         return render(request, partial, context, headers=headers)
-    encounters = monster_rules.list_encounters(db)
-    context["encounters"] = encounters
-    context["quick_selected"] = encounters[0].id if encounters else None
+    choices = battle_monsters.encounter_choices(db)
+    context["encounters"] = choices
+    context["quick_selected"] = choices[0][0].id if choices else None
     return render(request, "monsters/list.html", context, headers=headers)
 
 
@@ -56,10 +60,21 @@ def monster_detail(request: Request, db: DbSession, dm: CurrentDm, key: str) -> 
         raise HTTPException(status_code=404)
     context = {
         "sheet": monster_rules.stat_block(monster),
-        "encounters": monster_rules.list_encounters(db),
+        "encounters": battle_monsters.encounter_choices(db),
         "default_name": monster_rules.default_encounter_name(db),
     }
     return render(request, "monsters/detail.html", context)
+
+
+def _add_copies(
+    db: DbSession, encounter: Encounter, monster: Monster, count: int
+) -> list[MonsterInstance]:
+    """Copies in an encounter; in a battle's own encounter each one gets its token."""
+    added = monster_rules.add_monsters(db, encounter, monster, count)
+    battle = battle_monsters.battle_of(db, encounter)
+    if battle is not None:
+        battle_monsters.tokens_for_instances(db, battle, added)
+    return added
 
 
 @dm_router.post("/monstres/{key}/rencontre")
@@ -85,8 +100,8 @@ def monster_to_encounter(
             encounter = monster_rules.create_encounter(
                 db, nom or monster_rules.default_encounter_name(db)
             )
-        added = monster_rules.add_monsters(db, encounter, monster, nombre)
-    except monster_rules.MonsterError as exc:
+        added = _add_copies(db, encounter, monster, nombre)
+    except (monster_rules.MonsterError, BattleError) as exc:
         db.rollback()
         if quick:
             selected = int(rencontre) if rencontre.isdigit() else None
@@ -105,7 +120,7 @@ def _quick_bar(
     request: Request, db: DbSession, selected: int | None, message: str, *, error: bool = False
 ) -> Response:
     context = {
-        "encounters": monster_rules.list_encounters(db),
+        "encounters": battle_monsters.encounter_choices(db),
         "quick_selected": selected,
         "quick_message": message,
         "quick_error": error,
@@ -127,10 +142,27 @@ def _instance(db: DbSession, encounter_id: int, instance_id: int) -> MonsterInst
     return instance
 
 
+@dataclass(frozen=True)
+class _Seat:
+    """Where an instance stands on a battle board, read before a change may remove it."""
+
+    battle: Battle
+    token_id: int
+    off_map: int | None  # the token's id when it was on the map
+
+
+def _seat(instance: MonsterInstance) -> _Seat | None:
+    token = instance.battle_token
+    if token is None:
+        return None
+    return _Seat(token.battle, token.id, token.id if token.placed else None)
+
+
 @dm_router.get("/rencontres")
 def encounter_list(request: Request, db: DbSession, dm: CurrentDm) -> Response:
     context = {
-        "encounters": monster_rules.list_encounters(db),
+        "encounters": monster_rules.prepared_encounters(db),
+        "battles": battle_monsters.battles_with_encounter(db),
         "default_name": monster_rules.default_encounter_name(db),
     }
     return render(request, "monsters/encounters.html", context)
@@ -192,6 +224,10 @@ def encounter_rename(
 def encounter_delete(request: Request, db: DbSession, dm: CurrentDm, encounter_id: int) -> Response:
     encounter = _encounter(db, encounter_id)
     name = encounter.name
+    battle = battle_monsters.battle_of(db, encounter)
+    if battle is not None:
+        flash(request, f"This encounter belongs to the battle {battle.name}.", "error")
+        return RedirectResponse(f"/mj/rencontres/{encounter_id}", status_code=303)
     db.delete(encounter)
     db.commit()
     flash(request, f"{name} deleted.", "success")
@@ -213,8 +249,8 @@ def encounter_add(
         flash(request, "No monster of that name: pick one from the list.", "error")
         return RedirectResponse(f"/mj/rencontres/{encounter_id}", status_code=303)
     try:
-        added = monster_rules.add_monsters(db, encounter, monster, nombre)
-    except monster_rules.MonsterError as exc:
+        added = _add_copies(db, encounter, monster, nombre)
+    except (monster_rules.MonsterError, BattleError) as exc:
         db.rollback()
         flash(request, str(exc), "error")
         return RedirectResponse(f"/mj/rencontres/{encounter_id}", status_code=303)
@@ -234,9 +270,25 @@ def _answer(
     *,
     error: bool = False,
     details: list[str] | None = None,
+    seat: _Seat | None = None,
 ) -> Response:
     """Commit (or roll back) a play change. HTMX: the play area (roster + selected sheet) and
-    the message for the dice log; otherwise flash and back to the encounter page."""
+    the message for the dice log; otherwise flash and back to the encounter page. Asked by the
+    battle board (`HX-Target: battle-panel`): the board's fragments, its token selected."""
+    if is_htmx(request) and request.headers.get("hx-target") == PANEL_TARGET:
+        if seat is None:  # its token was removed on another screen: the board starts again
+            db.rollback()
+            return Response(headers={"HX-Refresh": "true"})
+        return board_update(
+            request,
+            db,
+            seat.battle,
+            seat.token_id,
+            message,
+            error=error,
+            details=details,
+            off_map=seat.off_map,
+        )
     if error:
         db.rollback()
     else:
@@ -268,11 +320,12 @@ def instance_hit_points(
     if change is None:
         raise HTTPException(status_code=400)
     selected = _selected(vue) or instance.id
+    seat = _seat(instance)
     try:
         message = change(instance, amount)
     except monster_rules.MonsterError as exc:
-        return _answer(request, db, instance.encounter, selected, str(exc), error=True)
-    return _answer(request, db, instance.encounter, selected, message)
+        return _answer(request, db, instance.encounter, selected, str(exc), error=True, seat=seat)
+    return _answer(request, db, instance.encounter, selected, message, seat=seat)
 
 
 @dm_router.post("/rencontres/{encounter_id}/creatures/{instance_id}/usages/{key}/{operation}")
@@ -290,6 +343,7 @@ def instance_use(
     """`utiliser` spends a use, `rendre` gives one back, `recharger` rolls the Recharge d6."""
     instance = _instance(db, encounter_id, instance_id)
     selected = _selected(vue) or instance.id
+    seat = _seat(instance)
     try:
         if operation == "utiliser":
             message = monster_rules.spend(instance, key)
@@ -300,8 +354,8 @@ def instance_use(
         else:
             raise HTTPException(status_code=404)
     except monster_rules.MonsterError as exc:
-        return _answer(request, db, instance.encounter, selected, str(exc), error=True)
-    return _answer(request, db, instance.encounter, selected, message)
+        return _answer(request, db, instance.encounter, selected, str(exc), error=True, seat=seat)
+    return _answer(request, db, instance.encounter, selected, message, seat=seat)
 
 
 @dm_router.post("/rencontres/{encounter_id}/creatures/{instance_id}/{operation}")
@@ -320,11 +374,14 @@ def instance_operation(
     instance = _instance(db, encounter_id, instance_id)
     encounter = instance.encounter
     selected = _selected(vue) or instance.id
+    seat = _seat(instance)
     details: list[str] = []
     try:
         if operation == "debut-tour":
             report = monster_rules.start_turn(instance, rng)
             message, details = report.message, report.details
+            if instance.battle_token is not None:
+                movement.dm_give_back(db, instance.battle_token)
         elif operation == "repos-long":
             message = monster_rules.long_rest(instance)
         elif operation == "antre":
@@ -337,10 +394,18 @@ def instance_operation(
             message = monster_rules.link_token(db, instance, _selected(valeur))
         elif operation == "retirer":
             message = f"{instance.label} removed from the encounter."
-            db.delete(instance)
             selected = None if selected == instance.id else selected
+            battle_monsters.remove_instance(db, instance)
         else:
             raise HTTPException(status_code=404)
     except monster_rules.MonsterError as exc:
-        return _answer(request, db, encounter, selected, str(exc), error=True)
-    return _answer(request, db, encounter, selected, message, details=details)
+        return _answer(request, db, encounter, selected, str(exc), error=True, seat=seat)
+    return _answer(
+        request,
+        db,
+        encounter,
+        selected,
+        message,
+        details=details,
+        seat=seat,
+    )

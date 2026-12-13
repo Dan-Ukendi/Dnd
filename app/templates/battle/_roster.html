@@ -1,0 +1,38 @@
+{# Everybody of the battle, by side then enemy type. A name selects the token (app.js,
+   `data-token-select`); the panel shows its sheet. #}
+{% import "monsters/_macros.html" as mm with context %}
+{% macro line(token) %}
+<button type="button" class="battle-roster__name" data-token-select="{{ token.id }}">{% if token.character_id is none %}<span class="battle-roster__mark">{{ token_mark(token) }}</span> {% endif %}{{ token.label }}</button>
+{% if not token.defeated %}<p class="battle-roster__move{% if state_of[token.id].over %} is-over{% endif %}" data-move-readout="{{ token.id }}">{{ state_of[token.id].readout }}</p>{% endif %}
+{% endmacro %}
+{% macro row_class(token) %}battle-roster__row{% if token.defeated %} is-defeated{% endif %}{% if selected and selected.id == token.id %} is-selected{% endif %}{% endmacro %}
+<section id="battle-roster" class="battle-roster" aria-label="Roster"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if board.party %}
+  <h2 class="battle-roster__title">Party</h2>
+  <ul class="battle-roster__list">
+    {% for token in board.party %}
+    <li class="{{ row_class(token) }}" data-token-row="{{ token.id }}">{{ line(token) }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% for group in board.groups %}
+  <h2 class="battle-roster__title"><span class="battle-roster__swatch" data-token-swatch data-color="{{ group.rows[0].token.color }}" aria-hidden="true"></span> Type {{ group.mark }} · {{ group.names }}</h2>
+  <ul class="battle-roster__list">
+    {% for row in group.rows %}
+    {% set token = row.token %}
+    <li class="{{ row_class(token) }}" data-token-row="{{ token.id }}">
+      {{ line(token) }}
+      {% if row.view %}
+      {% set instance = row.view.instance %}
+      <p class="battle-roster__hp">HP {{ instance.current_hp }} / {{ instance.max_hp }}{% if instance.temp_hp %} (+{{ instance.temp_hp }} temp){% endif %}{% if token.defeated %} <span class="pill pill--muted">Defeated</span>{% elif row.view.hp_band == "bloodied" %} <span class="pill pill--warn">Bloodied</span>{% endif %}</p>
+      {{ mm.hp_meter(instance) }}
+      {% elif token.defeated %}
+      <p class="battle-roster__hp"><span class="pill pill--muted">Defeated</span></p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="battle-roster__empty muted">No enemies yet.</p>
+  {% endfor %}
+</section>

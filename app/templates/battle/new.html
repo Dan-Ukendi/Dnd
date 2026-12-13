@@ -6,16 +6,12 @@
 {% block title %}New Battle{% endblock %}
 {% block main_attrs %}{% if step == 1 %}data-desk{% endif %}{% endblock %}
 {% block content %}
-{% set leads = {
-  2: "Step 2 of 3: say how many enemies of one type fight, then add another type when the enemies differ. Each type gets its own color and letter; the player characters are always added, each with its own color.",
-  3: "Step 3 of 3: give each enemy type one name (for example “Troll”). A type with several tokens numbers them: “Troll 1”, “Troll 2”…",
-} %}
 
 {% if step == 1 %}
 {# Step 1: where the fight happens. A place of the world (its maps, or a new one), a place typed
    on the spot, or the old map library. #}
 {% if mode == "places" %}
-{{ desk_head("New Battle", "Step 1 of 3 · Where does the fight happen?", [("Combat", "/mj/combat")]) }}
+{{ desk_head("New Battle", "Step 1 of 2 · Where does the fight happen?", [("Combat", "/mj/combat")]) }}
 {% if not configured %}
 <div class="alert alert--warn" role="alert">Map generation is not configured: set GEMINI_API_KEY. Maps already made and the map library can still be used.</div>
 {% endif %}
@@ -64,7 +60,7 @@
 </div>
 
 {% elif mode == "place" %}
-{{ desk_head(place.name, "Step 1 of 3 · Battle map", [("Combat", "/mj/combat"), ("New Battle", "/mj/combat/nouveau")]) }}
+{{ desk_head(place.name, "Step 1 of 2 · Battle map", [("Combat", "/mj/combat"), ("New Battle", "/mj/combat/nouveau")]) }}
 {% if not configured %}
 <div class="alert alert--warn" role="alert">Map generation is not configured: set GEMINI_API_KEY. Maps already made can still be used.</div>
 {% endif %}
@@ -119,7 +115,7 @@
 </div>
 
 {% else %}
-{{ desk_head("Map library", "Step 1 of 3 · The imported maps", [("Combat", "/mj/combat"), ("New Battle", "/mj/combat/nouveau")]) }}
+{{ desk_head("Map library", "Step 1 of 2 · The imported maps", [("Combat", "/mj/combat"), ("New Battle", "/mj/combat/nouveau")]) }}
 {% if maps %}
 <ul class="battle-library">
   {% for item in maps %}
@@ -138,7 +134,7 @@
 {% endif %}
 
 {% else %}
-{{ page_head("New Battle", eyebrow="Battle Plan", lead=leads[step]) }}
+{{ page_head("New Battle", eyebrow="Battle Plan", lead="Step 2 of 2: give the battle a name. The player characters join it on their own; enemies are added on the board.") }}
 <p><a href="/mj/combat">Back to the Battle</a> · <a href="/mj/combat/nouveau">Change Map</a></p>
 <div class="battle-chosen">
   <img src="/mj/combat/cartes/{{ map.id }}/apercu?v={{ map.image_sha256[:12] }}" alt="">
@@ -148,24 +144,6 @@
   </div>
 </div>
 
-{% if step == 2 %}
-<form method="get" action="/mj/combat/nouveau" class="form panel">
-  <input type="hidden" name="carte" value="{{ map.id }}">
-  {% for color in colors[:shown] %}
-  <div class="field battle-count">
-    <label for="nombre-{{ color.key }}"><span class="battle-token" data-token-swatch data-color="{{ color.color }}" data-mark="{{ color.mark }}" data-ink="{{ token_ink(color.color) }}"></span>Enemy type {{ color.mark }} ({{ color.label }}): number of tokens</label>
-    <input id="nombre-{{ color.key }}" type="number" name="{{ color.key }}" min="0" max="{{ max_per_color }}" step="1" inputmode="numeric" value="{{ counts[color.key] }}">
-  </div>
-  {% endfor %}
-  <div class="battle-actions">
-    {% if shown < colors|length %}
-    <button type="submit" class="btn" name="types" value="{{ shown + 1 }}">Add Another Enemy Type</button>
-    {% endif %}
-    <button type="submit" class="btn btn--primary" name="etape" value="noms">Continue</button>
-  </div>
-</form>
-
-{% else %}
 <form method="post" action="/mj/combat" class="form panel">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="carte" value="{{ map.id }}">
@@ -173,21 +151,9 @@
     <label for="nom-combat">Battle Name</label>
     <input id="nom-combat" type="text" name="nom_combat" value="{{ default_name }}" maxlength="100" autocomplete="off">
   </div>
-  {% for color in colors if counts[color.key] %}
-  <div class="field battle-count">
-    <label for="ennemi-{{ color.key }}"><span class="battle-token" data-token-swatch data-color="{{ color.color }}" data-mark="{{ color.mark }}" data-ink="{{ token_ink(color.color) }}"></span>Type {{ color.mark }} ({{ color.label }}): name of {% if counts[color.key] == 1 %}the token{% else %}the {{ counts[color.key] }} tokens{% endif %}</label>
-    <input type="hidden" name="type_ennemi" value="{{ color.key }}">
-    <input type="hidden" name="nombre" value="{{ counts[color.key] }}">
-    <input id="ennemi-{{ color.key }}" type="text" name="nom_type" value="{{ color.label }}" maxlength="60" autocomplete="off">
-  </div>
-  {% else %}
-  <p class="muted">No enemies: only the player characters will be on the map.</p>
-  {% endfor %}
   <div class="battle-actions">
-    <a class="btn" href="/mj/combat/nouveau?carte={{ map.id }}{% for color in colors %}&amp;{{ color.key }}={{ counts[color.key] }}{% endfor %}">Change the Numbers</a>
     <button type="submit" class="btn btn--primary">Create Battle</button>
   </div>
 </form>
-{% endif %}
 {% endif %}
 {% endblock %}

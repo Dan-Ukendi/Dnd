@@ -8,6 +8,7 @@
   <div>
     <p class="eyebrow">Encounter</p>
     <h1 class="page-title mencounter__title">{{ encounter.name }}</h1>
+    {% if view.owner %}<p class="mencounter__battle"><a class="pill" href="/mj/combat/{{ view.owner.id }}">Battle: {{ view.owner.name }}</a></p>{% endif %}
   </div>
   <div class="mencounter__tools">
     <form class="form form--inline" method="post" action="/mj/rencontres/{{ encounter.id }}/monstres">
@@ -24,7 +25,7 @@
       <button type="submit" class="btn btn--primary">Add</button>
     </form>
     <details class="mencounter__settings">
-      <summary class="btn btn--quiet">Rename or Delete</summary>
+      <summary class="btn btn--quiet">{{ "Rename" if view.owner else "Rename or Delete" }}</summary>
       <form class="form form--inline" method="post" action="/mj/rencontres/{{ encounter.id }}/renommer">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <div class="field">
@@ -33,10 +34,12 @@
         </div>
         <button type="submit" class="btn">Rename</button>
       </form>
+      {% if not view.owner %}
       <form method="post" action="/mj/rencontres/{{ encounter.id }}/supprimer" data-confirm="Delete {{ encounter.name }} and its monsters?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit" class="btn btn--danger">Delete the Encounter</button>
       </form>
+      {% endif %}
     </details>
   </div>
 </header>

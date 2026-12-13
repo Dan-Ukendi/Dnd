@@ -1,0 +1,53 @@
+{# The picker, the panel's idle state: search first, then one-tap chips, a prepared encounter, a
+   token without stat block. #}
+<h2 class="battle-panel__title" data-panel-heading tabindex="-1">Add Enemies</h2>
+{% if battle.ended_at %}
+<p class="muted">This battle is finished: resume it to add enemies. Select a token to see its sheet.</p>
+{% else %}
+{% set url = "/mj/combat/" ~ battle.id ~ "/ennemis" %}
+{% macro post_attrs(action) %}method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#battle-panel" hx-swap="outerHTML"{% endmacro %}
+{% macro chip(pick) %}
+<form class="mplay-form" {{ post_attrs(url) }}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="{{ pick.field }}" value="{{ pick.key }}">
+  {% if pick.label %}<input type="hidden" name="nom" value="{{ pick.label }}">{% endif %}
+  <button type="submit" class="battle-chip" title="Add one {{ pick.name }}">+ {{ pick.name }}{% if pick.present %} · {{ pick.present }} here{% elif pick.cr %} · CR {{ pick.cr }}{% endif %}</button>
+</form>
+{% endmacro %}
+<div id="battle-adder" class="battle-adder">
+  <div class="field">
+    <label for="battle-search">Monster, NPC or stat block</label>
+    <input id="battle-search" type="search" name="q" autocomplete="off" maxlength="100" placeholder="Type two letters" hx-get="{{ url }}" hx-trigger="input changed delay:250ms, search" hx-target="#battle-adder-results" hx-sync="this:replace">
+  </div>
+  <div id="battle-adder-results" aria-live="polite">{% if not board.has_monsters %}<p class="muted">No monsters imported.</p>{% endif %}</div>
+  {% if board.here %}
+  <section>
+    <h3 class="msheet__block-title">In this battle: add one more</h3>
+    <div class="battle-chips">{% for pick in board.here %}{{ chip(pick) }}{% endfor %}</div>
+  </section>
+  {% endif %}
+  {% if board.recent %}
+  <section>
+    <h3 class="msheet__block-title">Recent: add one</h3>
+    <div class="battle-chips">{% for pick in board.recent %}{{ chip(pick) }}{% endfor %}</div>
+  </section>
+  {% endif %}
+  {% if board.encounters %}
+  <form class="battle-form" {{ post_attrs(url ~ "/rencontre") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="battle-encounter">From an encounter</label>
+    <select id="battle-encounter" name="rencontre">
+      {% for encounter in board.encounters %}<option value="{{ encounter.id }}">{{ encounter.name }} · {{ encounter.instances | length }} creature{{ "" if encounter.instances | length == 1 else "s" }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn--small">Add All</button>
+  </form>
+  {% endif %}
+  <form class="battle-form" {{ post_attrs(url) }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="battle-quick-name">Quick token, no stat block</label>
+    <input id="battle-quick-name" type="text" name="nom" maxlength="57" placeholder="Name (optional)" autocomplete="off">
+    <input class="battle-form__count" type="number" name="nombre" min="1" max="{{ max_copies }}" value="1" inputmode="numeric" aria-label="How many quick tokens" required>
+    <button type="submit" class="btn btn--small">Add</button>
+  </form>
+</div>
+{% endif %}

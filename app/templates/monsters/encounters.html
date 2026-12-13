@@ -29,4 +29,19 @@
 {% else %}
 {{ empty_state("No encounters yet", "Create one here, or open a monster and add it to a new encounter.", "sword") }}
 {% endif %}
+{% if battles %}
+{# The encounter a battle owns is played on its board; its pages stay reachable from here. #}
+<details class="mencounters__battles" id="battle-encounters">
+  <summary>Encounters of battles · {{ battles | length }}</summary>
+  <ul class="mencounters">
+    {% for battle in battles %}
+    <li class="mencounters__item">
+      <a class="mencounters__name" href="/mj/rencontres/{{ battle.encounter_id }}">{{ battle.encounter.name }}</a>
+      <span class="mencounters__meta">{{ battle.encounter.instances | length }} creatures{% if battle.ended_at %} · Finished{% endif %}</span>
+      <a class="btn btn--small btn--quiet" href="/mj/combat/{{ battle.id }}">Open the Battle</a>
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
 {% endblock %}

@@ -14,13 +14,10 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import Battle, BattleMap, BattleToken, Role
 from app.services.battles import (
-    MAX_ENEMIES_PER_COLOR,
     BattleError,
     LibraryEntry,
     create_battle,
-    default_enemies,
     detect_grid,
-    enemy_counts,
     import_library,
     import_map,
 )
@@ -145,7 +142,7 @@ def test_import_library_is_idempotent(db: Session, tmp_path: Path) -> None:
     assert db.query(BattleMap).count() == 3
 
 
-def test_dm_creates_a_battle_in_three_steps(
+def test_dm_creates_a_battle_in_two_steps(
     client: TestClient, db: Session, battle_map: BattleMap
 ) -> None:
     make_user(db, "maitre", Role.DM)
@@ -162,25 +159,8 @@ def test_dm_creates_a_battle_in_three_steps(
     thumbnail = client.get(f"/mj/combat/cartes/{battle_map.id}/apercu")
     assert thumbnail.status_code == 200 and thumbnail.headers["content-type"] == "image/webp"
     step2 = client.get("/mj/combat/nouveau", params={"carte": battle_map.id}).text
-    assert re.findall(r'type="number" name="(\w+)"', step2) == ["noir"]
-    assert 'name="types" value="2"' in step2 and "Add Another Enemy Type" in step2
-    more = client.get(
-        "/mj/combat/nouveau", params={"carte": battle_map.id, "noir": "2", "types": "3"}
-    ).text
-    assert re.findall(r'type="number" name="(\w+)"', more) == ["noir", "bleu", "jaune"]
-    assert 'name="noir" min="0" max="12" step="1" inputmode="numeric" value="2"' in more
-    every = client.get("/mj/combat/nouveau", params={"carte": battle_map.id, "types": "99"}).text
-    assert len(re.findall(r'type="number" name="(\w+)"', every)) == 6
-    assert "Add Another Enemy Type" not in every
-    kept = client.get("/mj/combat/nouveau", params={"carte": battle_map.id, "vert": "1"}).text
-    assert re.findall(r'type="number" name="(\w+)"', kept) == ["noir", "bleu", "jaune", "vert"]
-    step3 = client.get(
-        "/mj/combat/nouveau",
-        params={"carte": battle_map.id, "etape": "noms", "noir": "2", "bleu": "1", "vert": "x"},
-    ).text
-    assert re.findall(r'name="nom_type" value="([^"]+)"', step3) == ["Black", "Blue"]
-    assert re.findall(r'name="nombre" value="([^"]+)"', step3) == ["2", "1"]
-    assert re.findall(r'name="type_ennemi" value="([^"]+)"', step3) == ["noir", "bleu"]
+    assert "Step 2 of 2" in step2 and 'name="nom_combat"' in step2
+    assert 'type="number"' not in step2 and "added on the board" in step2  # no enemy counts
     response = client.post(
         "/mj/combat",
         data={
@@ -211,14 +191,11 @@ def test_dm_creates_a_battle_in_three_steps(
     assert party["Khaetar"].character.name == "Khaetar Voss"
     page = client.get(f"/mj/combat/{battle.id}").text
     assert "data-battle-dm" in page and "Embuscade" in page
-    for mark, ink in (("Z", "dark"), ("K", "light"), ("A", "light"), ("B", "light")):
+    for mark, ink in (("Z", "dark"), ("K", "light"), ("A1", "light"), ("B", "light")):
         assert f'data-mark="{mark}" data-ink="{ink}"' in page
 
 
-def test_enemy_counts_are_capped_and_names_unique(db: Session, battle_map: BattleMap) -> None:
-    counts = enemy_counts({"noir": "99", "vert": "-3", "cyan": "2"})
-    assert counts["noir"] == MAX_ENEMIES_PER_COLOR and counts["vert"] == 0
-    assert len(default_enemies(counts)) == MAX_ENEMIES_PER_COLOR + 2
+def test_names_of_battles_and_enemies_are_unique(db: Session, battle_map: BattleMap) -> None:
     battle = create_battle(db, battle_map, "", [("vert", "Gobelin"), ("vert", "Gobelin")])
     assert battle.name == "Combat 1"
     assert [token.label for token in battle.tokens] == ["Gobelin", "Gobelin 2"]

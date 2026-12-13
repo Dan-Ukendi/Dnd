@@ -15,7 +15,7 @@
         <div class="field">
           <label for="add-encounter">Encounter</label>
           <select id="add-encounter" name="rencontre">
-            {% for encounter in encounters %}<option value="{{ encounter.id }}">{{ encounter.name }}</option>{% endfor %}
+            {% for encounter, name in encounters %}<option value="{{ encounter.id }}">{{ name }}</option>{% endfor %}
             <option value="">New encounter</option>
           </select>
         </div>

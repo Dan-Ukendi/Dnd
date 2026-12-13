@@ -1,0 +1,32 @@
+{# Results of the picker. `attach_to` = the plain token that receives the stat block; none = copies
+   added to the battle. #}
+{% if picks is none %}
+{% elif not picks %}
+<p class="muted">No creature of that name.</p>
+{% else %}
+{% set url = "/mj/combat/" ~ battle.id ~ ("/pions/" ~ attach_to.id ~ "/monstre" if attach_to else "/ennemis") %}
+<ul class="battle-picks">
+  {% for pick in picks %}
+  <li>
+    <form class="battle-pick" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#battle-panel" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="{{ pick.field }}" value="{{ pick.key }}">
+      <p class="battle-pick__name">{{ pick.name }}</p>
+      <p class="battle-pick__meta">{% if pick.kind %}{{ pick.kind }} · {% endif %}{% if pick.cr %}CR {{ pick.cr }} · {% endif %}{% if pick.size %}{{ pick.size }} · {% endif %}{{ pick.hit_points }} HP</p>
+      <div class="battle-pick__row">
+        {% if attach_to %}
+        <button type="submit" class="btn btn--small">Use</button>
+        {% else %}
+        <input class="battle-form__count" type="number" name="nombre" min="1" max="{{ max_copies }}" value="1" inputmode="numeric" aria-label="How many {{ pick.name }}" required>
+        <select name="type" aria-label="Type of {{ pick.name }}">
+          <option value="">Auto type</option>
+          {% for type in types %}<option value="{{ type.key }}">Type {{ type.mark }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn--small btn--primary">Add</button>
+        {% endif %}
+      </div>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

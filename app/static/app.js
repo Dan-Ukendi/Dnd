@@ -1045,6 +1045,7 @@ document.addEventListener("play-message", (event) => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && document.querySelector(".dice-tray--open")) {
+    event.preventDefault(); // one Escape closes one thing: the battle board keeps its selection
     setDiceTrayOpen(false);
   }
 });
@@ -1186,7 +1187,7 @@ function hideRange(grid) {
 // The DM's board: drag a token, or select it (tap) then tap a square. Nothing is ever refused.
 // `writes` / `lastWrite` date the DM's own saves, so that an older sync answer never moves a token
 // back.
-const dmBoard = { dragging: null, dragEnd: 0, writes: 0, lastWrite: 0, syncStarted: 0 };
+const dmBoard = { dragging: null, dragEnd: 0, writes: 0, lastWrite: 0, syncStarted: 0, panelTop: 0, panelToken: "" };
 
 function battleBoard() {
   return document.querySelector("[data-battle-dm]");
@@ -1320,8 +1321,9 @@ function drawSelectedRange() {
   }
 }
 
-// One selection: `#battle-panel[data-selected-token]` says which token; this marks it on the map
-// and in the tray and draws its reach.
+// One selection: `#battle-panel[data-selected-token]` says which token (empty: the panel is the
+// « Add Enemies » picker); this marks it on the map, in the strip and in the roster and draws its
+// reach.
 function markSelectedToken() {
   const board = battleBoard();
   if (!board) {
@@ -1351,25 +1353,42 @@ function setSelectionUrl(id) {
   window.history.replaceState(window.history.state, "", url);
 }
 
-function selectBattleToken(id) {
+// A panel asked for from the roster or a button may be off screen (phones): scroll to it. A tap on
+// the map never scrolls.
+function revealBattlePanel(panel, adding) {
+  const heading = panel.querySelector("[data-panel-heading]");
+  const top = heading ? heading.getBoundingClientRect().top : 0;
+  if (heading && (top < 0 || top > window.innerHeight * 0.7)) {
+    panel.scrollIntoView({ block: "start" });
+  }
+  const field = adding ? panel.querySelector("#battle-search") : heading;
+  if (field) {
+    field.focus({ preventScroll: true });
+  }
+}
+
+function selectBattleToken(id, { reveal = false } = {}) {
   const board = battleBoard();
   const panel = document.getElementById("battle-panel");
-  if (!board || !panel) {
+  if (!board || !panel || !window.htmx) {
     return;
   }
   setSelectionUrl(id);
   if (!id) {
-    panel.replaceChildren();
-    panel.dataset.selectedToken = "";
+    panel.dataset.selectedToken = ""; // at once: a tap on the map no longer moves the token
     markSelectedToken();
-    return;
   }
-  if (window.htmx) {
-    window.htmx.ajax("GET", `${board.dataset.panelUrl}${id}/fiche`, {
+  window.htmx
+    .ajax("GET", id ? `${board.dataset.panelUrl}${id}/fiche` : board.dataset.adderUrl, {
       target: "#battle-panel",
       swap: "outerHTML",
+    })
+    .then(() => {
+      const fresh = document.getElementById("battle-panel");
+      if (reveal && fresh && fresh.dataset.selectedToken === id) {
+        revealBattlePanel(fresh, !id);
+      }
     });
-  }
 }
 
 document.addEventListener("pointerdown", (event) => {
@@ -1425,7 +1444,13 @@ document.addEventListener("pointerdown", (event) => {
       return;
     }
     const moved = Math.hypot(endEvent.clientX - start.x, endEvent.clientY - start.y) > 4;
-    if (!moved && from) {
+    if (!moved && !from) {
+      // A token of the strip: select it, then a tap on a square puts it there.
+      const id = token.dataset.battleToken;
+      selectBattleToken(id === selectedTokenId() ? "" : id);
+      return;
+    }
+    if (!moved) {
       // A phone gives a tap beside a token to that token: the square really touched decides.
       const selected = boardToken(board, selectedTokenId());
       if (selected && !isOnToken(grid, token, start)) {
@@ -1453,14 +1478,14 @@ document.addEventListener("pointerdown", (event) => {
 
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
-  const board = target ? target.closest("[data-battle-dm]") : null;
+  const board = target ? battleBoard() : null;
   if (!board) {
     return;
   }
-  const name = target.closest("[data-token-select]");
+  const name = target.closest("[data-token-select]"); // the roster, or « Add Enemies » (empty id)
   if (name) {
     const id = name.dataset.tokenSelect;
-    selectBattleToken(id === selectedTokenId() ? "" : id);
+    selectBattleToken(id === selectedTokenId() ? "" : id, { reveal: true });
     return;
   }
   const token = target.closest("[data-battle-token]");
@@ -1482,7 +1507,7 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("keydown", (event) => {
   const typing = event.target instanceof Element && event.target.matches("input, select, textarea");
-  if (event.key === "Escape" && !typing && battleBoard() && selectedTokenId()) {
+  if (event.key === "Escape" && !event.defaultPrevented && !typing && battleBoard() && selectedTokenId()) {
     selectBattleToken("");
   }
 });
@@ -1501,6 +1526,21 @@ function hasFocusedField(root) {
 // An answer that left the server before the DM's last save: the next one is right.
 function syncIsStale() {
   return dmBoard.writes > 0 || dmBoard.syncStarted < dmBoard.lastWrite;
+}
+
+// Mark, name and size of a token: adding, renaming or resizing an enemy changes tokens that stand
+// on the map, and the map is never sent again.
+function copyTokenLook(token, state) {
+  const { mark, label, size, squares } = state.dataset;
+  token.dataset.mark = mark;
+  token.toggleAttribute("data-mark-long", mark.length > 1);
+  token.dataset.squares = squares;
+  token.title = label;
+  token.setAttribute("aria-label", label);
+  Array.from(token.classList)
+    .filter((name) => name.startsWith("battle-token--"))
+    .forEach((name) => token.classList.remove(name));
+  token.classList.add(`battle-token--${size}`);
 }
 
 function applyBattleSync() {
@@ -1536,6 +1576,7 @@ function applyBattleSync() {
     if (!token) {
       return;
     }
+    copyTokenLook(token, state);
     ["moveLeft", "moveBudget", "moveCounted"].forEach((key) => {
       if (key in state.dataset) {
         token.dataset[key] = state.dataset[key];
@@ -1578,8 +1619,14 @@ document.addEventListener("htmx:beforeRequest", (event) => {
 });
 
 document.addEventListener("htmx:beforeSwap", (event) => {
-  if (event.detail.target?.id === "battle-sync" && syncIsStale()) {
+  const target = event.detail.target;
+  if (target?.id === "battle-sync" && syncIsStale()) {
     event.detail.shouldSwap = false;
+  }
+  // The panel scrolls on its own on wide screens: an action on the same token keeps its place.
+  if (target?.id === "battle-panel") {
+    dmBoard.panelTop = target.scrollTop;
+    dmBoard.panelToken = target.dataset.selectedToken;
   }
 });
 
@@ -1779,6 +1826,10 @@ document.addEventListener("htmx:afterSettle", (event) => {
   } else if (target === "battle-sync") {
     applyBattleSync();
   } else if (target === "battle-panel") {
+    const panel = document.getElementById("battle-panel");
+    if (panel && panel.dataset.selectedToken === dmBoard.panelToken) {
+      panel.scrollTop = dmBoard.panelTop;
+    }
     markSelectedToken();
   }
 });

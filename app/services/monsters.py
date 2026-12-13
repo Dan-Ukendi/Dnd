@@ -2,7 +2,8 @@
 
 The batch files (`source/monsters/batches/b*.json`, git-ignored) hold the stat blocks as
 printed; `import_monsters` stores each one by `key`. Everything rules-related is derived from
-the text by `app/services/monster_rules.py`.
+the text by `app/services/monster_rules.py`. An instance plays a Monster Manual monster or an app
+stat block (NPCs and roles): `source_of` gives both the same shape.
 """
 
 import json
@@ -16,10 +17,11 @@ from typing import Any
 from urllib.parse import urlencode
 
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
-from sqlalchemy.orm import Session, defer
+from sqlalchemy.orm import Session, defer, object_session
 
-from app.models import Battle, BattleToken, Encounter, Monster, MonsterInstance
-from app.services import dice
+from app.models import Battle, BattleToken, Encounter, Monster, MonsterInstance, Npc, NpcRole
+from app.models import StatBlock as AppStatBlock
+from app.services import dice, movement
 from app.services import monster_rules as rules
 from app.services.battles import active_battle
 from app.services.imports import ImportLine
@@ -644,11 +646,156 @@ def find_monster(db: Session, text: str) -> Monster | None:
     )
 
 
+def quick_search(db: Session, q: str, limit: int = 12) -> list[tuple[int, Monster]]:
+    """The first monsters for a few typed letters, best match first, each with its rank
+    (`_match_rank`), without their stat block text."""
+    q = " ".join((q or "").split())[:100]
+    if not q:
+        return []
+    rank = _match_rank(q)
+    rows = db.execute(
+        select(rank, Monster)
+        .options(defer(Monster.data))
+        .where(*_conditions(Filters(q=q)))
+        .order_by(rank, Monster.cr_value, Monster.search_text, Monster.id)
+        .limit(limit)
+    )
+    return [(position, monster) for position, monster in rows]
+
+
+def recent_monsters(db: Session, limit: int = 8) -> list[Monster]:
+    """The monsters used last in any encounter, latest first."""
+    latest = (
+        select(MonsterInstance.monster_id, func.max(MonsterInstance.id).label("last"))
+        .where(MonsterInstance.monster_id.is_not(None))
+        .group_by(MonsterInstance.monster_id)
+        .order_by(func.max(MonsterInstance.id).desc())
+        .limit(limit)
+        .subquery()
+    )
+    return list(
+        db.scalars(
+            select(Monster)
+            .options(defer(Monster.data))
+            .join(latest, latest.c.monster_id == Monster.id)
+            .order_by(latest.c.last.desc())
+        )
+    )
+
+
 def monster_names(db: Session) -> list[str]:
     return list(db.scalars(select(Monster.name).order_by(func.lower(Monster.name))))
 
 
 # Stat block view ----------------------------------------------------------------------------
+
+
+METRIC_SPEED_RE = re.compile(r"[\d.,]+ m \((\d+ ft\b\.?)\)")
+SAVE_BONUS_RE = re.compile(r"\b([A-Za-z]{3})\s*([+-]\d+)")
+FRENCH_ABILITIES = {"for": "str", "sag": "wis"}  # a few stat blocks keep the French short names
+
+
+@dataclass(frozen=True)
+class Source:
+    """What an instance plays, in one shape: a Monster Manual monster or an app stat block."""
+
+    name: str
+    size: str
+    creature_type: str
+    alignment: str
+    armor_class: int
+    hit_points: int
+    cr: str
+    xp: int
+    challenge: str
+    data: dict[str, Any]
+
+
+def _challenge(monster: Monster) -> str:
+    xp = f"XP {monster.xp:,}"
+    if monster.xp_lair is not None:
+        xp += f", or {monster.xp_lair:,} in lair"
+    return f"{monster.cr} ({xp}; PB {rules.signed(monster.proficiency_bonus)})"
+
+
+def stat_block_data(block: AppStatBlock) -> dict[str, Any]:
+    """An app stat block (NPC, role) in the shape of a Monster Manual one. The modifiers come
+    from the scores; a Saving Throw is the printed bonus when there is one."""
+    bonuses = {
+        FRENCH_ABILITIES.get(name.lower(), name.lower()): int(bonus)
+        for name, bonus in SAVE_BONUS_RE.findall(rules.normalize(block.saves).split("(")[0])
+    }
+    scores = [*(block.abilities or []), *[10] * len(rules.ABILITY_KEYS)]
+    abilities = {}
+    for key, score in zip(rules.ABILITY_KEYS, scores, strict=False):
+        mod = (int(score) - 10) // 2
+        abilities[key] = {"score": int(score), "mod": mod, "save": bonuses.get(key, mod)}
+    immunities = [line for line in (block.immunities, block.condition_immunities) if line]
+    note = re.search(r"\(([^()]*)\)", block.saves)
+    return {
+        "name": block.name,
+        "ac": block.armor_class or 10,
+        "hp": block.hit_points or 1,
+        "hit_dice": block.hit_dice,
+        "speed": METRIC_SPEED_RE.sub(r"\1", block.speed),
+        "abilities": abilities,
+        "initiative_bonus": abilities["dex"]["mod"],
+        "saves_note": note.group(1) if note else "",
+        "skills": block.skills,
+        "vulnerabilities": block.vulnerabilities,
+        "resistances": block.resistances,
+        "immunities": "; ".join(immunities),
+        "senses": block.senses,
+        "languages": block.languages,
+        "traits": block.traits,
+        "actions": block.actions,
+        "bonus_actions": block.bonus_actions,
+        "reactions": block.reactions,
+    }
+
+
+def monster_source(monster: Monster) -> Source:
+    return Source(
+        name=monster.name,
+        size=monster.size,
+        creature_type=monster.creature_type,
+        alignment=monster.alignment,
+        armor_class=monster.armor_class,
+        hit_points=monster.hit_points,
+        cr=monster.cr,
+        xp=monster.xp,
+        challenge=_challenge(monster),
+        data=monster.data or {},
+    )
+
+
+def stat_block_source(block: AppStatBlock) -> Source:
+    data = stat_block_data(block)
+    return Source(
+        name=block.name,
+        size=block.size,
+        creature_type=block.creature_type,
+        alignment=block.alignment,
+        armor_class=data["ac"],
+        hit_points=data["hp"],
+        cr=block.challenge,
+        xp=0,
+        challenge=block.challenge or "not set",
+        data=data,
+    )
+
+
+def source_of(instance: MonsterInstance) -> Source:
+    if instance.stat_block is not None:
+        return stat_block_source(instance.stat_block)
+    if instance.monster is None:
+        raise MonsterError("This creature has no stat block.")
+    return monster_source(instance.monster)
+
+
+def speed_line(instance: MonsterInstance) -> str:
+    """The printed Speed line (the battle board reads it through `movement`)."""
+    return str(source_of(instance).data.get("speed") or "")
 
 
 @dataclass(frozen=True)
@@ -678,7 +825,7 @@ class SectionView:
 
 @dataclass(frozen=True)
 class StatBlock:
-    monster: Monster
+    monster: Monster | Source
     data: dict[str, Any]
     abilities: list[AbilityView]
     skills: list[tuple[str, int]]
@@ -703,14 +850,7 @@ class StatBlock:
         return [(name, rules.signed(bonus)) for name, bonus in self.skills]
 
 
-def _challenge(monster: Monster) -> str:
-    xp = f"XP {monster.xp:,}"
-    if monster.xp_lair is not None:
-        xp += f", or {monster.xp_lair:,} in lair"
-    return f"{monster.cr} ({xp}; PB {rules.signed(monster.proficiency_bonus)})"
-
-
-def stat_block(monster: Monster) -> StatBlock:
+def stat_block(monster: Monster | Source) -> StatBlock:
     data = monster.data or {}
     raw_abilities = data.get("abilities") or {}
     abilities = []
@@ -747,7 +887,7 @@ def stat_block(monster: Monster) -> StatBlock:
         initiative=int(data.get("initiative_bonus") or 0),
         initiative_score=int(data.get("initiative_score") or 0),
         hit_dice_roll=hit_dice,
-        challenge=_challenge(monster),
+        challenge=monster.challenge if isinstance(monster, Source) else _challenge(monster),
         has_lair=rules.has_lair_values(data),
     )
 
@@ -755,8 +895,21 @@ def stat_block(monster: Monster) -> StatBlock:
 # Encounters ---------------------------------------------------------------------------------
 
 
-def list_encounters(db: Session) -> list[Encounter]:
-    return list(db.scalars(select(Encounter).order_by(Encounter.created_at.desc(), Encounter.id)))
+def owning_battle(db: Session, encounter_id: int) -> Battle | None:
+    """The battle that owns this encounter (None: a prepared encounter)."""
+    return db.scalar(select(Battle).where(Battle.encounter_id == encounter_id))
+
+
+def prepared_encounters(db: Session) -> list[Encounter]:
+    """The encounters no battle owns: reusable rosters."""
+    owned = select(Battle.encounter_id).where(Battle.encounter_id.is_not(None))
+    return list(
+        db.scalars(
+            select(Encounter)
+            .where(Encounter.id.not_in(owned))
+            .order_by(Encounter.created_at.desc(), Encounter.id)
+        )
+    )
 
 
 def _name(name: str) -> str:
@@ -785,33 +938,46 @@ def rename_encounter(encounter: Encounter, name: str) -> None:
 
 
 def add_monsters(
-    db: Session, encounter: Encounter, monster: Monster, count: int
+    db: Session,
+    encounter: Encounter,
+    monster: Monster | AppStatBlock,
+    count: int,
+    base: str = "",
 ) -> list[MonsterInstance]:
-    """Add `count` copies labelled `<name> N`, numbered after the copies already there."""
+    """Add `count` copies labelled `<name> N`, numbered after the copies already there. `base`
+    replaces the printed name; a single copy keeps it bare when it is free."""
     if not 1 <= count <= MAX_COPIES:
         raise MonsterError(f"Add from 1 to {MAX_COPIES} copies at a time.")
-    pattern = re.compile(rf"^{re.escape(monster.name)} (\d+)$")
+    name = " ".join(base.split())[: LABEL_LENGTH - 5] or monster.name
+    pattern = re.compile(rf"^{re.escape(name)} (\d+)$")
     numbers = [
         int(match.group(1))
         for instance in encounter.instances
         if (match := pattern.match(instance.label))
     ]
     taken = {instance.label for instance in encounter.instances}
+    if name in taken:
+        numbers.append(1)
+    block = monster if isinstance(monster, AppStatBlock) else None
+    hit_points = (block.hit_points or 1) if block is not None else monster.hit_points or 0
     position = max((instance.position for instance in encounter.instances), default=-1) + 1
     start = max(numbers, default=0) + 1
     added = []
     number = start
     for _ in range(count):
-        while f"{monster.name} {number}" in taken:
+        while f"{name} {number}" in taken:
             number += 1
-        label = f"{monster.name} {number}"[:LABEL_LENGTH]
+        label = f"{name} {number}"[:LABEL_LENGTH]
+        if base and count == 1 and name not in taken:
+            label = name
         taken.add(label)
         instance = MonsterInstance(
-            monster=monster,
+            monster=None if block is not None else monster,
+            stat_block=block,
             label=label,
             position=position,
-            max_hp=monster.hit_points,
-            current_hp=monster.hit_points,
+            max_hp=hit_points,
+            current_hp=hit_points,
             temp_hp=0,
             uses={},
         )
@@ -851,7 +1017,7 @@ class PoolState:
 
 
 def _pools(instance: MonsterInstance) -> list[rules.Pool]:
-    return rules.pools_of(instance.monster.data or {})
+    return rules.pools_of(source_of(instance).data)
 
 
 def _pool(instance: MonsterInstance, key: str) -> rules.Pool:
@@ -899,9 +1065,7 @@ def _mark_token(instance: MonsterInstance, *, defeated: bool) -> None:
         return
     token.defeated = defeated
     if defeated:
-        token.col = None
-        token.row = None
-        token.facing = None
+        movement.take_off_map(token)
 
 
 def set_defeated(instance: MonsterInstance, *, defeated: bool) -> str:
@@ -1056,6 +1220,11 @@ def enemy_tokens(db: Session) -> tuple[Battle | None, list[BattleToken]]:
 
 
 def link_token(db: Session, instance: MonsterInstance, token_id: int | None) -> str:
+    """Tie an instance of a PREPARED encounter to an enemy token (a battle's own encounter has
+    one token per creature, made by `battle_monsters`)."""
+    owner = owning_battle(db, instance.encounter_id)
+    if owner is not None:
+        raise MonsterError(f"{instance.label} already has its token in {owner.name}.")
     if token_id is None:
         instance.battle_token = None
         return f"{instance.label} is no longer linked to a battle token."
@@ -1063,6 +1232,13 @@ def link_token(db: Session, instance: MonsterInstance, token_id: int | None) -> 
     token = next((token for token in tokens if token.id == token_id), None)
     if token is None:
         raise MonsterError("This token is not an enemy of the running battle.")
+    linked = db.scalar(
+        select(MonsterInstance).where(
+            MonsterInstance.battle_token_id == token.id, MonsterInstance.id != instance.id
+        )
+    )
+    if linked is not None:
+        raise MonsterError(f"This token already plays {linked.label}.")
     instance.battle_token = token
     if instance.defeated:
         _mark_token(instance, defeated=True)
@@ -1080,8 +1256,19 @@ class InstanceView:
     instance: MonsterInstance
 
     @cached_property
+    def source(self) -> Source:
+        return source_of(self.instance)
+
+    @cached_property
     def sheet(self) -> StatBlock:
-        return stat_block(self.instance.monster)
+        return stat_block(self.source)
+
+    @cached_property
+    def page_url(self) -> str:
+        """The page that prints the whole stat block (for the selected instance)."""
+        if self.instance.monster is not None:
+            return f"{BROWSE_PATH}/{self.instance.monster.key}"
+        return fiche_url(self.instance)
 
     @cached_property
     def pools(self) -> list[PoolState]:
@@ -1121,6 +1308,25 @@ class InstanceView:
         return "healthy"
 
 
+def fiche_url(instance: MonsterInstance) -> str:
+    """The NPC or role page of an app stat block: the one this instance is named after, else the
+    first one that uses the block; empty when nobody does."""
+    db = object_session(instance)
+    if db is None or instance.stat_block_id is None:
+        return ""
+    pages = [
+        (name, f"/mj/{path}/{key}")
+        for model, path in ((Npc, "pnj"), (NpcRole, "roles"))
+        for name, key in db.execute(
+            select(model.name, model.key)
+            .where(model.stat_block_id == instance.stat_block_id)
+            .order_by(model.position, model.id)
+        )
+    ]
+    named = (url for name, url in pages if instance.label.startswith(name))
+    return next(named, pages[0][1] if pages else "")
+
+
 def instance_view(instance: MonsterInstance) -> InstanceView:
     return InstanceView(instance)
 
@@ -1132,10 +1338,11 @@ class EncounterView:
     selected: InstanceView | None
     battle: Battle | None
     tokens: list[BattleToken]
+    owner: Battle | None = None  # the battle that owns the encounter
 
     @property
     def xp(self) -> int:
-        return sum(row.instance.monster.xp for row in self.rows)
+        return sum(row.source.xp for row in self.rows)
 
 
 def encounter_view(db: Session, encounter: Encounter, selected_id: int | None) -> EncounterView:
@@ -1144,5 +1351,6 @@ def encounter_view(db: Session, encounter: Encounter, selected_id: int | None) -
     if selected is None:
         selected = next((row for row in rows if not row.instance.defeated), None)
         selected = selected or (rows[0] if rows else None)
-    battle, tokens = enemy_tokens(db)
-    return EncounterView(encounter, rows, selected, battle, tokens)
+    owner = owning_battle(db, encounter.id)
+    battle, tokens = (None, []) if owner is not None else enemy_tokens(db)
+    return EncounterView(encounter, rows, selected, battle, tokens, owner)

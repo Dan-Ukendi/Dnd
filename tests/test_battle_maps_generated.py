@@ -463,7 +463,7 @@ def test_step_one_lists_the_places_like_the_scenes_home(db: Session, client: Tes
     w = _dm(db, client)
     _done(db, w["hall"])
     page = client.get("/mj/combat/nouveau").text
-    assert "Step 1 of 3" in page and 'id="scene-places"' in page
+    assert "Step 1 of 2" in page and 'id="scene-places"' in page
     assert 'href="/mj/combat/nouveau?lieu=hall"' in page
     assert 'aria-label="Battle map: Test Hall' in page
     # the same dropdown tree as the scenes home, with the wizard's own action
@@ -551,7 +551,7 @@ def test_flow_place_map_enemies_battle(
     assert image.headers["content-type"] == "image/webp" and _size(image.content) == (1536, 864)
     assert client.get("/mj/combat/cartes/1/apercu").status_code == 200
     step2 = client.get("/mj/combat/nouveau?carte=1").text
-    assert "Step 2 of 3" in step2 and "Test Hall" in step2 and "16 × 9 squares" in step2
+    assert "Step 2 of 2" in step2 and "Test Hall" in step2 and "16 × 9 squares" in step2
     created = _post(
         client,
         "/mj/combat",

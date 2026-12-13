@@ -44,7 +44,7 @@ STATIC_DIR = APP_DIR / "static"
 
 # The one place to bump after a CSS / JS change: templates read it as the Jinja global of the same
 # name and `/sw.js` substitutes it for `__ASSET_VERSION__` (cache name and precache URLs).
-ASSET_VERSION = "69"
+ASSET_VERSION = "70"
 DISPLAY_TIMEZONE = ZoneInfo("Europe/Paris")
 FLASH_SESSION_KEY = "flash"
 
@@ -125,6 +125,12 @@ def _token_mark(token: object) -> str:
     return token_mark(token)  # type: ignore[arg-type]
 
 
+def _player_mark(token: object) -> str:
+    from app.services.battles import player_mark  # imported here: avoids an import cycle
+
+    return player_mark(token)  # type: ignore[arg-type]
+
+
 def _token_ink(color: str) -> str:
     from app.services.battles import token_ink  # imported here: avoids an import cycle
 
@@ -202,6 +208,7 @@ templates.env.globals.update(
         "section_types": section_types,
         "ASSET_VERSION": ASSET_VERSION,
         "token_mark": _token_mark,
+        "player_mark": _player_mark,
         "token_ink": _token_ink,
         "squares_of": _squares_of,
         "year_label": format_year,

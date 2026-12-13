@@ -1,0 +1,8 @@
+{# Answer of every change of the enemies (`board_update`): the panel, and the roster and the strip
+   out of band. `gone` = a token that left the map. The map itself is never sent. #}
+{% include "battle/_panel.html" %}
+{% with oob = True %}
+{% include "battle/_roster.html" %}
+{% include "battle/_strip.html" %}
+{% endwith %}
+{% if gone %}<div id="battle-token-{{ gone }}" hx-swap-oob="delete"></div>{% endif %}

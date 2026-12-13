@@ -69,17 +69,103 @@
 </article>
 {% endmacro %}
 
-{# Encounter play view --------------------------------------------------------------------- #}
+{# Encounter play view. The battle board's panel uses the same macros: it passes `play_target`
+   (the id the play forms swap) in the render context. ---------------------------------------- #}
 
 {% macro act(instance, path, text, selected_id, cls="btn btn--small", disabled=False, values={}, confirm="") -%}
 {% set url = "/mj/rencontres/" ~ instance.encounter_id ~ "/creatures/" ~ instance.id ~ "/" ~ path %}
-<form class="mplay-form" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#encounter-play" hx-swap="outerHTML"{% if confirm %} hx-confirm="{{ confirm }}"{% endif %}>
+<form class="mplay-form" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#{{ play_target | default('encounter-play') }}" hx-swap="outerHTML"{% if confirm %} hx-confirm="{{ confirm }}"{% endif %}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="vue" value="{{ selected_id }}">
   {% for name, value in values.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
   <button type="submit" class="{{ cls }}"{% if disabled %} disabled{% endif %}>{{ text }}</button>
 </form>
 {%- endmacro %}
+
+{% macro hp_meter(instance) -%}
+<meter class="play__meter" min="0" max="{{ instance.max_hp }}" low="{{ (instance.max_hp / 2) | round(0, 'ceil') | int }}" high="{{ instance.max_hp }}" optimum="{{ instance.max_hp }}" value="{{ instance.current_hp }}">{{ instance.current_hp }} / {{ instance.max_hp }}</meter>
+{%- endmacro %}
+
+{% macro hp_form(instance, selected_id) %}
+{% set url = "/mj/rencontres/" ~ instance.encounter_id ~ "/creatures/" ~ instance.id ~ "/pv" %}
+<form class="play__hp-form" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#{{ play_target | default('encounter-play') }}" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="vue" value="{{ selected_id }}">
+  <label class="visually-hidden" for="sheet-amount">Hit Points</label>
+  <input class="play__amount" id="sheet-amount" type="number" name="amount" min="0" max="999" inputmode="numeric" placeholder="HP" required>
+  <button type="submit" class="btn btn--small btn--danger" name="operation" value="degats">Damage</button>
+  <button type="submit" class="btn btn--small" name="operation" value="soins">Heal</button>
+  <button type="submit" class="btn btn--small btn--quiet" name="operation" value="temporaires">Temp HP</button>
+</form>
+{% endmacro %}
+
+{% macro hp_value(instance) -%}
+<strong>{{ instance.current_hp }}</strong> / {{ instance.max_hp }}{% if instance.temp_hp %} <span class="pill pill--ok">+{{ instance.temp_hp }} temp</span>{% endif %}
+{%- endmacro %}
+
+{% macro initiative(sheet, label) -%}
+{{ roll(sheet.initiative_text ~ (" (" ~ sheet.initiative_score ~ ")" if sheet.initiative_score else ""), sheet.initiative_text, "initiative", label ~ ": Initiative") }}
+{%- endmacro %}
+
+{% macro fact_lines(sheet, lines) %}
+{% for key, title in lines %}
+{% if sheet.line(key) %}<div><dt>{{ title }}</dt><dd>{{ sheet.line(key) }}</dd></div>{% endif %}
+{% endfor %}
+{% endmacro %}
+
+{% macro ability_rolls(sheet, label, rows=("check", "save")) %}
+<table class="msheet__abilities">
+  <thead><tr><th scope="col"><span class="visually-hidden">Ability</span></th>{% for ability in sheet.abilities %}<th scope="col" title="{{ ability.name }}">{{ ability.abbreviation }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% if "check" in rows %}<tr><th scope="row">Check</th>{% for ability in sheet.abilities %}<td>{{ roll(ability.mod_text, ability.mod_text, "check", label ~ ": " ~ ability.name ~ " Check") }}</td>{% endfor %}</tr>{% endif %}
+    {% if "save" in rows %}<tr><th scope="row">Save</th>{% for ability in sheet.abilities %}<td>{{ roll(ability.save_text, ability.save_text, "save", label ~ ": " ~ ability.name ~ " Saving Throw") }}</td>{% endfor %}</tr>{% endif %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% macro skills(sheet, label) %}
+{% if sheet.skill_rolls %}
+<p class="msheet__skills"><span class="msheet__skills-label">Skills</span> {% for name, bonus in sheet.skill_rolls %}{{ roll(name ~ " " ~ bonus, bonus, "check", label ~ ": " ~ name ~ " Check") }} {% endfor %}</p>
+{% endif %}
+{% endmacro %}
+
+{% macro sections(row, label, selected_id) %}
+{% set sheet = row.sheet %}
+{% for section in sheet.sections %}
+<section class="msheet__section msheet__section--{{ section.key }}">
+  <div class="msheet__section-head">
+    <h3 class="msheet__section-title">{{ section.title }}</h3>
+    {% if section.key == "legendary_actions" and row.legendary %}{{ counter(row.instance, row.legendary, selected_id) }}{% endif %}
+  </div>
+  {% if section.key == "legendary_actions" and sheet.legendary_intro %}
+  <p class="msheet__intro">{{ rich(sheet.legendary_intro, label) }}</p>
+  {% endif %}
+  <ul class="mtiles">
+    {% for entry in section.entries %}{{ tile(row, entry, label, selected_id) }}{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endmacro %}
+
+{% macro notes_form(instance, selected_id) %}
+{% set url = "/mj/rencontres/" ~ instance.encounter_id ~ "/creatures/" ~ instance.id ~ "/notes" %}
+<form class="form form--inline" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#{{ play_target | default('encounter-play') }}" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="vue" value="{{ selected_id }}">
+  <div class="field">
+    <label for="instance-notes">Notes and conditions</label>
+    <input id="instance-notes" type="text" name="valeur" maxlength="300" value="{{ instance.notes }}" placeholder="Poisoned, Prone…">
+  </div>
+  <button type="submit" class="btn btn--small">Save Notes</button>
+</form>
+{% endmacro %}
+
+{% macro lair_toggle(instance, sheet, selected_id) %}
+{% if sheet.has_lair %}
+{{ act(instance, "antre", "Leave the Lair" if instance.in_lair else "In its Lair", selected_id, "btn btn--small" ~ (" btn--primary" if not instance.in_lair else " btn--quiet"), values={"valeur": "0" if instance.in_lair else "1"}) }}
+{% if instance.in_lair %}<span class="pill pill--ok">In Lair</span>{% endif %}
+{% endif %}
+{% endmacro %}
 
 {% macro counter(instance, state, selected_id) %}
 {% set kind = state.pool.kind %}

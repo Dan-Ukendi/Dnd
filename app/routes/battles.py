@@ -8,13 +8,13 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
 from app.deps import CurrentDm, CurrentPlayer, DbSession
-from app.models import Battle, BattleMap, BattleToken, Character, Place, User
+from app.models import Battle, BattleMap, BattleToken, Character, Encounter, Place, User
 from app.services import battle_maps as maps
+from app.services import battle_monsters as enemies
 from app.services import movement
 from app.services import scene_images as scenes
 from app.services.battle_maps import MapOptions, MapRequest, run_map_job
 from app.services.battles import (
-    ENEMY_COLORS,
     MAX_ENEMIES_PER_COLOR,
     BattleError,
     Window,
@@ -23,19 +23,18 @@ from app.services.battles import (
     create_battle,
     crop_image,
     default_battle_name,
-    default_enemies,
     end_battle,
     enemies_of_types,
-    enemy_counts,
     list_battles,
     list_maps,
     missing_characters,
+    player_mark,
     player_token,
     player_window,
     resume_battle,
-    shown_enemy_types,
     visible_tokens,
 )
+from app.services.monsters import MonsterError
 from app.services.movement import MoveError
 from app.services.scene_images import SceneGenerationError
 from app.services.units import feet_to_metres
@@ -48,8 +47,11 @@ IMAGE_CACHE = "private, max-age=3600"
 WIZARD = "/mj/combat/nouveau"
 PLACES_TARGET = "scene-places"
 MAP_TARGET = "battle-map-status"
+PANEL_TARGET = "battle-panel"
+RESULTS_TARGET = "battle-adder-results"
 PENDING_TARGET = "battle-map-pending"
 STALE_MESSAGE = "This map took too long and was abandoned."
+Key = Annotated[str, Form(max_length=200)]
 SQUARE_M = f"{feet_to_metres(movement.SQUARE_FT):g}"
 # About the player's own token only: nothing here may hint at what the player cannot see.
 MOVE_ERROR_MESSAGES = {
@@ -129,21 +131,27 @@ def _feet(value: str) -> int | None:
     return int(value)
 
 
+def _panel_context(
+    db: DbSession, battle: Battle, selected: BattleToken | None
+) -> dict[str, object]:
+    """Context of the board's fragments: `_panel.html` (the selected token, or the picker),
+    `_roster.html` and `_strip.html`. `play_target` sends the forms of `monsters/_macros.html`
+    to the panel."""
+    return {
+        **_sync(db, battle),
+        **_controls(db, selected),
+        "selected": selected,
+        "board": enemies.board(db, battle, selected),
+        "play_target": PANEL_TARGET,
+        "max_copies": MAX_ENEMIES_PER_COLOR,
+    }
+
+
 def _board(
     request: Request, db: DbSession, battle: Battle | None, selected_id: int | None = None
 ) -> Response:
     active = active_battle(db)
-    movement_context: dict[str, object] = {}
-    if battle is not None:
-        selected = next((token for token in battle.tokens if token.id == selected_id), None)
-        movement_context = {
-            **_sync(db, battle),
-            **_controls(db, selected),
-            "selected": selected,
-            "square_m": SQUARE_M,
-        }
-    context = {
-        **movement_context,
+    context: dict[str, object] = {
         "battle": battle,
         "battles": list_battles(db),
         "active_id": active.id if active else None,
@@ -151,7 +159,87 @@ def _board(
         if battle is not None and battle.ended_at is None
         else [],
     }
+    if battle is not None:
+        selected = next((token for token in battle.tokens if token.id == selected_id), None)
+        context |= {**_panel_context(db, battle, selected), "square_m": SQUARE_M}
     return render(request, "battle/dm.html", context)
+
+
+def board_update(
+    request: Request,
+    db: DbSession,
+    battle: Battle,
+    selected_id: int | None,
+    message: str,
+    *,
+    error: bool = False,
+    details: list[str] | None = None,
+    off_map: int | None = None,
+) -> Response:
+    """Commit (or roll back) a change of the board's enemies and answer it.
+
+    HTMX: the panel, then the roster and the strip out of band; `off_map` = a token that stood on
+    the map before the change: its element is deleted when it left. The grid itself is never sent:
+    the `battle-sync` event brings the other tokens' marks, names and sizes. Without HTMX: flash +
+    back to the board."""
+    if error:
+        db.rollback()
+    else:
+        db.commit()
+    db.expire_all()
+    selected = next((token for token in battle.tokens if token.id == selected_id), None)
+    if not is_htmx(request):
+        flash(request, message, "error" if error else "success")
+        suffix = f"?pion={selected.id}" if selected is not None else ""
+        return RedirectResponse(f"/mj/combat/{battle.id}{suffix}", status_code=303)
+    placed = {token.id for token in battle.tokens if token.placed and not token.defeated}
+    context = {
+        **_panel_context(db, battle, selected),
+        "notice": message,
+        "notice_error": error,
+        "gone": off_map if off_map not in placed else None,
+    }
+    headers = {"HX-Trigger-After-Swap": "battle-sync"}
+    if details:
+        # Dice were rolled: they go to the dice tray. Any other message stays in the panel, which
+        # the tray would cover.
+        payload = {"text": message, "kind": "error" if error else "success", "details": details}
+        headers["HX-Trigger"] = json.dumps({"play-message": payload})
+    return render(request, "battle/_update.html", context, headers=headers)
+
+
+def _enemy(db: DbSession, battle_id: int, token_id: int) -> BattleToken:
+    """An enemy token of that battle; a character's token answers 404."""
+    token = _token(db, battle_id, token_id)
+    if token.character_id is not None:
+        raise HTTPException(status_code=404)
+    return token
+
+
+def _running(db: DbSession, battle_id: int) -> Battle:
+    battle = _battle(db, battle_id)
+    if battle.ended_at is not None:
+        raise HTTPException(status_code=404)
+    return battle
+
+
+def _change_enemy(
+    request: Request,
+    db: DbSession,
+    token: BattleToken,
+    action: Callable[[], str],
+    *,
+    keep: bool = True,
+) -> Response:
+    """Run one change of an enemy token and answer the board. `keep` = it stays selected."""
+    battle = token.battle
+    token_id = token.id
+    off_map = token_id if token.placed else None
+    try:
+        message = action()
+    except (BattleError, MonsterError) as exc:
+        return board_update(request, db, battle, token_id, str(exc), error=True)
+    return board_update(request, db, battle, token_id if keep else None, message, off_map=off_map)
 
 
 @dm_router.get("")
@@ -162,10 +250,6 @@ def dm_battle(request: Request, db: DbSession, dm: CurrentDm, pion: str = "") ->
 @dm_router.get("/nouveau")
 def dm_new_battle(request: Request, db: DbSession, dm: CurrentDm) -> Response:
     params = request.query_params
-    context: dict[str, object] = {
-        "colors": ENEMY_COLORS,
-        "max_per_color": MAX_ENEMIES_PER_COLOR,
-    }
     battle_map = None
     if params.get("carte", "").isdigit():
         battle_map = db.get(BattleMap, int(params["carte"]))
@@ -173,22 +257,9 @@ def dm_new_battle(request: Request, db: DbSession, dm: CurrentDm) -> Response:
         # Still generating, or failed: its own page says so.
         return RedirectResponse(f"/mj/combat/cartes/{battle_map.id}", status_code=303)
     if battle_map is None:
-        return _choose_map(request, db, context)
-    if params.get("etape") != "noms":
-        counts = enemy_counts(dict(params))
-        wanted = int(params["types"]) if params.get("types", "").isdigit() else 1
-        context.update(
-            step=2, map=battle_map, counts=counts, shown=shown_enemy_types(counts, wanted)
-        )
-    else:
-        counts = enemy_counts(dict(params))
-        context.update(
-            step=3,
-            map=battle_map,
-            counts=counts,
-            enemies=default_enemies(counts),
-            default_name=default_battle_name(db),
-        )
+        return _choose_map(request, db)
+    # The enemies are added on the board (`battle_monsters`), not here.
+    context = {"step": 2, "map": battle_map, "default_name": default_battle_name(db)}
     return render(request, "battle/new.html", context)
 
 
@@ -215,9 +286,9 @@ def dm_create_battle(
     ):
         raise HTTPException(status_code=422)
     try:
-        enemies = list(zip(colors, labels, strict=True))
-        enemies += enemies_of_types(list(zip(types, numbers, names, strict=True)))
-        battle = create_battle(db, battle_map, nom_combat, enemies)
+        tokens = list(zip(colors, labels, strict=True))
+        tokens += enemies_of_types(list(zip(types, numbers, names, strict=True)))
+        battle = create_battle(db, battle_map, nom_combat, tokens)
     except BattleError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return RedirectResponse(f"/mj/combat/{battle.id}", status_code=303)
@@ -244,9 +315,9 @@ def _map_forms() -> dict[str, object]:
     }
 
 
-def _choose_map(request: Request, db: DbSession, context: dict[str, object]) -> Response:
+def _choose_map(request: Request, db: DbSession) -> Response:
     params = request.query_params
-    context.update(step=1, **_map_forms())
+    context: dict[str, object] = {"step": 1, **_map_forms()}
     if params.get("bibliotheque"):
         context.update(mode="library", maps=list_maps(db))
         return render(request, "battle/new.html", context)
@@ -370,7 +441,7 @@ def dm_map_page(request: Request, map_id: int, db: DbSession, dm: CurrentDm) -> 
     if target == MAP_TARGET:
         headers = {}
         if card["status"] == "done":
-            # The picture just arrived: on to the enemies.
+            # The picture just arrived: on to the battle's name.
             headers["HX-Redirect"] = f"{WIZARD}?carte={battle_map.id}"
         return render(request, "battle/_map_status.html", context, headers=headers)
     return render(request, "battle/map.html", context)
@@ -535,7 +606,176 @@ def dm_token_panel(
 ) -> Response:
     """The panel of the selected token (`#battle-panel`)."""
     token = _token(db, battle_id, token_id)
-    return render(request, "battle/_panel.html", {"selected": token, **_controls(db, token)})
+    return render(request, "battle/_panel.html", _panel_context(db, token.battle, token))
+
+
+# --- The enemies of a battle (`services/battle_monsters.py`) --------------------------------
+
+
+@dm_router.get("/{battle_id}/ennemis")
+def dm_enemy_picker(
+    request: Request,
+    battle_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    q: str = "",
+    pion: str = "",
+) -> Response:
+    """« Add Enemies »: the panel without selected token; `HX-Target: battle-adder-results` = the
+    search results alone, to add, or (`pion` = a plain token) to give it a stat block."""
+    battle = _battle(db, battle_id)
+    if is_htmx(request) and request.headers.get("hx-target") == RESULTS_TARGET:
+        target = _selected_id(pion)
+        context = {
+            "battle": battle,
+            "picks": enemies.search(db, q),
+            "attach_to": _enemy(db, battle_id, target) if target is not None else None,
+            "types": enemies.ENEMY_COLORS,
+            "max_copies": MAX_ENEMIES_PER_COLOR,
+        }
+        return render(request, "battle/_adder_results.html", context)
+    if not is_htmx(request):
+        return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
+    return render(request, "battle/_panel.html", _panel_context(db, battle, None))
+
+
+@dm_router.post("/{battle_id}/ennemis")
+def dm_add_enemies(
+    request: Request,
+    battle_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    monstre: Key = "",
+    pnj: Key = "",
+    role: Key = "",
+    bloc: Key = "",
+    nombre: Annotated[int, Form()] = 1,
+    type: Annotated[str, Form(max_length=20)] = "",
+    nom: Annotated[str, Form(max_length=60)] = "",
+) -> Response:
+    """Copies of a monster, an NPC, a role or an app stat block; none of them = plain tokens."""
+    battle = _running(db, battle_id)
+    try:
+        if monstre or pnj or role or bloc:
+            creature = enemies.find_creature(db, monstre=monstre, pnj=pnj, role=role, bloc=bloc)
+            if creature is None:
+                raise BattleError("No creature of that name: pick one from the list.")
+            if nom.strip():
+                creature = enemies.Creature(creature.source, " ".join(nom.split()))
+            added = enemies.add_monsters(db, battle, creature, nombre, color_key=type)
+        else:
+            added = enemies.add_plain(db, battle, nombre, color_key=type, name=nom)
+    except (BattleError, MonsterError) as exc:
+        return board_update(request, db, battle, None, str(exc), error=True)
+    return board_update(request, db, battle, None, added.message)
+
+
+@dm_router.post("/{battle_id}/ennemis/rencontre")
+def dm_add_encounter(
+    request: Request,
+    battle_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    rencontre: Annotated[int, Form()],
+) -> Response:
+    """Copy a prepared encounter into the battle."""
+    battle = _running(db, battle_id)
+    encounter = db.get(Encounter, rencontre)
+    if encounter is None or enemies.battle_of(db, encounter) is not None:
+        raise HTTPException(status_code=404)
+    try:
+        added = enemies.add_roster(db, battle, encounter)
+    except (BattleError, MonsterError) as exc:
+        return board_update(request, db, battle, None, str(exc), error=True)
+    return board_update(request, db, battle, None, added.message)
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/monstre")
+def dm_attach_creature(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    monstre: Key = "",
+    pnj: Key = "",
+    role: Key = "",
+    bloc: Key = "",
+) -> Response:
+    """Give a stat block to a plain enemy token."""
+    token = _enemy(db, battle_id, token_id)
+    if enemies.instance_of(db, token) is not None:
+        raise HTTPException(status_code=404)
+
+    def attach() -> str:
+        creature = enemies.find_creature(db, monstre=monstre, pnj=pnj, role=role, bloc=bloc)
+        if creature is None:
+            raise BattleError("No creature of that name: pick one from the list.")
+        enemies.attach(db, token, creature)
+        return f"{token.label} now plays {creature.label}."
+
+    return _change_enemy(request, db, token, attach)
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/renommer")
+def dm_rename_enemy(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    nom: Annotated[str, Form(max_length=60)] = "",
+) -> Response:
+    token = _enemy(db, battle_id, token_id)
+
+    def rename() -> str:
+        enemies.rename(db, token, nom)
+        return f"Renamed {token.label}."
+
+    return _change_enemy(request, db, token, rename)
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/taille")
+def dm_resize_enemy(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    taille: Annotated[str, Form(max_length=20)],
+    db: DbSession,
+    dm: CurrentDm,
+) -> Response:
+    token = _enemy(db, battle_id, token_id)
+    if taille not in enemies.ENEMY_SIZES:
+        raise HTTPException(status_code=422)
+
+    def resize() -> str:
+        enemies.set_size(db, token, taille)
+        return f"{token.label} is now {taille.capitalize()}."
+
+    return _change_enemy(request, db, token, resize)
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/relever")
+def dm_revive_enemy(
+    request: Request, battle_id: int, token_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    token = _enemy(db, battle_id, token_id)
+    return _change_enemy(request, db, token, lambda: enemies.revive(db, token))
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/retirer")
+def dm_remove_enemy(
+    request: Request, battle_id: int, token_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    """Delete the token and its creature."""
+    token = _enemy(db, battle_id, token_id)
+
+    def remove() -> str:
+        label = token.label
+        enemies.remove(db, token)
+        return f"{label} removed from the battle."
+
+    return _change_enemy(request, db, token, remove, keep=False)
 
 
 @dm_router.get("/{battle_id}/pions/{token_id}/mouvement")
@@ -603,17 +843,11 @@ def dm_turn_token(
 
 
 @dm_router.post("/{battle_id}/pions/{token_id}/tuer")
-def dm_kill_token(battle_id: int, token_id: int, db: DbSession, dm: CurrentDm) -> Response:
-    token = db.get(BattleToken, token_id)
-    if token is None or token.battle_id != battle_id or token.character_id is not None:
-        raise HTTPException(status_code=404)
-    token.col = None
-    token.row = None
-    token.facing = None
-    token.defeated = True
-    movement.clear_token(token)
-    db.commit()
-    return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
+def dm_kill_token(
+    request: Request, battle_id: int, token_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    token = _enemy(db, battle_id, token_id)
+    return _change_enemy(request, db, token, lambda: enemies.kill(db, token))
 
 
 @dm_router.post("/{battle_id}/invites/{character_id}")
@@ -635,13 +869,7 @@ def dm_add_guest(
 
 @dm_router.post("/{battle_id}/reinitialiser")
 def dm_reset_battle(battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
-    battle = _battle(db, battle_id)
-    movement.reset_movement(db, battle)
-    for token in battle.tokens:
-        token.col = None
-        token.row = None
-        token.facing = None
-        token.defeated = False
+    enemies.reset(db, _battle(db, battle_id))
     db.commit()
     return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
 
@@ -711,7 +939,8 @@ def _player_view_key(
             tuple(
                 (
                     other.id,
-                    other.label,
+                    player_mark(other),
+                    other.label if other.character_id is not None else "",
                     other.character_id,
                     other.color,
                     other.size,

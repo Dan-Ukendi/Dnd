@@ -32,8 +32,8 @@ from app.services.battles import (
     THUMBNAIL_QUALITY,
     THUMBNAIL_SIZE,
     EncodedMap,
-    _unique,
     _webp,
+    unique_label,
 )
 from app.services.scene_images import (
     Choice,
@@ -446,7 +446,7 @@ def _fitting(db: Session, place: Place | None, options: MapOptions) -> MapOption
 
 def _map_name(db: Session, wanted: str) -> str:
     taken = {name.casefold() for name in db.scalars(select(BattleMap.name))}
-    return _unique(" ".join(wanted.split())[:NAME_LENGTH] or FREE_NAME, taken, NAME_LENGTH)
+    return unique_label(" ".join(wanted.split())[:NAME_LENGTH] or FREE_NAME, taken, NAME_LENGTH)
 
 
 def submit(
