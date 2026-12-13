@@ -20,6 +20,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    Battle,
+    BattleMap,
+    BattleToken,
     Episode,
     EpisodeScene,
     FicheSection,
@@ -70,6 +73,9 @@ PAGES: list[Page] = [
     # Battle wizard
     Page("/mj/combat/nouveau"),
     Page("/mj/combat/nouveau?lieu=hall"),
+    # Battle board, a token selected, and the player's map
+    Page("/mj/combat/{battle}?pion={token}"),
+    Page("/joueur/combat", player=True),
     # Monde
     Page("/mj/articles?section=monde"),
     Page("/mj/articles?section=monde&categorie=lieux"),
@@ -146,6 +152,12 @@ def _folds(html: str) -> _Folds:
     return parser
 
 
+def _battle_map() -> BattleMap:
+    return BattleMap(
+        name="Bog", cols=10, rows=10, image=b"", image_type="image/webp", image_sha256="0"
+    )
+
+
 def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
     world = _world(db)  # land > town > hall > vault, with visuals and occupants
     make_user(db, "maitre", Role.DM)
@@ -176,8 +188,16 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
         EpisodeScene(position=1, title="At the hall", quote="We walked.", place_id=world["hall"].id)
     ]
     db.add(episode)
+    battle = Battle(name="Bog Fight", map=_battle_map())
+    battle.tokens = [
+        BattleToken(label="Lilith", color="#d0bfff", character_id=lilith.id, col=2, row=2),
+        BattleToken(label="Lurker", color="#111111", col=4, row=2, position=1),
+    ]
+    db.add(battle)
     db.commit()
     return {
+        "battle": battle.id,
+        "token": battle.tokens[1].id,
         "episode_scene": episode.scenes[0].id,
         "story": story,
         "world": world,

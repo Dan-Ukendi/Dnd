@@ -1,0 +1,28 @@
+{# Movement of the selected token. Context: `token`, `move` (`movement.MoveState`), `message`
+   (optional refusal). Self-contained: own id, own target, own routes. #}
+{% macro act(values, label, primary=False, pressed=none) %}<button type="button" class="btn{% if primary %} btn--primary{% endif %}"{% if pressed is not none %} aria-pressed="{{ "true" if pressed else "false" }}"{% endif %} hx-post="/mj/combat/{{ token.battle_id }}/pions/{{ token.id }}/mouvement" hx-vals='{{ values | tojson }}' hx-target="#battle-move-controls" hx-swap="outerHTML" hx-disabled-elt="this">{{ label }}</button>{% endmacro %}
+<div id="battle-move-controls" class="battle-move-controls" data-token="{{ token.id }}" data-move-key="{{ move.key }}">
+  <p class="battle-move-controls__speed">{{ move.speed_label }}{% if move.speed_ft is not none %} <span class="muted">({{ move.source_label }})</span>{% endif %}</p>
+  {% if move.counted and move.speed_ft is not none %}<p class="battle-move-controls__left{% if move.over_ft %} is-over{% endif %}">{{ move.readout }}</p>{% endif %}
+  {% if message %}<p class="error-text" role="alert">{{ message }}</p>{% endif %}
+  <div class="battle-move-controls__row">
+    {% if move.can_undo_dm %}{{ act({"action": "annuler"}, "Undo Last Move") }}{% endif %}
+    {% if move.counted %}{{ act({"action": "rendre"}, "Give Movement Back") }}{% endif %}
+    {% if move.can_dash %}{{ act({"action": "foncer"}, move.dash_label) }}{% endif %}
+    {% if move.can_cancel_dash %}{{ act({"action": "foncer-annuler"}, "Cancel Dash") }}{% endif %}
+  </div>
+  {% if move.mode_choices %}
+  <div class="battle-move-controls__row" role="group" aria-label="Speed in use">
+    {% for value, label in move.mode_choices %}{{ act({"action": "mode", "mode": value}, label, pressed=(value == move.mode)) }}{% endfor %}
+  </div>
+  {% endif %}
+  <form class="battle-move-controls__set" hx-post="/mj/combat/{{ token.battle_id }}/pions/{{ token.id }}/mouvement" hx-target="#battle-move-controls" hx-swap="outerHTML">
+    <input type="hidden" name="action" value="vitesse">
+    <label for="battle-set-speed">Set Speed</label>
+    <select id="battle-set-speed" name="pieds">
+      <option value="">{{ "From the sheet" if token.character_id else "From the stat block" }}</option>
+      {% for feet, label in move.speed_choices %}<option value="{{ feet }}"{% if feet == token.speed_override %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn">Set</button>
+  </form>
+</div>

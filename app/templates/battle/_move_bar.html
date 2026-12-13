@@ -1,0 +1,18 @@
+{# The player's move bar: OUTSIDE the polled `#battle-view`, so a poll never touches it. app.js
+   shows it while the move mode is on and fills the hidden fields (squares of the player's window);
+   the server checks everything again. #}
+<form id="battle-move" class="battle-move-bar" data-battle-move-bar hidden hx-post="/joueur/combat/deplacement" hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="find [data-move-confirm]">
+  <input type="hidden" name="col">
+  <input type="hidden" name="row">
+  <input type="hidden" name="de_col">
+  <input type="hidden" name="de_row">
+  <input type="hidden" name="fenetre">
+  <p class="battle-move-bar__text" data-move-text aria-live="polite"></p>
+  <label class="battle-move-bar__double" data-move-double-row hidden>
+    <input type="checkbox" name="double" value="1" data-move-double> Difficult Terrain (double cost)
+  </label>
+  <div class="battle-move-bar__actions">
+    <button type="button" class="btn" data-move-cancel>Cancel</button>
+    <button type="submit" class="btn btn--primary" data-move-confirm disabled>Move Here</button>
+  </div>
+</form>

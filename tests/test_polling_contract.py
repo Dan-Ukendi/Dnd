@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_JS = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
 NOW = {"HX-Request": "true", "HX-Target": "scene-now"}
 REMOTE = {"HX-Request": "true", "HX-Target": "display-remote"}
-POLL_RE = re.compile(r'hx-trigger="every [^"]+"')
+POLL_RE = re.compile(r'hx-trigger="[^"]*\bevery [^"]+"')
 VOID = {"input", "img", "br", "hr", "meta", "link", "source", "area", "col", "embed", "wbr"}
 
 
@@ -245,9 +245,44 @@ def test_player_map_has_dimensions_and_answers_204(
     assert moved.status_code == 200 and "<html" not in moved.text
 
 
+def test_dm_board_polls_only_the_hidden_sync(
+    client: TestClient,
+    db: Session,
+    battle: Battle,  # noqa: F811
+) -> None:
+    """The grid, the panel and the tray are never swapped by a timer: a drag, a typed value and a
+    selection survive every poll."""
+    place(db, battle, {"Zilvra": (10, 10), "Troll": (12, 13)})
+    login(client, "maitre")
+    token = next(token for token in battle.tokens if token.label == "Troll")
+    page = client.get(f"/mj/combat/{battle.id}?pion={token.id}").text
+    polls = _polls(page)
+    assert len(polls) == 1 and polls[0]["attrs"]["id"] == "battle-sync"
+    assert "hidden" in polls[0]["attrs"]
+    assert {tag for tag, _ in polls[0]["inside"]} == {"span"}
+    url = _poll_url(page, "battle-sync")
+    assert client.get(url, headers={"HX-Request": "true"}).status_code == 204
+
+
+def test_player_move_bar_is_outside_the_polled_map(
+    client: TestClient,
+    db: Session,
+    battle: Battle,  # noqa: F811
+) -> None:
+    place(db, battle, {"Zilvra": (10, 10)})
+    login(client, "alice")
+    page = client.get("/joueur/combat").text
+    polls = _polls(page)
+    assert [poll["attrs"]["id"] for poll in polls] == ["battle-view"]
+    fields = ("form", "input", "select", "textarea", "details")
+    assert not any(tag in fields for tag, _ in polls[0]["inside"])
+    assert "data-battle-move-bar" in page
+
+
 def test_every_poll_in_the_templates_is_known() -> None:
     """A new `every` poll must be added here once it follows the rules above."""
     known = {
+        "battle/_dm_sync.html",
         "battle/_map_status.html",
         "battle/_player_view.html",
         "battle/new.html",

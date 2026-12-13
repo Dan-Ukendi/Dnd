@@ -3,4 +3,5 @@
 {% block session %}
 <h1 class="session-title">{{ battle.name if battle else "Map" }}</h1>
 {% include "battle/_player_view.html" %}
+{% include "battle/_move_bar.html" %}
 {% endblock %}

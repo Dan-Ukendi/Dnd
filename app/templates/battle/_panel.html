@@ -1,0 +1,12 @@
+{# Panel of the selected token. Nothing selected: an EMPTY element (no whitespace: `:empty` hides
+   it). `GET /mj/combat/{id}/pions/{tid}/fiche` answers it whole (outerHTML). #}
+<aside id="battle-panel" class="battle-panel" data-selected-token="{{ selected.id if selected else "" }}" aria-label="Selected token">{% if selected %}
+  <h2 class="battle-panel__title">{{ selected.label }}</h2>
+  {% include "battle/_move_controls.html" %}
+  {% if selected.character_id is none and not selected.defeated %}
+  <form method="post" action="/mj/combat/{{ selected.battle_id }}/pions/{{ selected.id }}/tuer" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--danger">Kill</button>
+  </form>
+  {% endif %}
+{% endif %}</aside>

@@ -1059,6 +1059,30 @@ document.addEventListener("htmx:historyRestore", () => initDice());
 
 const TOKEN_COLOR = /^#[0-9a-fA-F]{6}$/;
 
+// --- Battle board ------------------------------------------------------------------------------
+
+function tokenSquares(token) {
+  return Math.max(1, Number.parseInt(token.dataset.squares ?? "1", 10) || 1);
+}
+
+function tokenCell(token) {
+  const col = Number.parseInt(token.dataset.col, 10);
+  const row = Number.parseInt(token.dataset.row, 10);
+  return Number.isFinite(col) && Number.isFinite(row) ? { col, row } : null;
+}
+
+function setTokenCell(token, cell) {
+  if (cell) {
+    token.dataset.col = String(cell.col);
+    token.dataset.row = String(cell.row);
+  } else {
+    delete token.dataset.col;
+    delete token.dataset.row;
+  }
+}
+
+// A token is drawn at the centre of the squares it occupies; `data-col` / `data-row` is its
+// top-left square. A token being dragged follows the pointer: never touched here.
 function placeBattleTokens(root = document) {
   root.querySelectorAll("[data-battle-grid]").forEach((grid) => {
     const cols = Number.parseInt(grid.dataset.cols, 10);
@@ -1071,11 +1095,11 @@ function placeBattleTokens(root = document) {
     grid.style.setProperty("--grid-cols", String(cols));
     grid.style.setProperty("--grid-rows", String(rows));
     grid.querySelectorAll("[data-battle-token]").forEach((token) => {
-      const col = Number.parseInt(token.dataset.col, 10);
-      const row = Number.parseInt(token.dataset.row, 10);
-      if (Number.isFinite(col) && Number.isFinite(row)) {
-        token.style.left = `${((col + 0.5) / cols) * 100}%`;
-        token.style.top = `${((row + 0.5) / rows) * 100}%`;
+      const cell = tokenCell(token);
+      if (cell && !token.classList.contains("is-dragging")) {
+        const half = tokenSquares(token) / 2;
+        token.style.left = `${((cell.col + half) / cols) * 100}%`;
+        token.style.top = `${((cell.row + half) / rows) * 100}%`;
       }
     });
   });
@@ -1092,51 +1116,259 @@ function placeBattleTokens(root = document) {
   });
 }
 
-async function saveTokenFacing(board, token, facing) {
-  const body = new URLSearchParams({ facing: String(facing) });
-  try {
-    const response = await fetch(`${board.dataset.moveUrl}${token.dataset.battleToken}/orientation`, {
-      method: "POST",
-      headers: { "X-CSRF-Token": csrfToken(), "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-      credentials: "same-origin",
-    });
-    return response.ok;
-  } catch (error) {
-    return false;
-  }
-}
-
-function battleCell(grid, x, y) {
+// The square under the pointer, as the top-left square of a token `squares` wide centred on the
+// pointer and kept on the map. Null outside the grid.
+function battleCell(grid, x, y, squares = 1) {
   const rect = grid.getBoundingClientRect();
   if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
     return null;
   }
   const cols = Number.parseInt(grid.dataset.cols, 10);
   const rows = Number.parseInt(grid.dataset.rows, 10);
+  const anchor = (share, count) =>
+    Math.max(0, Math.min(count - squares, Math.round(share * count - squares / 2)));
   return {
-    col: Math.min(cols - 1, Math.floor(((x - rect.left) / rect.width) * cols)),
-    row: Math.min(rows - 1, Math.floor(((y - rect.top) / rect.height) * rows)),
+    col: anchor((x - rect.left) / rect.width, cols),
+    row: anchor((y - rect.top) / rect.height, rows),
   };
 }
 
-function resetDraggedToken(token) {
-  token.classList.remove("is-dragging");
-  ["left", "top", "width", "height"].forEach((property) => token.style.removeProperty(property));
+function isOnToken(grid, token, point) {
+  const touched = battleCell(grid, point.x, point.y);
+  const cell = tokenCell(token);
+  const squares = tokenSquares(token);
+  return Boolean(
+    touched &&
+      cell &&
+      touched.col >= cell.col &&
+      touched.col < cell.col + squares &&
+      touched.row >= cell.row &&
+      touched.row < cell.row + squares,
+  );
 }
 
-async function saveTokenCell(board, token, cell) {
-  const body = new URLSearchParams({ col: String(cell.col), row: String(cell.row) });
+function metres(squares, root) {
+  const value = squares * Number(root.dataset.squareM || 0);
+  return `${Math.round(value * 10) / 10} m`;
+}
+
+function squaresBetween(from, to) {
+  return Math.max(Math.abs(to.col - from.col), Math.abs(to.row - from.row));
+}
+
+// The reach of a token `squares` away from its cell: one rectangle (a diagonal costs the same as
+// a straight step), cut by the edges of the grid.
+function drawRange(grid, cell, squares) {
+  const range = grid.querySelector("[data-battle-range]");
+  if (!range) {
+    return;
+  }
+  const cols = Number.parseInt(grid.dataset.cols, 10);
+  const rows = Number.parseInt(grid.dataset.rows, 10);
+  const left = Math.max(0, cell.col - squares);
+  const top = Math.max(0, cell.row - squares);
+  const right = Math.min(cols, cell.col + squares + 1);
+  const bottom = Math.min(rows, cell.row + squares + 1);
+  range.style.left = `${(left / cols) * 100}%`;
+  range.style.top = `${(top / rows) * 100}%`;
+  range.style.width = `${((right - left) / cols) * 100}%`;
+  range.style.height = `${((bottom - top) / rows) * 100}%`;
+  range.hidden = false;
+}
+
+function hideRange(grid) {
+  const range = grid ? grid.querySelector("[data-battle-range]") : null;
+  if (range) {
+    range.hidden = true;
+  }
+}
+
+// The DM's board: drag a token, or select it (tap) then tap a square. Nothing is ever refused.
+// `writes` / `lastWrite` date the DM's own saves, so that an older sync answer never moves a token
+// back.
+const dmBoard = { dragging: null, dragEnd: 0, writes: 0, lastWrite: 0, syncStarted: 0 };
+
+function battleBoard() {
+  return document.querySelector("[data-battle-dm]");
+}
+
+function boardToken(board, id) {
+  return id ? board.querySelector(`[data-battle-token="${CSS.escape(String(id))}"]`) : null;
+}
+
+function selectedTokenId() {
+  return document.getElementById("battle-panel")?.dataset.selectedToken || "";
+}
+
+function isFreeMove() {
+  return Boolean(document.querySelector("[data-battle-free]")?.checked);
+}
+
+async function postToken(board, token, path, values) {
+  dmBoard.writes += 1;
   try {
-    const response = await fetch(`${board.dataset.moveUrl}${token.dataset.battleToken}`, {
+    const response = await fetch(`${board.dataset.moveUrl}${token.dataset.battleToken}${path}`, {
       method: "POST",
       headers: { "X-CSRF-Token": csrfToken(), "Content-Type": "application/x-www-form-urlencoded" },
-      body,
+      body: new URLSearchParams(values),
       credentials: "same-origin",
     });
     return response.ok;
   } catch (error) {
     return false;
+  } finally {
+    dmBoard.writes -= 1;
+    dmBoard.lastWrite = performance.now();
+  }
+}
+
+function requestBattleSync() {
+  if (window.htmx) {
+    window.htmx.trigger(document.body, "battle-sync");
+  }
+}
+
+async function turnBattleToken(board, token, step) {
+  const current = Number.parseInt(token.dataset.facing ?? "0", 10) || 0;
+  const facing = (current + step) % 8;
+  if (await postToken(board, token, "/orientation", { facing: String(facing) })) {
+    token.dataset.facing = String(facing);
+  }
+  placeBattleTokens(board);
+}
+
+// Shown at once, saved behind, put back when the save fails. The sync then brings the facing and
+// the figures.
+async function moveBattleToken(board, grid, token, cell) {
+  const before = tokenCell(token);
+  const home = token.parentElement;
+  const next = token.nextSibling;
+  if (home !== grid) {
+    grid.append(token);
+    token.id = `battle-token-${token.dataset.battleToken}`;
+  }
+  setTokenCell(token, cell);
+  placeBattleTokens(board);
+  drawSelectedRange();
+  const values = { col: String(cell.col), row: String(cell.row) };
+  if (isFreeMove()) {
+    values.libre = "1";
+  }
+  if (!(await postToken(board, token, "", values))) {
+    setTokenCell(token, before);
+    if (home !== grid) {
+      token.removeAttribute("id");
+      token.style.removeProperty("left");
+      token.style.removeProperty("top");
+      home.insertBefore(token, next);
+    }
+    placeBattleTokens(board);
+    drawSelectedRange();
+  }
+  requestBattleSync();
+}
+
+// « 6 m · 3 m left » beside the pointer while a placed token is dragged.
+function showDistance(board, grid, token, from, x, y) {
+  const label = grid.querySelector("[data-battle-distance]");
+  if (!label) {
+    return;
+  }
+  const cell = battleCell(grid, x, y, tokenSquares(token));
+  if (!cell) {
+    label.hidden = true;
+    return;
+  }
+  const distance = squaresBetween(from, cell);
+  const left = Number.parseInt(token.dataset.moveLeft ?? "", 10);
+  const counted = token.hasAttribute("data-move-counted") && Number.isFinite(left) && !isFreeMove();
+  const over = counted && distance > left;
+  let text = metres(distance, board);
+  if (over) {
+    text += ` · ${metres(distance - left, board)} over`;
+  } else if (counted) {
+    text += ` · ${metres(left - distance, board)} left`;
+  }
+  label.textContent = text;
+  label.classList.toggle("is-over", over);
+  label.style.left = `${x}px`;
+  label.style.top = `${y}px`;
+  label.hidden = false;
+}
+
+function showTokenRange(grid, token) {
+  const cell = tokenCell(token);
+  const left = Number.parseInt(token.dataset.moveLeft ?? "", 10);
+  if (cell && token.parentElement === grid && Number.isFinite(left)) {
+    drawRange(grid, cell, left);
+  } else {
+    hideRange(grid);
+  }
+}
+
+function drawSelectedRange() {
+  const board = battleBoard();
+  const grid = board ? board.querySelector("[data-battle-grid]") : null;
+  if (!grid || dmBoard.dragging) {
+    return;
+  }
+  const token = boardToken(board, selectedTokenId());
+  if (token) {
+    showTokenRange(grid, token);
+  } else {
+    hideRange(grid);
+  }
+}
+
+// One selection: `#battle-panel[data-selected-token]` says which token; this marks it on the map
+// and in the tray and draws its reach.
+function markSelectedToken() {
+  const board = battleBoard();
+  if (!board) {
+    return;
+  }
+  const id = selectedTokenId();
+  board.querySelectorAll("[data-battle-token]").forEach((token) => {
+    if (id && token.dataset.battleToken === id) {
+      token.setAttribute("aria-pressed", "true");
+    } else {
+      token.removeAttribute("aria-pressed");
+    }
+  });
+  board.querySelectorAll("[data-token-row]").forEach((row) => {
+    row.classList.toggle("is-selected", Boolean(id) && row.dataset.tokenRow === id);
+  });
+  drawSelectedRange();
+}
+
+function setSelectionUrl(id) {
+  const url = new URL(window.location.href);
+  if (id) {
+    url.searchParams.set("pion", id);
+  } else {
+    url.searchParams.delete("pion");
+  }
+  window.history.replaceState(window.history.state, "", url);
+}
+
+function selectBattleToken(id) {
+  const board = battleBoard();
+  const panel = document.getElementById("battle-panel");
+  if (!board || !panel) {
+    return;
+  }
+  setSelectionUrl(id);
+  if (!id) {
+    panel.replaceChildren();
+    panel.dataset.selectedToken = "";
+    markSelectedToken();
+    return;
+  }
+  if (window.htmx) {
+    window.htmx.ajax("GET", `${board.dataset.panelUrl}${id}/fiche`, {
+      target: "#battle-panel",
+      swap: "outerHTML",
+    });
   }
 }
 
@@ -1144,63 +1376,412 @@ document.addEventListener("pointerdown", (event) => {
   const token = event.target instanceof Element ? event.target.closest("[data-battle-dm] [data-battle-token]") : null;
   const board = token ? token.closest("[data-battle-dm]") : null;
   const grid = board ? board.querySelector("[data-battle-grid]") : null;
-  if (!token || !grid || event.button !== 0) {
+  if (!token || !grid || event.button !== 0 || dmBoard.dragging) {
     return;
   }
   event.preventDefault();
   const start = { x: event.clientX, y: event.clientY };
+  const pointer = { x: start.x, y: start.y, frame: 0 };
+  const from = token.parentElement === grid ? tokenCell(token) : null;
   const size = token.getBoundingClientRect();
   token.style.width = `${size.width}px`;
   token.style.height = `${size.height}px`;
+  token.style.left = `${start.x}px`;
+  token.style.top = `${start.y}px`;
   token.classList.add("is-dragging");
+  dmBoard.dragging = token;
+  if (from) {
+    showTokenRange(grid, token);
+  }
   const follow = (moveEvent) => {
-    token.style.left = `${moveEvent.clientX}px`;
-    token.style.top = `${moveEvent.clientY}px`;
+    pointer.x = moveEvent.clientX;
+    pointer.y = moveEvent.clientY;
+    token.style.left = `${pointer.x}px`;
+    token.style.top = `${pointer.y}px`;
+    if (from && !pointer.frame) {
+      pointer.frame = window.requestAnimationFrame(() => {
+        pointer.frame = 0;
+        if (dmBoard.dragging === token) {
+          showDistance(board, grid, token, from, pointer.x, pointer.y);
+        }
+      });
+    }
   };
-  follow(event);
+  const finish = (endEvent) => {
+    token.removeEventListener("pointermove", follow);
+    token.removeEventListener("pointerup", finish);
+    token.removeEventListener("pointercancel", finish);
+    token.classList.remove("is-dragging");
+    ["left", "top", "width", "height"].forEach((property) => token.style.removeProperty(property));
+    dmBoard.dragging = null;
+    dmBoard.dragEnd = performance.now();
+    const label = grid.querySelector("[data-battle-distance]");
+    if (label) {
+      label.hidden = true;
+    }
+    placeBattleTokens(board);
+    drawSelectedRange();
+    if (endEvent.type === "pointercancel") {
+      return;
+    }
+    const moved = Math.hypot(endEvent.clientX - start.x, endEvent.clientY - start.y) > 4;
+    if (!moved && from) {
+      // A phone gives a tap beside a token to that token: the square really touched decides.
+      const selected = boardToken(board, selectedTokenId());
+      if (selected && !isOnToken(grid, token, start)) {
+        const square = battleCell(grid, start.x, start.y, tokenSquares(selected));
+        if (square) {
+          moveBattleToken(board, grid, selected, square);
+        }
+      } else if (selectedTokenId() === token.dataset.battleToken) {
+        turnBattleToken(board, token, endEvent.shiftKey ? 7 : 1);
+      } else {
+        selectBattleToken(token.dataset.battleToken);
+      }
+      return;
+    }
+    const cell = battleCell(grid, endEvent.clientX, endEvent.clientY, tokenSquares(token));
+    if (cell) {
+      moveBattleToken(board, grid, token, cell);
+    }
+  };
   token.setPointerCapture(event.pointerId);
   token.addEventListener("pointermove", follow);
-  token.addEventListener(
-    "pointercancel",
-    () => {
-      token.removeEventListener("pointermove", follow);
-      resetDraggedToken(token);
-      placeBattleTokens(board);
-    },
-    { once: true },
+  token.addEventListener("pointerup", finish);
+  token.addEventListener("pointercancel", finish);
+});
+
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const board = target ? target.closest("[data-battle-dm]") : null;
+  if (!board) {
+    return;
+  }
+  const name = target.closest("[data-token-select]");
+  if (name) {
+    const id = name.dataset.tokenSelect;
+    selectBattleToken(id === selectedTokenId() ? "" : id);
+    return;
+  }
+  const token = target.closest("[data-battle-token]");
+  if (token) {
+    if (event.detail === 0) {
+      selectBattleToken(token.dataset.battleToken); // Enter or Space on a focused token
+    }
+    return;
+  }
+  // A tap on a square of the map itself: the selected token goes there (the phone way).
+  if (target.matches("[data-battle-grid]") && performance.now() - dmBoard.dragEnd > 80) {
+    const selected = boardToken(board, selectedTokenId());
+    const cell = selected ? battleCell(target, event.clientX, event.clientY, tokenSquares(selected)) : null;
+    if (cell) {
+      moveBattleToken(board, target, selected, cell);
+    }
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  const typing = event.target instanceof Element && event.target.matches("input, select, textarea");
+  if (event.key === "Escape" && !typing && battleBoard() && selectedTokenId()) {
+    selectBattleToken("");
+  }
+});
+
+// The board's sync: the hidden `#battle-sync` polls every 3 s and is copied onto the tokens. The
+// grid itself is never swapped, so a drag is never cut.
+function hasFocusedField(root) {
+  const focused = document.activeElement;
+  return (
+    focused instanceof Element &&
+    root.contains(focused) &&
+    focused.matches('input:not([type="checkbox"]), select, textarea')
   );
-  token.addEventListener(
-    "pointerup",
-    async (upEvent) => {
-      token.removeEventListener("pointermove", follow);
-      resetDraggedToken(token);
-      const moved = Math.hypot(upEvent.clientX - start.x, upEvent.clientY - start.y) > 4;
-      if (!moved && token.parentElement === grid) {
-        const current = Number.parseInt(token.dataset.facing ?? "0", 10) || 0;
-        const facing = (current + (upEvent.shiftKey ? 7 : 1)) % 8;
-        if (await saveTokenFacing(board, token, facing)) {
-          token.dataset.facing = String(facing);
-        }
-        placeBattleTokens(board);
-        return;
+}
+
+// An answer that left the server before the DM's last save: the next one is right.
+function syncIsStale() {
+  return dmBoard.writes > 0 || dmBoard.syncStarted < dmBoard.lastWrite;
+}
+
+function applyBattleSync() {
+  if (syncIsStale()) {
+    return;
+  }
+  const board = battleBoard();
+  const sync = document.getElementById("battle-sync");
+  const grid = board ? board.querySelector("[data-battle-grid]") : null;
+  if (!sync || !grid) {
+    return;
+  }
+  const states = new Map();
+  sync.querySelectorAll("[data-token-state]").forEach((state) => states.set(state.dataset.tokenState, state));
+  let outOfStep = sync.dataset.round !== board.dataset.round || sync.dataset.paused !== board.dataset.paused;
+  grid.querySelectorAll("[data-battle-token]").forEach((token) => {
+    const state = states.get(token.dataset.battleToken);
+    if (token !== dmBoard.dragging && (!state || !tokenCell(state))) {
+      outOfStep = true;
+    }
+  });
+  states.forEach((state, id) => {
+    board.querySelectorAll(`[data-move-readout="${id}"]`).forEach((readout) => {
+      readout.textContent = state.dataset.readout;
+      readout.classList.toggle("is-over", state.hasAttribute("data-over"));
+    });
+    const token = boardToken(board, id);
+    const cell = tokenCell(state);
+    const onMap = token !== null && token.parentElement === grid;
+    if (cell && !onMap && (token === null || token !== dmBoard.dragging)) {
+      outOfStep = true;
+    }
+    if (!token) {
+      return;
+    }
+    ["moveLeft", "moveBudget", "moveCounted"].forEach((key) => {
+      if (key in state.dataset) {
+        token.dataset[key] = state.dataset[key];
+      } else {
+        delete token.dataset[key];
       }
-      const cell = battleCell(grid, upEvent.clientX, upEvent.clientY);
-      if (cell && (await saveTokenCell(board, token, cell))) {
-        if (token.parentElement !== grid) {
-          token.parentElement.removeChild(token);
-          grid.append(token);
-        }
-        token.dataset.col = String(cell.col);
-        token.dataset.row = String(cell.row);
-      }
-      placeBattleTokens(board);
-    },
-    { once: true },
+    });
+    if (token === dmBoard.dragging || !onMap || !cell) {
+      return;
+    }
+    setTokenCell(token, cell);
+    if ("facing" in state.dataset) {
+      token.dataset.facing = state.dataset.facing;
+    } else {
+      delete token.dataset.facing;
+    }
+  });
+  // Another screen added, removed, defeated or reset something, or changed the round: start again
+  // from the page, but never under the DM's hand (the next sync tries again).
+  if (outOfStep && !dmBoard.dragging && !hasFocusedField(document)) {
+    window.location.reload();
+    return;
+  }
+  placeBattleTokens(board);
+  drawSelectedRange();
+  const controls = document.getElementById("battle-move-controls");
+  const state = controls ? states.get(controls.dataset.token) : null;
+  if (state && window.htmx && state.dataset.moveKey !== controls.dataset.moveKey && !hasFocusedField(controls)) {
+    window.htmx.ajax("GET", `${board.dataset.panelUrl}${controls.dataset.token}/mouvement`, {
+      target: "#battle-move-controls",
+      swap: "outerHTML",
+    });
+  }
+}
+
+document.addEventListener("htmx:beforeRequest", (event) => {
+  if (event.detail.elt?.id === "battle-sync") {
+    dmBoard.syncStarted = performance.now();
+  }
+});
+
+document.addEventListener("htmx:beforeSwap", (event) => {
+  if (event.detail.target?.id === "battle-sync" && syncIsStale()) {
+    event.detail.shouldSwap = false;
+  }
+});
+
+// The player's own move (`[data-battle-player]`): Move tints the reach, a tap on a square drops a
+// ghost, Move Here sends it. Never a drag: the page keeps scrolling under the thumb. The server
+// decides (`movement.player_move`); this only guides the thumb, from the data of the own token and
+// the tokens already in view.
+const playerMove = { on: false, cell: null, stamp: "" };
+
+function playerBoard() {
+  const view = document.querySelector("[data-battle-player][data-window]");
+  const bar = document.querySelector("[data-battle-move-bar]");
+  const grid = view ? view.querySelector("[data-battle-grid]") : null;
+  const own = grid ? grid.querySelector("[data-self]") : null;
+  if (!bar || !own) {
+    return null;
+  }
+  const left = Number.parseInt(view.dataset.moveLeft ?? "0", 10) || 0;
+  const counted = view.hasAttribute("data-move-counted");
+  const double = counted && bar.querySelector("[data-move-double]").checked;
+  return { view, bar, grid, own, from: tokenCell(own), left, counted, double };
+}
+
+function playerStamp(board) {
+  const data = board.view.dataset;
+  return [data.window, data.selfCol, data.selfRow, board.left, board.counted].join("|");
+}
+
+function squareIsTaken(board, cell) {
+  const size = tokenSquares(board.own);
+  return Array.from(board.grid.querySelectorAll("[data-battle-token]")).some((token) => {
+    const other = token === board.own ? null : tokenCell(token);
+    const otherSize = tokenSquares(token);
+    return (
+      other !== null &&
+      cell.col < other.col + otherSize &&
+      other.col < cell.col + size &&
+      cell.row < other.row + otherSize &&
+      other.row < cell.row + size
+    );
+  });
+}
+
+function rangeIsCut(board, reach) {
+  const cols = Number.parseInt(board.grid.dataset.cols, 10);
+  const rows = Number.parseInt(board.grid.dataset.rows, 10);
+  const edges = board.view.dataset.mapEdge || "";
+  const { col, row } = board.from;
+  return (
+    (row - reach < 0 && !edges.includes("n")) ||
+    (col + reach >= cols && !edges.includes("e")) ||
+    (row + reach >= rows && !edges.includes("s")) ||
+    (col - reach < 0 && !edges.includes("w"))
   );
+}
+
+function moveText(board, squares, cost, taken) {
+  const { view, left, counted, double } = board;
+  if (taken) {
+    return "That square is occupied.";
+  }
+  if (cost > left) {
+    return counted
+      ? `Too far: ${metres(cost, view)}, you have ${metres(left, view)} left.`
+      : `Too far: ${metres(cost, view)}, at most ${metres(left, view)} per move.`;
+  }
+  const costs = double ? ` (costs ${metres(cost, view)})` : "";
+  const after = counted ? ` · ${metres(left - cost, view)} left after` : "";
+  return `Move ${metres(squares, view)}${costs}${after}`;
+}
+
+function renderPlayerMove() {
+  const bar = document.querySelector("[data-battle-move-bar]");
+  if (!bar) {
+    return;
+  }
+  const board = playerBoard();
+  if (!board || !board.left) {
+    playerMove.on = false;
+  }
+  if (!playerMove.on) {
+    playerMove.cell = null;
+    bar.hidden = true;
+  }
+  if (!board) {
+    return;
+  }
+  const { view, grid, own, from, left, counted, double } = board;
+  const { on, cell } = playerMove;
+  const ghost = grid.querySelector("[data-battle-ghost]");
+  const cut = view.querySelector("[data-move-cut]");
+  const toggle = view.querySelector("[data-move-toggle]");
+  if (toggle) {
+    toggle.textContent = on ? "Done" : "Move";
+    toggle.setAttribute("aria-pressed", String(on));
+  }
+  view.classList.toggle("is-moving", on);
+  ghost.hidden = !cell;
+  if (!on) {
+    hideRange(grid);
+    cut.hidden = true;
+    return;
+  }
+  const reach = double ? Math.floor(left / 2) : left;
+  drawRange(grid, from, reach);
+  cut.hidden = !rangeIsCut(board, reach);
+  bar.querySelector("[data-move-double-row]").hidden = !counted;
+  bar.hidden = false;
+  const text = bar.querySelector("[data-move-text]");
+  const confirm = bar.querySelector("[data-move-confirm]");
+  if (!cell) {
+    text.textContent = "Tap a highlighted square.";
+    confirm.disabled = true;
+    return;
+  }
+  const squares = squaresBetween(from, cell);
+  const cost = squares * (double ? 2 : 1);
+  const taken = squareIsTaken(board, cell);
+  const legal = cost <= left && !taken;
+  text.textContent = moveText(board, squares, cost, taken);
+  const half = tokenSquares(own) / 2;
+  ghost.style.left = `${((cell.col + half) / Number(grid.dataset.cols)) * 100}%`;
+  ghost.style.top = `${((cell.row + half) / Number(grid.dataset.rows)) * 100}%`;
+  ghost.style.setProperty("--squares", String(tokenSquares(own)));
+  ghost.classList.toggle("is-illegal", !legal);
+  confirm.disabled = !legal;
+  const fields = { col: cell.col, row: cell.row, de_col: from.col, de_row: from.row, fenetre: view.dataset.window };
+  Object.entries(fields).forEach(([name, value]) => {
+    bar.elements.namedItem(name).value = String(value);
+  });
+}
+
+// After a swap of the map: the same own token with the same movement keeps the ghost, anything
+// else drops it (and stays in move mode while movement is left, ready for the next leg).
+function refreshPlayerMove() {
+  const board = playerBoard();
+  const stamp = board ? playerStamp(board) : "";
+  if (stamp !== playerMove.stamp) {
+    playerMove.stamp = stamp;
+    playerMove.cell = null;
+    const double = document.querySelector("[data-move-double]");
+    if (double) {
+      double.checked = false;
+    }
+  }
+  renderPlayerMove();
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const board = target ? playerBoard() : null;
+  if (!board) {
+    return;
+  }
+  if (target.closest("[data-move-toggle]")) {
+    playerMove.on = !playerMove.on;
+    renderPlayerMove();
+    return;
+  }
+  if (target.closest("[data-move-cancel]")) {
+    playerMove.on = playerMove.cell !== null; // first the ghost, then the mode
+    playerMove.cell = null;
+    renderPlayerMove();
+    return;
+  }
+  if (target.closest("[data-battle-grid]") !== board.grid) {
+    return;
+  }
+  if (!playerMove.on) {
+    if (target.closest("[data-self]")) {
+      playerMove.on = true;
+      renderPlayerMove();
+    }
+    return;
+  }
+  const cell = battleCell(board.grid, event.clientX, event.clientY, tokenSquares(board.own));
+  if (cell && squaresBetween(board.from, cell) > 0) {
+    playerMove.cell = cell;
+    renderPlayerMove();
+  }
+});
+
+document.addEventListener("change", (event) => {
+  if (event.target instanceof Element && event.target.matches("[data-move-double]")) {
+    renderPlayerMove();
+  }
 });
 
 placeBattleTokens();
-document.addEventListener("htmx:afterSettle", () => placeBattleTokens());
+markSelectedToken();
+refreshPlayerMove();
+document.addEventListener("htmx:afterSettle", (event) => {
+  placeBattleTokens();
+  const target = event.detail.target?.id;
+  if (target === "battle-view") {
+    refreshPlayerMove();
+  } else if (target === "battle-sync") {
+    applyBattleSync();
+  } else if (target === "battle-panel") {
+    markSelectedToken();
+  }
+});
 window.addEventListener("resize", () => placeBattleTokens());
 document.addEventListener("load", (event) => {
   if (event.target instanceof HTMLImageElement && event.target.closest(".battle-map")) {

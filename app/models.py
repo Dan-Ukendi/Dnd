@@ -1313,6 +1313,7 @@ class BattleMap(Base):
 
 class Battle(Base):
     __tablename__ = "battles"
+    __table_args__ = (CheckConstraint("round_number >= 0", name="ck_battles_round_number"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
@@ -1323,6 +1324,9 @@ class Battle(Base):
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 0056 (`services/movement.py`): 0 = free movement, 1 and more = rounds.
+    round_number: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    moves_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
@@ -1353,6 +1357,15 @@ class BattleToken(Base):
         CheckConstraint(
             "facing IS NULL OR (facing >= 0 AND facing < 8)", name="ck_battle_tokens_facing"
         ),
+        CheckConstraint("dashes >= 0 AND dashes <= 2", name="ck_battle_tokens_dashes"),
+        CheckConstraint(
+            "move_mode IN ('', 'Burrow', 'Climb', 'Fly', 'Swim')",
+            name="ck_battle_tokens_move_mode",
+        ),
+        CheckConstraint(
+            "speed_override IS NULL OR (speed_override >= 0 AND speed_override <= 600)",
+            name="ck_battle_tokens_speed_override",
+        ),
         UniqueConstraint("battle_id", "label", name="uq_battle_tokens_label"),
     )
 
@@ -1369,6 +1382,13 @@ class BattleToken(Base):
     facing: Mapped[int | None] = mapped_column(Integer)
     defeated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # 0056, one round's movement (`services/movement.py` is the only writer). `trail`: the legs,
+    # oldest first, {"c", "r", "f": where the token stood, "ft": cost, "by": "p" | "d"}; always
+    # assign a new list. `move_mode` "" = the plain Speed. `speed_override`: the DM's Set Speed.
+    trail: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    dashes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    move_mode: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    speed_override: Mapped[int | None] = mapped_column(Integer)
 
     battle: Mapped[Battle] = relationship(back_populates="tokens")
     character: Mapped[Character | None] = relationship()

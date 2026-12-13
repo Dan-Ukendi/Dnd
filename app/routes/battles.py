@@ -1,4 +1,6 @@
 import hashlib
+import json
+from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
@@ -8,6 +10,7 @@ from sqlalchemy import select
 from app.deps import CurrentDm, CurrentPlayer, DbSession
 from app.models import Battle, BattleMap, BattleToken, Character, Place, User
 from app.services import battle_maps as maps
+from app.services import movement
 from app.services import scene_images as scenes
 from app.services.battle_maps import MapOptions, MapRequest, run_map_job
 from app.services.battles import (
@@ -27,14 +30,15 @@ from app.services.battles import (
     list_battles,
     list_maps,
     missing_characters,
-    move_token,
     player_token,
     player_window,
     resume_battle,
     shown_enemy_types,
     visible_tokens,
 )
+from app.services.movement import MoveError
 from app.services.scene_images import SceneGenerationError
+from app.services.units import feet_to_metres
 from app.templating import flash, is_htmx, render
 
 dm_router = APIRouter(prefix="/mj/combat")
@@ -46,6 +50,30 @@ PLACES_TARGET = "scene-places"
 MAP_TARGET = "battle-map-status"
 PENDING_TARGET = "battle-map-pending"
 STALE_MESSAGE = "This map took too long and was abandoned."
+SQUARE_M = f"{feet_to_metres(movement.SQUARE_FT):g}"
+# About the player's own token only: nothing here may hint at what the player cannot see.
+MOVE_ERROR_MESSAGES = {
+    "stale": "The map changed. Look again and retry.",
+    "paused": "The DM has paused movement.",
+    "no_speed": "Your Speed is not on your sheet: ask the DM.",
+    "no_movement": "No movement left this round.",
+    "too_far": "Too far for the movement you have left.",
+    "occupied": "That square is occupied.",
+    "outside": "Pick a square of the map in view.",
+    "not_placed": "Your character is not on the map.",
+    "nothing_to_undo": "Nothing to undo.",
+    "not_yours": "The DM moved your character: nothing to undo.",
+    "dash_limit": "Dash is already used twice this turn.",
+    "dash_spent": "That Dash is already spent.",
+    "bad_value": "Not possible now.",
+}
+DM_MOVE_ERROR_MESSAGES = {
+    "nothing_to_undo": "Nothing to undo.",
+    "no_speed": "Set a Speed first.",
+    "dash_limit": "Dash is already used twice this turn.",
+    "dash_spent": "That Dash is already spent.",
+    "bad_value": "Not possible.",
+}
 
 
 def _image_response(request: Request, data: bytes, media_type: str, etag: str) -> Response:
@@ -62,9 +90,60 @@ def _battle(db: DbSession, battle_id: int) -> Battle:
     return battle
 
 
-def _board(request: Request, db: DbSession, battle: Battle | None) -> Response:
+def _token(db: DbSession, battle_id: int, token_id: int) -> BattleToken:
+    token = db.get(BattleToken, token_id)
+    if token is None or token.battle_id != battle_id:
+        raise HTTPException(status_code=404)
+    return token
+
+
+def _controls(db: DbSession, token: BattleToken | None, message: str = "") -> dict[str, object]:
+    """Context of `battle/_move_controls.html` (the movement part of the selected token's panel)."""
+    if token is None:
+        return {"token": None, "move": None, "message": ""}
+    state = movement.move_state(token.battle, token, movement.token_speeds(db, token))
+    return {"token": token, "move": state, "message": message}
+
+
+def _sync(db: DbSession, battle: Battle) -> dict[str, object]:
+    """Context of `battle/_dm_sync.html`: every token's cell and movement, and their digest."""
+    states = movement.dm_states(db, battle)
+    return {
+        "battle": battle,
+        "states": states,
+        "state_of": {state.id: state for state in states},
+        "sync_key": movement.dm_sync_key(battle, states),
+    }
+
+
+def _selected_id(pion: str) -> int | None:
+    return int(pion) if pion.isascii() and pion.isdigit() else None
+
+
+def _feet(value: str) -> int | None:
+    """Set Speed: empty = back to the sheet or the stat block."""
+    if not value:
+        return None
+    if not (value.isascii() and value.isdigit()):
+        raise MoveError("bad_value")
+    return int(value)
+
+
+def _board(
+    request: Request, db: DbSession, battle: Battle | None, selected_id: int | None = None
+) -> Response:
     active = active_battle(db)
+    movement_context: dict[str, object] = {}
+    if battle is not None:
+        selected = next((token for token in battle.tokens if token.id == selected_id), None)
+        movement_context = {
+            **_sync(db, battle),
+            **_controls(db, selected),
+            "selected": selected,
+            "square_m": SQUARE_M,
+        }
     context = {
+        **movement_context,
         "battle": battle,
         "battles": list_battles(db),
         "active_id": active.id if active else None,
@@ -76,8 +155,8 @@ def _board(request: Request, db: DbSession, battle: Battle | None) -> Response:
 
 
 @dm_router.get("")
-def dm_battle(request: Request, db: DbSession, dm: CurrentDm) -> Response:
-    return _board(request, db, active_battle(db))
+def dm_battle(request: Request, db: DbSession, dm: CurrentDm, pion: str = "") -> Response:
+    return _board(request, db, active_battle(db), _selected_id(pion))
 
 
 @dm_router.get("/nouveau")
@@ -369,8 +448,54 @@ def dm_map_thumbnail(request: Request, map_id: int, db: DbSession, dm: CurrentDm
 
 
 @dm_router.get("/{battle_id}")
-def dm_battle_page(request: Request, battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
-    return _board(request, db, _battle(db, battle_id))
+def dm_battle_page(
+    request: Request, battle_id: int, db: DbSession, dm: CurrentDm, pion: str = ""
+) -> Response:
+    return _board(request, db, _battle(db, battle_id), _selected_id(pion))
+
+
+@dm_router.get("/{battle_id}/etat")
+def dm_battle_state(
+    request: Request, battle_id: int, db: DbSession, dm: CurrentDm, vue: str = ""
+) -> Response:
+    """The board's poll: 204 while no token moved; app.js applies the answer to the tokens."""
+    context = _sync(db, _battle(db, battle_id))
+    if vue == context["sync_key"]:
+        return Response(status_code=204)
+    return render(request, "battle/_dm_sync.html", context)
+
+
+@dm_router.post("/{battle_id}/tour")
+def dm_round(
+    battle_id: int,
+    action: Annotated[str, Form(max_length=20)],
+    db: DbSession,
+    dm: CurrentDm,
+) -> Response:
+    """Start, advance or end the rounds: every token gets its whole movement back."""
+    battle = _battle(db, battle_id)
+    actions = {
+        "commencer": movement.start_rounds,
+        "suivant": movement.next_round,
+        "arreter": movement.end_rounds,
+    }
+    if action not in actions:
+        raise HTTPException(status_code=400)
+    actions[action](db, battle)
+    db.commit()
+    return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
+
+
+@dm_router.post("/{battle_id}/pause")
+def dm_pause_players(
+    battle_id: int,
+    valeur: Annotated[str, Form(max_length=5)],
+    db: DbSession,
+    dm: CurrentDm,
+) -> Response:
+    movement.set_paused(db, _battle(db, battle_id), valeur == "1")
+    db.commit()
+    return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
 
 
 @dm_router.get("/{battle_id}/carte")
@@ -391,16 +516,72 @@ def dm_move_token(
     row: Annotated[int, Form()],
     db: DbSession,
     dm: CurrentDm,
+    libre: Annotated[str, Form(max_length=5)] = "",
 ) -> Response:
-    token = db.get(BattleToken, token_id)
-    if token is None or token.battle_id != battle_id or token.defeated:
-        raise HTTPException(status_code=404)
+    token = _token(db, battle_id, token_id)
     try:
-        move_token(token, col, row)
+        movement.dm_move(db, token, col, row, free=libre == "1")
+    except MoveError as exc:  # defeated
+        raise HTTPException(status_code=404) from exc
     except BattleError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     db.commit()
     return Response(status_code=204)
+
+
+@dm_router.get("/{battle_id}/pions/{token_id}/fiche")
+def dm_token_panel(
+    request: Request, battle_id: int, token_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    """The panel of the selected token (`#battle-panel`)."""
+    token = _token(db, battle_id, token_id)
+    return render(request, "battle/_panel.html", {"selected": token, **_controls(db, token)})
+
+
+@dm_router.get("/{battle_id}/pions/{token_id}/mouvement")
+def dm_token_movement(
+    request: Request, battle_id: int, token_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    token = _token(db, battle_id, token_id)
+    return render(request, "battle/_move_controls.html", _controls(db, token))
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/mouvement")
+def dm_change_movement(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    action: Annotated[str, Form(max_length=20)],
+    db: DbSession,
+    dm: CurrentDm,
+    mode: Annotated[str, Form(max_length=10)] = "",
+    pieds: Annotated[str, Form(max_length=10)] = "",
+) -> Response:
+    """The movement controls: undo, give back, Dash, speed mode, Set Speed."""
+    token = _token(db, battle_id, token_id)
+    actions: dict[str, Callable[[], None]] = {
+        "annuler": lambda: movement.dm_undo(db, token),
+        "rendre": lambda: movement.dm_give_back(db, token),
+        "foncer": lambda: movement.dm_dash(db, token),
+        "foncer-annuler": lambda: movement.dm_dash(db, token, cancel=True),
+        "mode": lambda: movement.dm_set_mode(db, token, mode),
+        "vitesse": lambda: movement.dm_set_speed(db, token, _feet(pieds)),
+    }
+    if action not in actions:
+        raise HTTPException(status_code=400)
+    message = ""
+    try:
+        actions[action]()
+        db.commit()
+    except MoveError as exc:
+        db.rollback()
+        message = DM_MOVE_ERROR_MESSAGES.get(exc.code, DM_MOVE_ERROR_MESSAGES["bad_value"])
+    return render(
+        request,
+        "battle/_move_controls.html",
+        _controls(db, token, message),
+        headers={"HX-Trigger": "battle-sync"},
+    )
 
 
 @dm_router.post("/{battle_id}/pions/{token_id}/orientation", status_code=204)
@@ -430,6 +611,7 @@ def dm_kill_token(battle_id: int, token_id: int, db: DbSession, dm: CurrentDm) -
     token.row = None
     token.facing = None
     token.defeated = True
+    movement.clear_token(token)
     db.commit()
     return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
 
@@ -454,6 +636,7 @@ def dm_add_guest(
 @dm_router.post("/{battle_id}/reinitialiser")
 def dm_reset_battle(battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
     battle = _battle(db, battle_id)
+    movement.reset_movement(db, battle)
     for token in battle.tokens:
         token.col = None
         token.row = None
@@ -480,17 +663,32 @@ def dm_resume_battle(battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
 def _player_view(db: DbSession, player: User) -> dict[str, object]:
     token = player_token(db, player)
     if token is None:
-        return {"token": None, "view_key": _player_view_key(None, None, None, [])}
+        return {"token": None, "view_key": _player_view_key(None, None, None, [], None)}
     battle = token.battle
     window = player_window(battle, token)
     tokens = visible_tokens(battle, window) if window is not None else []
+    move = movement.player_move_view(db, battle, token) if window is not None else None
     return {
         "token": token,
         "battle": battle,
         "window": window,
         "tokens": tokens,
-        "view_key": _player_view_key(battle, token, window, tokens),
+        "move": move,
+        "map_edges": _map_edges(battle, window) if window is not None else "",
+        "square_m": SQUARE_M,
+        "view_key": _player_view_key(battle, token, window, tokens, move),
     }
+
+
+def _map_edges(battle: Battle, window: Window) -> str:
+    """Which sides of the player's window are the real edge of the map (`n`, `e`, `s`, `w`)."""
+    sides = {
+        "n": window.row == 0,
+        "e": window.col + window.cols == battle.cols,
+        "s": window.row + window.rows == battle.rows,
+        "w": window.col == 0,
+    }
+    return "".join(side for side, at_edge in sides.items() if at_edge)
 
 
 def _player_view_key(
@@ -498,8 +696,10 @@ def _player_view_key(
     token: BattleToken | None,
     window: Window | None,
     tokens: list[BattleToken],
+    move: movement.PlayerMoveView | None,
 ) -> str:
-    """Digest of everything the player's map shows (window, picture, grid, tokens in view)."""
+    """Digest of everything the player's map shows (window, picture, grid, tokens in view, the
+    movement of the player's own token)."""
     parts: tuple[object, ...] = ("none",)
     if battle is not None and token is not None:
         parts = (
@@ -515,6 +715,7 @@ def _player_view_key(
                     other.character_id,
                     other.color,
                     other.size,
+                    movement.squares_of(other.size),
                     other.col,
                     other.row,
                     other.facing,
@@ -522,6 +723,7 @@ def _player_view_key(
                 )
                 for other in tokens
             ),
+            move.key if move is not None else None,
         )
     return hashlib.sha256(repr(parts).encode("utf-8")).hexdigest()[:16]
 
@@ -548,6 +750,79 @@ def player_battle_view(
     if vue and vue == context["view_key"]:
         return Response(status_code=204)
     return render(request, "battle/_player_view.html", context)
+
+
+def _player_action(
+    request: Request, db: DbSession, player: User, action: Callable[[], object]
+) -> Response:
+    """Run one movement action of the player and answer the fresh map. A refusal is a 200 too:
+    htmx swaps it, so the page is in step again, and the toast says why."""
+    headers = {}
+    try:
+        action()
+        db.commit()
+    except MoveError as exc:
+        db.rollback()
+        message = {"text": MOVE_ERROR_MESSAGES[exc.code], "kind": "error"}
+        headers["HX-Trigger"] = json.dumps({"play-message": message})
+    return render(request, "battle/_player_view.html", _player_view(db, player), headers=headers)
+
+
+@player_router.post("/deplacement")
+def player_move_token(
+    request: Request,
+    db: DbSession,
+    player: CurrentPlayer,
+    col: Annotated[int, Form()],
+    row: Annotated[int, Form()],
+    de_col: Annotated[int, Form()],
+    de_row: Annotated[int, Form()],
+    fenetre: Annotated[str, Form(max_length=40)],
+    double: Annotated[str, Form(max_length=5)] = "",
+) -> Response:
+    """One leg of the player's own token; every cell is relative to the window they see."""
+    return _player_action(
+        request,
+        db,
+        player,
+        lambda: movement.player_move(
+            db,
+            player,
+            col=col,
+            row=row,
+            window_key=fenetre,
+            from_col=de_col,
+            from_row=de_row,
+            double=double == "1",
+        ),
+    )
+
+
+@player_router.post("/deplacement/annuler")
+def player_undo_move(request: Request, db: DbSession, player: CurrentPlayer) -> Response:
+    return _player_action(request, db, player, lambda: movement.player_undo(db, player))
+
+
+@player_router.post("/foncer")
+def player_dash(
+    request: Request,
+    db: DbSession,
+    player: CurrentPlayer,
+    annuler: Annotated[str, Form(max_length=5)] = "",
+) -> Response:
+    return _player_action(
+        request, db, player, lambda: movement.player_dash(db, player, cancel=annuler == "1")
+    )
+
+
+@player_router.post("/vitesse")
+def player_speed_mode(
+    request: Request,
+    db: DbSession,
+    player: CurrentPlayer,
+    mode: Annotated[str, Form(max_length=10)] = "",
+) -> Response:
+    return _player_action(request, db, player, lambda: movement.player_set_mode(db, player, mode))
 
 
 @player_router.get("/carte")

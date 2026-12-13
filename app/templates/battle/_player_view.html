@@ -1,8 +1,10 @@
 {% from "components/ui.html" import empty_state %}
 {# Polled every 3 s with the key of what it shows (`?vue=`): 204 while nothing moved. The
    picture carries width and height (squares of the window), so its box keeps its height while
-   a new window loads. #}
-<div id="battle-view" class="battle-view" hx-get="/joueur/combat/vue?vue={{ view_key }}" hx-trigger="every 3s" hx-swap="outerHTML">
+   a new window loads. The data-* attributes describe the player's OWN token only: app.js draws the
+   reach from them (`[data-battle-player]`), the server decides every move. No form, field or fold
+   in here: the move bar is outside (`_move_bar.html`). #}
+<div id="battle-view" class="battle-view" data-battle-player{% if window %} data-window="{{ window.key }}" data-self-col="{{ token.col - window.col }}" data-self-row="{{ token.row - window.row }}" data-square-m="{{ square_m }}" data-map-edge="{{ map_edges }}"{% if move.can_move %} data-move-left="{{ move.left_squares }}"{% endif %}{% if move.counted %} data-move-counted{% endif %}{% endif %} hx-get="/joueur/combat/vue?vue={{ view_key }}" hx-trigger="every 3s" hx-swap="outerHTML">
   {% if token is none %}
   {{ empty_state("No Battle", "No battle is running for your character.", "map") }}
   {% elif window is none %}
@@ -11,11 +13,25 @@
   <div class="battle-map battle-map--player">
     <img src="/joueur/combat/carte?fenetre={{ window.key }}&amp;v={{ battle.map.image_sha256[:12] }}" alt="Your character's surroundings" width="{{ window.cols * 64 }}" height="{{ window.rows * 64 }}">
     <div class="battle-grid" data-battle-grid data-cols="{{ window.cols }}" data-rows="{{ window.rows }}"{% if battle.map.grid_overlay %} data-grid-overlay{% endif %}>
+      <div class="battle-range" data-battle-range hidden></div>
       {% for other in tokens %}
       {% set label = other.label if other.character_id else "Enemy" %}
-      <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}" data-color="{{ other.color }}" data-mark="{{ token_mark(other) }}" data-ink="{{ token_ink(other.color) }}" data-col="{{ other.col - window.col }}" data-row="{{ other.row - window.row }}"{% if other.facing is not none %} data-facing="{{ other.facing }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"></span>
+      <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}"{% if other.id == token.id %} data-self{% endif %} data-squares="{{ squares_of(other.size) }}" data-color="{{ other.color }}" data-mark="{{ token_mark(other) }}" data-ink="{{ token_ink(other.color) }}" data-col="{{ other.col - window.col }}" data-row="{{ other.row - window.row }}"{% if other.facing is not none %} data-facing="{{ other.facing }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"></span>
       {% endfor %}
+      <span class="battle-ghost" data-battle-ghost hidden></span>
     </div>
+  </div>
+  <div class="battle-move-status">
+    {% if move.summary %}<p class="battle-move-status__line">{{ move.summary }}{% if move.round_label %} · {{ move.round_label }}{% endif %}</p>{% endif %}
+    {% if move.reason %}<p class="battle-move-status__line battle-move-status__reason">{{ move.reason }}</p>{% endif %}
+    <p class="battle-move-hint" data-move-cut hidden>Your range goes past this view: move, then go on.</p>
+    {% if move.can_move %}<button type="button" class="btn btn--primary battle-move-btn" data-move-toggle aria-pressed="false">Move</button>{% endif %}
+    {% if move.can_dash %}<button type="button" class="btn" hx-post="/joueur/combat/foncer" hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">{{ move.dash_label }}</button>{% endif %}
+    {% if move.can_cancel_dash %}<button type="button" class="btn" hx-post="/joueur/combat/foncer" hx-vals='{"annuler": "1"}' hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">Cancel Dash</button>{% endif %}
+    {% if move.can_undo %}<button type="button" class="btn" hx-post="/joueur/combat/deplacement/annuler" hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">Undo Last Move</button>{% endif %}
+    {% for value, label in move.mode_choices %}
+    <button type="button" class="btn" aria-pressed="{{ "true" if value == move.mode else "false" }}" hx-post="/joueur/combat/vitesse" hx-vals='{"mode": "{{ value }}"}' hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">{{ label }}</button>
+    {% endfor %}
   </div>
   {% endif %}
 </div>

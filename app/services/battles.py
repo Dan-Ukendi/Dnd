@@ -620,26 +620,23 @@ def _window_side(cells: int) -> int:
     return min(cells, max(PLAYER_WINDOW_MIN, round(cells * PLAYER_WINDOW_SHARE)))
 
 
+def window_at(battle: Battle, at_col: int, at_row: int) -> Window:
+    """What a player whose token stands on that square sees of the map."""
+    cols = _window_side(battle.cols)
+    rows = _window_side(battle.rows)
+    col = min(max(at_col - cols // 2, 0), battle.cols - cols)
+    row = min(max(at_row - rows // 2, 0), battle.rows - rows)
+    return Window(col, row, cols, rows)
+
+
 def player_window(battle: Battle, token: BattleToken) -> Window | None:
     if token.col is None or token.row is None or battle.map is None:
         return None
-    cols = _window_side(battle.cols)
-    rows = _window_side(battle.rows)
-    col = min(max(token.col - cols // 2, 0), battle.cols - cols)
-    row = min(max(token.row - rows // 2, 0), battle.rows - rows)
-    return Window(col, row, cols, rows)
+    return window_at(battle, token.col, token.row)
 
 
 def visible_tokens(battle: Battle, window: Window) -> list[BattleToken]:
     return [token for token in battle.tokens if window.contains(token)]
-
-
-def move_token(token: BattleToken, col: int, row: int) -> None:
-    battle = token.battle
-    if not (0 <= col < battle.cols and 0 <= row < battle.rows):
-        raise BattleError("cell outside the map")
-    token.col = col
-    token.row = row
 
 
 def crop_image(battle: Battle, window: Window) -> bytes:
