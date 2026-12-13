@@ -6371,26 +6371,26 @@ a.autolink:focus-visible {
   font-size: calc(var(--cell-width) * 0.3 * var(--squares, 1));
 }
 
-/* The DM reads a letter and a number on every token: bigger discs than the player's, still inside
-   their square, with a pointer that stays short. */
-[data-battle-dm] .battle-grid .battle-token[data-squares="1"] {
+/* On both boards the disc nearly fills its square (a picture needs the room), with a pointer that
+   stays short. `--ring`: the width a token with an icon gives its border. */
+:is([data-battle-dm], [data-battle-player]) .battle-grid .battle-token[data-squares="1"] {
   width: calc(var(--cell-width) * 0.88);
-  border-width: 1px;
+  border-width: var(--ring, 1px);
 }
 
-[data-battle-dm] .battle-grid .battle-token--small[data-squares="1"] {
+:is([data-battle-dm], [data-battle-player]) .battle-grid .battle-token--small[data-squares="1"] {
   width: calc(var(--cell-width) * 0.76);
 }
 
-[data-battle-dm] .battle-grid .battle-token--tiny[data-squares="1"] {
+:is([data-battle-dm], [data-battle-player]) .battle-grid .battle-token--tiny[data-squares="1"] {
   width: calc(var(--cell-width) * 0.64);
 }
 
-[data-battle-dm] .battle-grid .battle-token[data-squares="1"]::before {
+:is([data-battle-dm], [data-battle-player]) .battle-grid .battle-token[data-squares="1"]::before {
   font-size: calc(var(--cell-width) * 0.48);
 }
 
-[data-battle-dm] .battle-grid .battle-token[data-squares="1"][data-facing]::after {
+:is([data-battle-dm], [data-battle-player]) .battle-grid .battle-token[data-squares="1"][data-facing]::after {
   inset: -28%;
 }
 
@@ -6421,6 +6421,111 @@ a.autolink:focus-visible {
 [data-battle-dm] .battle-token[aria-pressed="true"] {
   border-color: var(--gold-bright);
   box-shadow: 0 0 0 2px var(--ebony-0), 0 0 0 5px var(--gold-bright);
+}
+
+/* --- Token icon style (3 of 3; 1 and 2 are in `services/battle_icons.py`) ---------------------
+   How the picture of a token is drawn. app.js only gives `--token-icon` to every `[data-icon]`.
+   A round portrait medallion: the picture fills the disc, the border is the ring in the token's
+   colour, the letter is a badge at the bottom right. Another style rewrites this block only. */
+.battle-token[data-icon],
+.battle-roster__swatch[data-icon] {
+  --ring: max(2px, calc(var(--cell-width, 2.4rem) * 0.07));
+  border-width: var(--ring);
+  border-color: var(--token-color, var(--parchment));
+  background: var(--token-icon, none) center / cover no-repeat, var(--token-color, var(--parchment-faint));
+}
+
+.battle-token[data-icon] {
+  /* A light hairline around the ring: a black ring stays visible on a dark map. */
+  box-shadow: 0 0 0 1px rgba(236, 226, 205, 0.75), 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+[data-battle-dm] .battle-token[data-icon][aria-pressed="true"] {
+  border-color: var(--token-color, var(--parchment));
+}
+
+/* The attribute selectors lift it above the letter sizes of the plain discs. */
+.battle-token[data-icon][data-mark][data-color][data-squares]::before {
+  inset: auto -14% -14% auto;
+  min-width: 46%;
+  height: 46%;
+  padding: 0 0.2em;
+  border-radius: 999px;
+  background: var(--token-color);
+  box-shadow: 0 0 0 1px rgba(236, 226, 205, 0.75);
+  font-size: calc(var(--cell-width, 2.4rem) * 0.32);
+}
+
+/* The pointer looks at the bottom right: the badge goes to the left. */
+.battle-grid .battle-token[data-icon][data-mark][data-color][data-facing="3"]::before {
+  inset: auto auto -14% -14%;
+}
+
+/* A creature of several squares: the same badge whatever its size. */
+.battle-grid .battle-token[data-icon][data-mark][data-color][data-squares]:not([data-squares="1"])::before {
+  inset: auto 3% 3% auto;
+  min-width: calc(var(--cell-width) * 0.54);
+  height: calc(var(--cell-width) * 0.54);
+  font-size: calc(var(--cell-width) * 0.4);
+}
+
+.battle-grid .battle-token[data-icon][data-mark][data-color][data-facing="3"]:not([data-squares="1"])::before {
+  inset: auto auto 3% 3%;
+}
+
+.battle-roster__swatch[data-icon] {
+  --ring: 2px;
+  width: 1.6rem;
+  height: 1.6rem;
+  vertical-align: middle;
+}
+/* --- End of the token icon style --------------------------------------------------------------- */
+
+/* A token the players do not receive. */
+[data-battle-dm] .battle-token[data-hidden] {
+  --ring: 2px;
+  border-style: dashed;
+  border-color: var(--parchment);
+  opacity: 0.6;
+}
+
+.battle-icon,
+.battle-icon__more {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.battle-icon > *,
+.battle-icon__more > * {
+  max-width: 100%;
+}
+
+.battle-icon > .battle-panel__fold,
+.battle-icon__look {
+  width: 100%;
+}
+
+.battle-icon__more {
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.battle-token.battle-icon__preview {
+  width: 4rem;
+  height: 4rem;
+}
+
+.battle-icon__look {
+  display: grid;
+  gap: 0.3rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+}
+
+.battle-icon__look input {
+  width: 100%;
+  min-width: 0;
 }
 
 /* A tap on a square is immediate (no double-tap zoom) and the page still scrolls and pinches. */

@@ -472,13 +472,20 @@ def next_number(battle: Battle, color: str) -> int:
 
 
 def enemy_token(
-    battle: Battle, color: str, label: str, taken: set[str], size: str = "medium"
+    battle: Battle,
+    color: str,
+    label: str,
+    taken: set[str],
+    size: str = "medium",
+    *,
+    hidden: bool = False,
 ) -> BattleToken:
     """A new enemy token, off the map, with its copy number. `taken`: the folded labels used."""
     token = BattleToken(
         label=unique_label(label[:LABEL_LENGTH], taken),
         color=color,
         size=size,
+        hidden=hidden,
         number=next_number(battle, color),
         position=max((other.position for other in battle.tokens), default=-1) + 1,
     )
@@ -646,7 +653,10 @@ def player_window(battle: Battle, token: BattleToken) -> Window | None:
 
 
 def visible_tokens(battle: Battle, window: Window) -> list[BattleToken]:
-    return [token for token in battle.tokens if window.contains(token)]
+    """THE OWNER of what a player sees of the tokens, hence of what blocks them: their window,
+    without the tokens the DM hides. The view, its poll key, the occupied squares of a move and
+    the icons players get all come from here."""
+    return [token for token in battle.tokens if window.contains(token) and not token.hidden]
 
 
 def crop_image(battle: Battle, window: Window) -> bytes:

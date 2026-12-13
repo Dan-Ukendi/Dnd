@@ -34,6 +34,7 @@ from app.models import (
     Position,
     Role,
     Shop,
+    TokenIcon,
 )
 from app.services import battle_monsters, monsters
 from app.services import scene_images as si
@@ -75,7 +76,8 @@ PAGES: list[Page] = [
     Page("/mj/combat/nouveau?lieu=hall"),
     # Battle board, a token selected, and the player's map
     Page("/mj/combat/{battle}?pion={token}"),
-    Page("/mj/combat/{battle}?pion={monster_token}"),
+    Page("/mj/combat/{battle}?pion={monster_token}"),  # its kind has an icon
+    Page("/mj/combat/{battle}?pion={character_token}"),  # no icon yet
     Page("/joueur/combat", player=True),
     # Monde
     Page("/mj/articles?section=monde"),
@@ -197,10 +199,12 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
     db.add(battle)
     db.flush()
     linked = battle_monsters.add_monsters(db, battle, battle_monsters.Creature(lurker), 1)
+    db.add(TokenIcon(monster_id=lurker.id, status="done", image=b"x", image_sha256="a" * 64))
     db.commit()
     return {
         "battle": battle.id,
         "token": battle.tokens[1].id,
+        "character_token": battle.tokens[0].id,
         "monster_token": linked.tokens[0].id,
         "episode_scene": episode.scenes[0].id,
         "story": story,

@@ -11,6 +11,7 @@
 </form>
 {% endmacro %}
 {% macro token_button(path, text, cls="btn btn--small", confirm="") %}{% call token_form(path, "mplay-form", confirm) %}<button type="submit" class="{{ cls }}">{{ text }}</button>{% endcall %}{% endmacro %}
+{% macro hide_button() %}{% call token_form("cacher", "mplay-form") %}<input type="hidden" name="valeur" value="{{ "0" if selected.hidden else "1" }}"><button type="submit" class="btn btn--small{{ " btn--primary" if selected.hidden else " btn--quiet" }}">{{ "Reveal to Players" if selected.hidden else "Hide from Players" }}</button>{% endcall %}{% endmacro %}
 {% macro token_fold() %}
 <details class="battle-panel__fold" id="battle-token-settings">
   <summary>Token</summary>
@@ -42,12 +43,14 @@
 {% elif selected.character_id is not none %}
   <h2 class="battle-panel__title" data-panel-heading tabindex="-1">{{ selected.label }}</h2>
   {% if selected.character %}<p class="battle-panel__meta">Played by {{ selected.character.player.display_name }} · <a href="/mj/personnages/{{ selected.character_id }}">Character page</a></p>{% endif %}
+  {% include "battle/_icon_block.html" %}
   {% include "battle/_move_controls.html" %}
 {% elif not row %}
-  <h2 class="battle-panel__title" data-panel-heading tabindex="-1"><span class="battle-roster__mark">{{ token_mark(selected) }}</span> {{ selected.label }}</h2>
+  <h2 class="battle-panel__title" data-panel-heading tabindex="-1"><span class="battle-roster__mark">{{ token_mark(selected) }}</span> {{ selected.label }}{% if selected.hidden %} <span class="pill pill--warn">Hidden</span>{% endif %}</h2>
   <p class="battle-panel__meta">{{ selected.size | capitalize }} · no stat block{% if selected.defeated %} · <span class="pill pill--muted">Defeated</span>{% endif %}</p>
   <div class="battle-panel__buttons">
     {% if selected.defeated %}{{ token_button("relever", "Back in the Fight") }}{% else %}{{ token_button("tuer", "Kill", "btn btn--small btn--danger") }}{% endif %}
+    {{ hide_button() }}
   </div>
   {% if not selected.defeated %}{% include "battle/_move_controls.html" %}{% endif %}
   <details class="battle-panel__fold" id="battle-attach">
@@ -64,12 +67,14 @@
   {% set label = instance.label %}
   {% set iid = instance.id %}
   <header class="battle-panel__head">
-    <h2 class="battle-panel__title" data-panel-heading tabindex="-1"><span class="battle-roster__mark">{{ token_mark(selected) }}</span> {{ selected.label }}</h2>
+    <h2 class="battle-panel__title" data-panel-heading tabindex="-1"><span class="battle-roster__mark">{{ token_mark(selected) }}</span> {{ selected.label }}{% if selected.hidden %} <span class="pill pill--warn">Hidden</span>{% endif %}</h2>
     <p class="battle-panel__meta">{% if source.name not in selected.label %}{{ source.name }} · {% endif %}{{ source.size }} {{ source.creature_type }}{% if source.cr %} · CR {{ source.cr }}{% endif %} · <a href="/mj/rencontres/{{ instance.encounter_id }}?creature={{ iid }}">Full sheet</a></p>
   </header>
+  {% include "battle/_icon_block.html" %}
   <div class="battle-panel__buttons">
     {{ mm.act(instance, "debut-tour", "Start of Turn", iid, "btn btn--small btn--primary") }}
     {% if selected.defeated %}{{ token_button("relever", "Back in the Fight") }}{% else %}{{ mm.act(instance, "vaincu", "Mark Defeated", iid, "btn btn--small btn--quiet", values={"valeur": "1"}) }}{% endif %}
+    {{ hide_button() }}
     {% if selected.defeated %}<span class="pill pill--muted">Defeated</span>{% elif row.hp_band == "bloodied" %}<span class="pill pill--warn">Bloodied</span>{% endif %}
     {% if instance.in_lair %}<span class="pill pill--ok">In Lair</span>{% endif %}
   </div>

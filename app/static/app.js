@@ -1082,6 +1082,27 @@ function setTokenCell(token, cell) {
   }
 }
 
+// The picture of a token's kind (`data-icon`), given to the CSS as `--token-icon`: the block
+// « Token icon style » of app.css decides how it is drawn.
+const TOKEN_ICON = /^\/(mj|joueur)\/combat\/icones\/\d+\?v=[0-9a-f]{6,64}$/;
+
+function applyTokenIcon(element) {
+  const url = element.dataset.icon || "";
+  const value = TOKEN_ICON.test(url) ? `url("${url}")` : "";
+  if (element.style.getPropertyValue("--token-icon") !== value) {
+    element.style.setProperty("--token-icon", value);
+  }
+}
+
+function copyTokenIcon(element, state) {
+  if (state.dataset.icon) {
+    element.dataset.icon = state.dataset.icon;
+  } else {
+    delete element.dataset.icon;
+  }
+  applyTokenIcon(element);
+}
+
 // A token is drawn at the centre of the squares it occupies; `data-col` / `data-row` is its
 // top-left square. A token being dragged follows the pointer: never touched here.
 function placeBattleTokens(root = document) {
@@ -1104,10 +1125,12 @@ function placeBattleTokens(root = document) {
       }
     });
   });
-  root.querySelectorAll("[data-battle-token][data-color], [data-token-swatch][data-color]").forEach((token) => {
+  const discs = ["[data-battle-token]", "[data-token-swatch]", "[data-icon-preview]"];
+  root.querySelectorAll(discs.map((disc) => `${disc}[data-color]`).join(", ")).forEach((token) => {
     if (TOKEN_COLOR.test(token.dataset.color)) {
       token.style.setProperty("--token-color", token.dataset.color);
     }
+    applyTokenIcon(token);
   });
   root.querySelectorAll("[data-battle-token][data-facing]").forEach((token) => {
     const facing = Number.parseInt(token.dataset.facing, 10);
@@ -1528,15 +1551,18 @@ function syncIsStale() {
   return dmBoard.writes > 0 || dmBoard.syncStarted < dmBoard.lastWrite;
 }
 
-// Mark, name and size of a token: adding, renaming or resizing an enemy changes tokens that stand
-// on the map, and the map is never sent again.
+// Mark, name, size, picture and « hidden » of a token: adding, renaming, resizing or hiding an enemy
+// changes tokens that stand on the map, and the map is never sent again.
 function copyTokenLook(token, state) {
   const { mark, label, size, squares } = state.dataset;
   token.dataset.mark = mark;
   token.toggleAttribute("data-mark-long", mark.length > 1);
   token.dataset.squares = squares;
-  token.title = label;
-  token.setAttribute("aria-label", label);
+  const hidden = state.hasAttribute("data-hidden");
+  token.toggleAttribute("data-hidden", hidden);
+  token.title = hidden ? `${label} (hidden)` : label;
+  token.setAttribute("aria-label", token.title);
+  copyTokenIcon(token, state);
   Array.from(token.classList)
     .filter((name) => name.startsWith("battle-token--"))
     .forEach((name) => token.classList.remove(name));
@@ -1567,6 +1593,7 @@ function applyBattleSync() {
       readout.textContent = state.dataset.readout;
       readout.classList.toggle("is-over", state.hasAttribute("data-over"));
     });
+    board.querySelectorAll(`[data-token-swatch="${id}"]`).forEach((swatch) => copyTokenIcon(swatch, state));
     const token = boardToken(board, id);
     const cell = tokenCell(state);
     const onMap = token !== null && token.parentElement === grid;

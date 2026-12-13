@@ -2,7 +2,8 @@
 {# Polled every 3 s with the key of what it shows (`?vue=`): 204 while nothing moved. The
    picture carries width and height (squares of the window), so its box keeps its height while
    a new window loads. The data-* attributes describe the player's OWN token only: app.js draws the
-   reach from them (`[data-battle-player]`), the server decides every move. No form, field or fold
+   reach from them (`[data-battle-player]`), the server decides every move. `tokens` = `visible_tokens`: a hidden token is not here at all, and an
+   enemy's picture is named by its token id only. No form, field or fold
    in here: the move bar is outside (`_move_bar.html`). #}
 <div id="battle-view" class="battle-view" data-battle-player{% if window %} data-window="{{ window.key }}" data-self-col="{{ token.col - window.col }}" data-self-row="{{ token.row - window.row }}" data-square-m="{{ square_m }}" data-map-edge="{{ map_edges }}"{% if move.can_move %} data-move-left="{{ move.left_squares }}"{% endif %}{% if move.counted %} data-move-counted{% endif %}{% endif %} hx-get="/joueur/combat/vue?vue={{ view_key }}" hx-trigger="every 3s" hx-swap="outerHTML">
   {% if token is none %}
@@ -16,7 +17,7 @@
       <div class="battle-range" data-battle-range hidden></div>
       {% for other in tokens %}
       {% set label = other.label if other.character_id else "Enemy" %}
-      <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}"{% if other.id == token.id %} data-self{% endif %} data-squares="{{ squares_of(other.size) }}" data-color="{{ other.color }}" data-mark="{{ player_mark(other) }}" data-ink="{{ token_ink(other.color) }}" data-col="{{ other.col - window.col }}" data-row="{{ other.row - window.row }}"{% if other.facing is not none %} data-facing="{{ other.facing }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"></span>
+      <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}"{% if other.id == token.id %} data-self{% endif %} data-squares="{{ squares_of(other.size) }}" data-color="{{ other.color }}" data-mark="{{ player_mark(other) }}" data-ink="{{ token_ink(other.color) }}" data-col="{{ other.col - window.col }}" data-row="{{ other.row - window.row }}"{% if other.facing is not none %} data-facing="{{ other.facing }}"{% endif %}{% if icons.get(other.id) %} data-icon="/joueur/combat/icones/{{ other.id }}?v={{ icons[other.id] }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"></span>
       {% endfor %}
       <span class="battle-ghost" data-battle-ghost hidden></span>
     </div>

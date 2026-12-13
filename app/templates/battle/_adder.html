@@ -5,7 +5,7 @@
 <p class="muted">This battle is finished: resume it to add enemies. Select a token to see its sheet.</p>
 {% else %}
 {% set url = "/mj/combat/" ~ battle.id ~ "/ennemis" %}
-{% macro post_attrs(action) %}method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#battle-panel" hx-swap="outerHTML"{% endmacro %}
+{% macro post_attrs(action) %}method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#battle-panel" hx-swap="outerHTML" hx-include="#battle-add-hidden"{% endmacro %}
 {% macro chip(pick) %}
 <form class="mplay-form" {{ post_attrs(url) }}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -19,6 +19,7 @@
     <label for="battle-search">Monster, NPC or stat block</label>
     <input id="battle-search" type="search" name="q" autocomplete="off" maxlength="100" placeholder="Type two letters" hx-get="{{ url }}" hx-trigger="input changed delay:250ms, search" hx-target="#battle-adder-results" hx-sync="this:replace">
   </div>
+  <label class="battle-free"><input type="checkbox" id="battle-add-hidden" name="cache" value="1" autocomplete="off"> Add as hidden (players do not see them)</label>
   <div id="battle-adder-results" aria-live="polite">{% if not board.has_monsters %}<p class="muted">No monsters imported.</p>{% endif %}</div>
   {% if board.here %}
   <section>

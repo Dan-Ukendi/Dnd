@@ -3,16 +3,27 @@ import json
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
 from app.deps import CurrentDm, CurrentPlayer, DbSession
-from app.models import Battle, BattleMap, BattleToken, Character, Encounter, Place, User
+from app.models import (
+    Battle,
+    BattleMap,
+    BattleToken,
+    Character,
+    Encounter,
+    Place,
+    TokenIcon,
+    User,
+)
+from app.services import battle_icons as icons
 from app.services import battle_maps as maps
 from app.services import battle_monsters as enemies
 from app.services import movement
 from app.services import scene_images as scenes
+from app.services.battle_icons import run_icon_job
 from app.services.battle_maps import MapOptions, MapRequest, run_map_job
 from app.services.battles import (
     MAX_ENEMIES_PER_COLOR,
@@ -34,6 +45,7 @@ from app.services.battles import (
     resume_battle,
     visible_tokens,
 )
+from app.services.media_processing import MAX_UPLOAD_BYTES, MediaError
 from app.services.monsters import MonsterError
 from app.services.movement import MoveError
 from app.services.scene_images import SceneGenerationError
@@ -44,6 +56,8 @@ dm_router = APIRouter(prefix="/mj/combat")
 player_router = APIRouter(prefix="/joueur/combat")
 
 IMAGE_CACHE = "private, max-age=3600"
+# An icon's URL carries the version of its picture.
+ICON_CACHE = "private, max-age=31536000, immutable"
 WIZARD = "/mj/combat/nouveau"
 PLACES_TARGET = "scene-places"
 MAP_TARGET = "battle-map-status"
@@ -76,10 +90,18 @@ DM_MOVE_ERROR_MESSAGES = {
     "dash_spent": "That Dash is already spent.",
     "bad_value": "Not possible.",
 }
+ICON_ERROR_MESSAGES = {
+    "no_subject": "Attach a monster to this token first.",
+    "unsupported": "Use a JPEG, PNG or WebP picture.",
+    "too_large": "That picture is too large.",
+    "description_missing": "Needs a portrait or an appearance text.",
+}
 
 
-def _image_response(request: Request, data: bytes, media_type: str, etag: str) -> Response:
-    headers = {"ETag": etag, "Cache-Control": IMAGE_CACHE, "X-Content-Type-Options": "nosniff"}
+def _image_response(
+    request: Request, data: bytes, media_type: str, etag: str, cache: str = IMAGE_CACHE
+) -> Response:
+    headers = {"ETag": etag, "Cache-Control": cache, "X-Content-Type-Options": "nosniff"}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return Response(data, media_type=media_type, headers=headers)
@@ -109,7 +131,11 @@ def _controls(db: DbSession, token: BattleToken | None, message: str = "") -> di
 
 def _sync(db: DbSession, battle: Battle) -> dict[str, object]:
     """Context of `battle/_dm_sync.html`: every token's cell and movement, and their digest."""
-    states = movement.dm_states(db, battle)
+    urls = {
+        token_id: f"/mj/combat/icones/{ref.icon_id}?v={ref.version}"
+        for token_id, ref in icons.icons_of(db, battle).items()
+    }
+    states = movement.dm_states(db, battle, urls)
     return {
         "battle": battle,
         "states": states,
@@ -142,6 +168,7 @@ def _panel_context(
         **_controls(db, selected),
         "selected": selected,
         "board": enemies.board(db, battle, selected),
+        "icon_block": icons.block_of(db, selected) if selected is not None else None,
         "play_target": PANEL_TARGET,
         "max_copies": MAX_ENEMIES_PER_COLOR,
     }
@@ -518,6 +545,16 @@ def dm_map_thumbnail(request: Request, map_id: int, db: DbSession, dm: CurrentDm
     )
 
 
+@dm_router.get("/icones/{icon_id}")
+def dm_icon_image(request: Request, icon_id: int, db: DbSession, dm: CurrentDm) -> Response:
+    icon = db.get(TokenIcon, icon_id)
+    if icon is None or not icons.has_picture(icon):
+        raise HTTPException(status_code=404)
+    return _image_response(
+        request, icon.image, "image/webp", f'"{icon.image_sha256}"', cache=ICON_CACHE
+    )
+
+
 @dm_router.get("/{battle_id}")
 def dm_battle_page(
     request: Request, battle_id: int, db: DbSession, dm: CurrentDm, pion: str = ""
@@ -652,8 +689,11 @@ def dm_add_enemies(
     nombre: Annotated[int, Form()] = 1,
     type: Annotated[str, Form(max_length=20)] = "",
     nom: Annotated[str, Form(max_length=60)] = "",
+    cache: Annotated[str, Form(max_length=5)] = "",
 ) -> Response:
-    """Copies of a monster, an NPC, a role or an app stat block; none of them = plain tokens."""
+    """Copies of a monster, an NPC, a role or an app stat block; none of them = plain tokens.
+    `cache` = « 1 »: players do not see them."""
+    hidden = cache == "1"
     battle = _running(db, battle_id)
     try:
         if monstre or pnj or role or bloc:
@@ -662,9 +702,11 @@ def dm_add_enemies(
                 raise BattleError("No creature of that name: pick one from the list.")
             if nom.strip():
                 creature = enemies.Creature(creature.source, " ".join(nom.split()))
-            added = enemies.add_monsters(db, battle, creature, nombre, color_key=type)
+            added = enemies.add_monsters(
+                db, battle, creature, nombre, color_key=type, hidden=hidden
+            )
         else:
-            added = enemies.add_plain(db, battle, nombre, color_key=type, name=nom)
+            added = enemies.add_plain(db, battle, nombre, color_key=type, name=nom, hidden=hidden)
     except (BattleError, MonsterError) as exc:
         return board_update(request, db, battle, None, str(exc), error=True)
     return board_update(request, db, battle, None, added.message)
@@ -677,6 +719,7 @@ def dm_add_encounter(
     db: DbSession,
     dm: CurrentDm,
     rencontre: Annotated[int, Form()],
+    cache: Annotated[str, Form(max_length=5)] = "",
 ) -> Response:
     """Copy a prepared encounter into the battle."""
     battle = _running(db, battle_id)
@@ -684,7 +727,7 @@ def dm_add_encounter(
     if encounter is None or enemies.battle_of(db, encounter) is not None:
         raise HTTPException(status_code=404)
     try:
-        added = enemies.add_roster(db, battle, encounter)
+        added = enemies.add_roster(db, battle, encounter, hidden=cache == "1")
     except (BattleError, MonsterError) as exc:
         return board_update(request, db, battle, None, str(exc), error=True)
     return board_update(request, db, battle, None, added.message)
@@ -776,6 +819,121 @@ def dm_remove_enemy(
         return f"{label} removed from the battle."
 
     return _change_enemy(request, db, token, remove, keep=False)
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/cacher")
+def dm_hide_enemy(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    valeur: Annotated[str, Form(max_length=5)],
+    db: DbSession,
+    dm: CurrentDm,
+) -> Response:
+    """Hide an enemy from the players (`valeur` 1) or reveal it."""
+    token = _enemy(db, battle_id, token_id)
+    return _change_enemy(request, db, token, lambda: enemies.set_hidden(token, valeur == "1"))
+
+
+# --- The icon of a token's kind (`services/battle_icons.py`) ----------------------------------
+
+
+def _change_icon(
+    request: Request,
+    db: DbSession,
+    token: BattleToken,
+    action: Callable[[icons.Subject], str],
+) -> Response:
+    """Run one change of the icon of that token's kind and answer the board. A refusal is a
+    message of the panel."""
+    battle, token_id = token.battle, token.id
+    subject = icons.subject_of(db, token)
+    try:
+        if subject is None:
+            raise MediaError("no_subject")
+        message = action(subject)
+    except SceneGenerationError as exc:
+        text = ICON_ERROR_MESSAGES.get(exc.code, exc.message)
+        return board_update(request, db, battle, token_id, text, error=True)
+    except MediaError as exc:
+        text = ICON_ERROR_MESSAGES.get(exc.code, "Could not use this picture.")
+        return board_update(request, db, battle, token_id, text, error=True)
+    return board_update(request, db, battle, token_id, message)
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/icone")
+def dm_make_icon(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    background: BackgroundTasks,
+    note: Annotated[str, Form(max_length=icons.NOTE_LIMIT)] = "",
+    encore: Annotated[str, Form(max_length=5)] = "",
+) -> Response:
+    """Pay for the picture of this token's kind (`encore` = « 1 »: again). The job is scheduled
+    only when `submit` made one."""
+
+    def make(subject: icons.Subject) -> str:
+        icon, created = icons.submit(db, subject, note=note, again=encore == "1")
+        if created:
+            background.add_task(run_icon_job, icon.id)
+            return "Icon requested."
+        if icon.status == "pending":
+            return "This icon is already on its way."
+        return "This icon already exists."
+
+    return _change_icon(request, db, _token(db, battle_id, token_id), make)
+
+
+@dm_router.get("/{battle_id}/pions/{token_id}/icone")
+def dm_icon_status(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    vue: str = "",
+) -> Response:
+    """The status poll of the « Icon » block: 204 until the job ends, then the block, and the
+    board's sync brings the picture to the tokens."""
+    token = _token(db, battle_id, token_id)
+    block = icons.block_of(db, token)
+    if block is not None and vue == block.key:
+        return Response(status_code=204)
+    context = {**_sync(db, token.battle), "selected": token, "icon_block": block}
+    return render(
+        request, "battle/_icon_block.html", context, headers={"HX-Trigger": "battle-sync"}
+    )
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/icone/fichier")
+def dm_upload_icon(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    fichier: Annotated[UploadFile | None, File()] = None,
+) -> Response:
+    def store(subject: icons.Subject) -> str:
+        data = fichier.file.read(MAX_UPLOAD_BYTES + 1) if fichier is not None else b""
+        icons.upload(db, subject, data)
+        return "Your picture is the icon now."
+
+    return _change_icon(request, db, _token(db, battle_id, token_id), store)
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/icone/supprimer")
+def dm_remove_icon(
+    request: Request, battle_id: int, token_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    def remove(subject: icons.Subject) -> str:
+        icons.remove(db, subject)
+        return "Icon removed: back to the plain disc."
+
+    return _change_icon(request, db, _token(db, battle_id, token_id), remove)
 
 
 @dm_router.get("/{battle_id}/pions/{token_id}/mouvement")
@@ -891,20 +1049,22 @@ def dm_resume_battle(battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
 def _player_view(db: DbSession, player: User) -> dict[str, object]:
     token = player_token(db, player)
     if token is None:
-        return {"token": None, "view_key": _player_view_key(None, None, None, [], None)}
+        return {"token": None, "view_key": _player_view_key(None, None, None, [], None, {})}
     battle = token.battle
     window = player_window(battle, token)
     tokens = visible_tokens(battle, window) if window is not None else []
+    versions = icons.player_icons(db, battle, tokens)
     move = movement.player_move_view(db, battle, token) if window is not None else None
     return {
         "token": token,
         "battle": battle,
         "window": window,
         "tokens": tokens,
+        "icons": versions,
         "move": move,
         "map_edges": _map_edges(battle, window) if window is not None else "",
         "square_m": SQUARE_M,
-        "view_key": _player_view_key(battle, token, window, tokens, move),
+        "view_key": _player_view_key(battle, token, window, tokens, move, versions),
     }
 
 
@@ -925,9 +1085,10 @@ def _player_view_key(
     window: Window | None,
     tokens: list[BattleToken],
     move: movement.PlayerMoveView | None,
+    versions: dict[int, str],
 ) -> str:
-    """Digest of everything the player's map shows (window, picture, grid, tokens in view, the
-    movement of the player's own token)."""
+    """Digest of everything the player's map shows (window, picture, grid, tokens in view and their
+    icons, the movement of the player's own token)."""
     parts: tuple[object, ...] = ("none",)
     if battle is not None and token is not None:
         parts = (
@@ -949,6 +1110,7 @@ def _player_view_key(
                     other.row,
                     other.facing,
                     other.defeated,
+                    versions.get(other.id, ""),
                 )
                 for other in tokens
             ),
@@ -1052,6 +1214,19 @@ def player_speed_mode(
     mode: Annotated[str, Form(max_length=10)] = "",
 ) -> Response:
     return _player_action(request, db, player, lambda: movement.player_set_mode(db, player, mode))
+
+
+@player_router.get("/icones/{token_id}")
+def player_icon_image(
+    request: Request, token_id: int, db: DbSession, player: CurrentPlayer
+) -> Response:
+    """The picture of a token the player sees now, by TOKEN id: nothing in the URL or the headers
+    tells which creature it is, and every other id answers the same 404."""
+    found = icons.player_icon_bytes(db, player, token_id)
+    if found is None:
+        raise HTTPException(status_code=404)
+    data, sha = found
+    return _image_response(request, data, "image/webp", f'"{sha}"', cache=ICON_CACHE)
 
 
 @player_router.get("/carte")

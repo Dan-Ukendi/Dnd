@@ -3,6 +3,7 @@
 {% import "monsters/_macros.html" as mm with context %}
 {% macro line(token) %}
 <button type="button" class="battle-roster__name" data-token-select="{{ token.id }}">{% if token.character_id is none %}<span class="battle-roster__mark">{{ token_mark(token) }}</span> {% endif %}{{ token.label }}</button>
+{% if token.hidden %}<span class="pill pill--warn">Hidden</span>{% endif %}
 {% if not token.defeated %}<p class="battle-roster__move{% if state_of[token.id].over %} is-over{% endif %}" data-move-readout="{{ token.id }}">{{ state_of[token.id].readout }}</p>{% endif %}
 {% endmacro %}
 {% macro row_class(token) %}battle-roster__row{% if token.defeated %} is-defeated{% endif %}{% if selected and selected.id == token.id %} is-selected{% endif %}{% endmacro %}
@@ -16,7 +17,7 @@
   </ul>
   {% endif %}
   {% for group in board.groups %}
-  <h2 class="battle-roster__title"><span class="battle-roster__swatch" data-token-swatch data-color="{{ group.rows[0].token.color }}" aria-hidden="true"></span> Type {{ group.mark }} · {{ group.names }}</h2>
+  <h2 class="battle-roster__title">{% set first = group.rows[0].token %}<span class="battle-roster__swatch" data-token-swatch="{{ first.id }}" data-color="{{ first.color }}"{% if state_of[first.id].icon %} data-icon="{{ state_of[first.id].icon }}"{% endif %} aria-hidden="true"></span> Type {{ group.mark }} · {{ group.names }}</h2>
   <ul class="battle-roster__list">
     {% for row in group.rows %}
     {% set token = row.token %}

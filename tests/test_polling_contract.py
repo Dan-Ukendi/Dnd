@@ -283,6 +283,7 @@ def test_every_poll_in_the_templates_is_known() -> None:
     """A new `every` poll must be added here once it follows the rules above."""
     known = {
         "battle/_dm_sync.html",
+        "battle/_icon_block.html",
         "battle/_map_status.html",
         "battle/_player_view.html",
         "battle/new.html",

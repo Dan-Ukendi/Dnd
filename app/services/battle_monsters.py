@@ -154,7 +154,12 @@ def enemy_type(
 
 
 def tokens_for_instances(
-    db: Session, battle: Battle, instances: list[MonsterInstance], *, color_key: str = ""
+    db: Session,
+    battle: Battle,
+    instances: list[MonsterInstance],
+    *,
+    color_key: str = "",
+    hidden: bool = False,
 ) -> list[BattleToken]:
     """One enemy token, off the map, for each new instance of the battle's encounter."""
     _check_room(battle, len(instances))
@@ -169,7 +174,7 @@ def tokens_for_instances(
         ]
         color, _ = enemy_type(battle, kin, color_key)
         size = size_of(monsters.source_of(instance).size)
-        token = enemy_token(battle, color.color, instance.label, taken, size)
+        token = enemy_token(battle, color.color, instance.label, taken, size, hidden=hidden)
         instance.battle_token = token
         db.flush()
         links[token.id] = instance
@@ -187,11 +192,22 @@ def _message(db: Session, battle: Battle, tokens: list[BattleToken], name: str) 
         if token not in tokens and player_mark(token) == mark
     }
     others.pop(_kind_name(tokens[0], links.get(tokens[0].id)), None)
-    return f"{text[:-1]}, shared with {', '.join(others)}." if others else text
+    text = f"{text[:-1]}, shared with {', '.join(others)}." if others else text
+    return _said_hidden(text, tokens[0].hidden)
+
+
+def _said_hidden(text: str, hidden: bool) -> str:
+    return f"{text[:-1]} (hidden)." if hidden else text
 
 
 def _add(
-    db: Session, battle: Battle, creature: Creature, count: int, color_key: str = ""
+    db: Session,
+    battle: Battle,
+    creature: Creature,
+    count: int,
+    color_key: str = "",
+    *,
+    hidden: bool = False,
 ) -> list[BattleToken]:
     _check_room(battle, count)
     encounter = ensure_encounter(db, battle)
@@ -199,21 +215,33 @@ def _add(
     while count > 0:
         batch = min(count, monsters.MAX_COPIES)
         added = monsters.add_monsters(db, encounter, creature.source, batch, creature.name)
-        tokens += tokens_for_instances(db, battle, added, color_key=color_key)
+        tokens += tokens_for_instances(db, battle, added, color_key=color_key, hidden=hidden)
         count -= batch
     return tokens
 
 
 def add_monsters(
-    db: Session, battle: Battle, creature: Creature, count: int, *, color_key: str = ""
+    db: Session,
+    battle: Battle,
+    creature: Creature,
+    count: int,
+    *,
+    color_key: str = "",
+    hidden: bool = False,
 ) -> Added:
     _check_count(count)
-    tokens = _add(db, battle, creature, count, color_key)
+    tokens = _add(db, battle, creature, count, color_key, hidden=hidden)
     return Added(tokens, _message(db, battle, tokens, creature.label))
 
 
 def add_plain(
-    db: Session, battle: Battle, count: int, *, color_key: str = "", name: str = ""
+    db: Session,
+    battle: Battle,
+    count: int,
+    *,
+    color_key: str = "",
+    name: str = "",
+    hidden: bool = False,
 ) -> Added:
     """Quick tokens without a stat block. Without a name they take their type's colour name."""
     _check_count(count)
@@ -237,12 +265,12 @@ def add_plain(
             while f"{base} {number}".casefold() in taken:
                 number += 1
             label = f"{base} {number}"
-        tokens.append(enemy_token(battle, color.color, label, taken))
+        tokens.append(enemy_token(battle, color.color, label, taken, hidden=hidden))
     db.flush()
     return Added(tokens, _message(db, battle, tokens, base))
 
 
-def add_roster(db: Session, battle: Battle, encounter: Encounter) -> Added:
+def add_roster(db: Session, battle: Battle, encounter: Encounter, *, hidden: bool = False) -> Added:
     """Copy a prepared encounter into the battle, every creature at full Hit Points; the
     prepared one is left as it is."""
     groups: dict[tuple[object, str], list[MonsterInstance]] = {}
@@ -260,13 +288,14 @@ def add_roster(db: Session, battle: Battle, encounter: Encounter) -> Added:
         if source is None:
             continue
         name = "" if base == source.name else base
-        tokens += _add(db, battle, Creature(source, name), len(instances))
+        tokens += _add(db, battle, Creature(source, name), len(instances), hidden=hidden)
         in_lair = any(instance.in_lair for instance in instances)
         for token in tokens[-len(instances) :]:
             copy = instance_of(db, token)
             if copy is not None:
                 copy.in_lair = in_lair
-    return Added(tokens, f"Added {len(tokens)} enemies from {encounter.name}.")
+    text = f"Added {len(tokens)} enemies from {encounter.name}."
+    return Added(tokens, _said_hidden(text, hidden))
 
 
 def attach(db: Session, token: BattleToken, creature: Creature) -> MonsterInstance:
@@ -312,6 +341,24 @@ def set_size(db: Session, token: BattleToken, size: str) -> None:
     if size not in ENEMY_SIZES:
         raise BattleError("Unknown size.")
     movement.set_size(db, token, size)
+
+
+def set_hidden(token: BattleToken, hidden: bool) -> str:
+    """Hide an enemy from the players, or reveal it. A hidden creature never blocks a move, so a
+    character may stand on its square: the answer of the reveal says so, the DM sorts it out."""
+    token.hidden = hidden
+    if hidden:
+        return f"{token.label} is hidden from players."
+    text = f"{token.label} is revealed to players."
+    squares = movement.footprint(token)
+    sharing = [
+        other.label
+        for other in token.battle.tokens
+        if other is not token and movement.footprint(other) & squares
+    ]
+    if sharing:
+        text += f" It shares a square with {', '.join(sharing)}: move one of them."
+    return text
 
 
 def kill(db: Session, token: BattleToken) -> str:

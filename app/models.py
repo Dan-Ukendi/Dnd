@@ -1400,6 +1400,8 @@ class BattleToken(Base):
     speed_override: Mapped[int | None] = mapped_column(Integer)
     # 0057: copy number inside the enemy type (`B3`), shown to the DM only; NULL = a character.
     number: Mapped[int | None] = mapped_column(Integer)
+    # 0058: players receive nothing about it (owner of the rule: `battles.visible_tokens`).
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     battle: Mapped[Battle] = relationship(back_populates="tokens")
     character: Mapped[Character | None] = relationship()
@@ -1669,6 +1671,53 @@ class MonsterInstance(Base):
     monster: Mapped[Monster | None] = relationship(lazy="joined")
     stat_block: Mapped[StatBlock | None] = relationship(lazy="joined")
     battle_token: Mapped[BattleToken | None] = relationship()
+
+
+ICON_STATUSES = ("pending", "done", "failed")
+
+
+class TokenIcon(Base):
+    """The picture of one KIND of token (0058): a played character, a Monster Manual monster or an
+    app stat block. `status` is the LATEST job; a failed job keeps the previous picture
+    (`image_sha256` empty = no picture). Paid generation only through `battle_icons.submit`."""
+
+    __tablename__ = "token_icons"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(character_id, monster_id, stat_block_id) = 1",
+            name="ck_token_icons_subject",
+        ),
+        CheckConstraint("status IN ('pending', 'done', 'failed')", name="ck_token_icons_status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    character_id: Mapped[int | None] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), unique=True
+    )
+    monster_id: Mapped[int | None] = mapped_column(
+        ForeignKey("monsters.id", ondelete="CASCADE"), unique=True
+    )
+    stat_block_id: Mapped[int | None] = mapped_column(
+        ForeignKey("stat_blocks.id", ondelete="CASCADE"), unique=True
+    )
+    status: Mapped[str] = mapped_column(String(10), default="pending", server_default="pending")
+    error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
+    note: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # The model that made the stored picture, or « upload ».
+    model: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    image: Mapped[bytes] = mapped_column(LargeBinary, default=b"", server_default="", deferred=True)
+    image_sha256: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    # Start of the latest job (stale test).
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
 
 
 SCENE_STATUSES = ("pending", "done", "failed")

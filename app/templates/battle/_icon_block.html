@@ -1,0 +1,76 @@
+{# `#battle-icon`: the picture of the selected token's KIND, inside `_panel.html`; also answered alone
+   by its own status poll (GET …/icone). Only the line « Generating » polls, and the block is swapped
+   once, when the job ends. The « Look » field is outside every form: Enter in it never pays. Reads
+   `battle`, `selected`, `icon_block` (`battle_icons.IconBlock`) and `state_of`. #}
+{% set b = icon_block %}
+{% if b %}
+{% set url = "/mj/combat/" ~ battle.id ~ "/pions/" ~ selected.id ~ "/icone" %}
+{% set with_look = b.subject_kind != "character" %}
+{% macro post_attrs(path) %}method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#battle-panel" hx-swap="outerHTML"{% endmacro %}
+{% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% macro look() %}
+{% if with_look %}
+<div class="battle-icon__look">
+  <label for="battle-icon-look">Look (optional, sent to Google)</label>
+  <input id="battle-icon-look" type="text" name="note" maxlength="300" value="{{ b.note }}" autocomplete="off">
+</div>
+{% endif %}
+{% endmacro %}
+{% macro make(text, cls="btn btn--small", confirm="") %}
+<form class="mplay-form" {{ post_attrs(url) }} data-once{% if with_look %} hx-include="#battle-icon-look"{% endif %}{% if confirm %} hx-confirm="{{ confirm }}"{% endif %} hx-disabled-elt="find button">
+  {{ token() }}
+  {% if b.version %}<input type="hidden" name="encore" value="1">{% endif %}
+  <button type="submit" class="{{ cls }}"{% if not (b.configured and b.can_make) %} disabled{% endif %}>{{ text }} · {{ b.price }}</button>
+</form>
+{% if not b.configured %}<p class="battle-panel__meta">Image generation is not configured.</p>
+{% elif not b.can_make %}<p class="battle-panel__meta">Needs a portrait or an appearance text.</p>{% endif %}
+{% endmacro %}
+{% macro upload() %}
+<form class="battle-form" {{ post_attrs(url ~ "/fichier") }} enctype="multipart/form-data" hx-encoding="multipart/form-data">
+  {{ token() }}
+  <label for="battle-icon-file">My own picture (free)</label>
+  <input id="battle-icon-file" type="file" name="fichier" accept="image/jpeg,image/png,image/webp" required>
+  <button type="submit" class="btn btn--small">Upload</button>
+</form>
+{% endmacro %}
+<section id="battle-icon" class="battle-icon" aria-label="Icon">
+  {% if b.version %}
+  <span class="battle-token battle-icon__preview" data-icon-preview data-icon="{{ state_of[selected.id].icon }}" data-color="{{ selected.color }}" role="img" aria-label="Icon of {{ selected.label }}"></span>
+  {% endif %}
+  {% if b.status == "pending" %}
+  <p class="battle-panel__meta" role="status">Generating the icon… it will appear on the map by itself.</p>
+  <div id="battle-icon-pending" hx-get="{{ url }}?vue={{ b.key }}" hx-trigger="every 3s" hx-target="#battle-icon" hx-swap="outerHTML"></div>
+  {% else %}
+  {% if b.status == "failed" %}
+  <p class="battle-panel__notice error-text" role="alert">No new icon: {{ b.error }}</p>
+  {{ look() }}
+  {{ make("Try Again") }}
+  {% elif not b.version %}
+  <p class="battle-panel__meta">No icon: this token is a plain disc.</p>
+  {{ look() }}
+  {{ make("Make Icon") }}
+  {% endif %}
+  {% if b.version %}
+  <details class="battle-panel__fold" id="battle-icon-more">
+    <summary>Icon</summary>
+    <div class="battle-icon__more">
+    {% if b.status != "failed" %}
+    {{ look() }}
+    {{ make("Make Again", confirm="Pay for a new picture? The current one is replaced.") }}
+    {% endif %}
+    {{ upload() }}
+    <form class="mplay-form" {{ post_attrs(url ~ "/supprimer") }} hx-confirm="Remove this icon? Every token of this kind goes back to a plain disc.">
+      {{ token() }}
+      <button type="submit" class="btn btn--small btn--danger">Remove Icon</button>
+    </form>
+    </div>
+  </details>
+  {% else %}
+  <details class="battle-panel__fold" id="battle-icon-more">
+    <summary>Use my own picture</summary>
+    {{ upload() }}
+  </details>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}

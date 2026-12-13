@@ -10,7 +10,7 @@ commits: the route does.
 import hashlib
 import math
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -686,14 +686,19 @@ class DmTokenState:
     mark: str
     label: str
     size: str
+    icon: str  # URL of its picture, "" = plain disc
+    hidden: bool
 
     @property
     def squares(self) -> int:
         return squares_of(self.size)
 
 
-def dm_states(db: Session, battle: Battle) -> list[DmTokenState]:
-    """EVERY token of the battle, on the map or not."""
+def dm_states(
+    db: Session, battle: Battle, icons: Mapping[int, str] | None = None
+) -> list[DmTokenState]:
+    """EVERY token of the battle, on the map or not. `icons` = token id -> URL of its picture."""
+    icons = icons or {}
     speeds = battle_speeds(db, battle)
     found = []
     for token in battle.tokens:
@@ -714,6 +719,8 @@ def dm_states(db: Session, battle: Battle) -> list[DmTokenState]:
                 mark=token_mark(token),
                 label=token.label,
                 size=token.size,
+                icon=icons.get(token.id, ""),
+                hidden=token.hidden,
             )
         )
     return found
