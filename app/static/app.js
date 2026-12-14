@@ -1100,7 +1100,46 @@ function copyTokenIcon(element, state) {
   } else {
     delete element.dataset.icon;
   }
+  // `disc` = a round portrait, `figure` = a cut-out standing on its square.
+  if (state.dataset.icon && state.dataset.iconShape) {
+    element.dataset.iconShape = state.dataset.iconShape;
+  } else {
+    delete element.dataset.iconShape;
+  }
   applyTokenIcon(element);
+}
+
+// Where each token stood at the last drawing (this page only).
+const tokenStood = new Map();
+
+// A figure: a lower row passes in front, and it hops when it lands on another square (`data-side`,
+// from the server, mirrors it). The squares are those of the whole map, so a player's window that
+// follows him moves nobody.
+function poseToken(grid, token, cell) {
+  const id = token.dataset.battleToken;
+  token.style.setProperty("--z", String(10 + cell.row + tokenSquares(token)));
+  const [left = 0, top = 0] = (grid.closest("[data-window]")?.dataset.window || "").split("-").map(Number);
+  const stands = `${left + cell.col},${top + cell.row}`;
+  if (tokenStood.has(id) && tokenStood.get(id) !== stands && token.dataset.iconShape === "figure") {
+    token.classList.add("is-stepping");
+    token.addEventListener("animationend", () => token.classList.remove("is-stepping"), { once: true });
+  }
+  tokenStood.set(id, stands);
+}
+
+// `data-covered`: a figure stands just below, its head hides the middle of this token.
+function markCoveredTokens(grid) {
+  const tokens = Array.from(grid.querySelectorAll("[data-battle-token]")).filter(tokenCell);
+  const figures = tokens.filter((token) => token.dataset.iconShape === "figure");
+  tokens.forEach((token) => {
+    const { col, row } = tokenCell(token);
+    const size = tokenSquares(token);
+    const covered = figures.some((figure) => {
+      const other = tokenCell(figure);
+      return other.row === row + size && other.col < col + size && col < other.col + tokenSquares(figure);
+    });
+    token.toggleAttribute("data-covered", covered);
+  });
 }
 
 // A token is drawn at the centre of the squares it occupies; `data-col` / `data-row` is its
@@ -1122,8 +1161,10 @@ function placeBattleTokens(root = document) {
         const half = tokenSquares(token) / 2;
         token.style.left = `${((cell.col + half) / cols) * 100}%`;
         token.style.top = `${((cell.row + half) / rows) * 100}%`;
+        poseToken(grid, token, cell);
       }
     });
+    markCoveredTokens(grid);
   });
   const discs = ["[data-battle-token]", "[data-token-swatch]", "[data-icon-preview]"];
   root.querySelectorAll(discs.map((disc) => `${disc}[data-color]`).join(", ")).forEach((token) => {
@@ -1132,12 +1173,10 @@ function placeBattleTokens(root = document) {
     }
     applyTokenIcon(token);
   });
-  root.querySelectorAll("[data-battle-token][data-facing]").forEach((token) => {
-    const facing = Number.parseInt(token.dataset.facing, 10);
-    if (facing >= 0 && facing < 8) {
-      token.style.setProperty("--facing", `${facing * 45}deg`);
-    }
-  });
+  const board = battleBoard();
+  if (board) {
+    labelTurnButton(board);
+  }
 }
 
 // The square under the pointer, as the top-left square of a token `squares` wide centred on the
@@ -1380,6 +1419,20 @@ function tokenRoutes(grid, token, double = false) {
   return findRoutes(terrain, start, side, { ...masks, double });
 }
 
+// The square a dragged token would land on; null = none.
+function markTarget(grid, cell, side = 1) {
+  const mark = grid.querySelector("[data-battle-target]");
+  if (!mark) {
+    return;
+  }
+  mark.hidden = !cell;
+  if (cell) {
+    mark.style.left = `${(cell.col / Number(grid.dataset.cols)) * 100}%`;
+    mark.style.top = `${(cell.row / Number(grid.dataset.rows)) * 100}%`;
+    mark.style.setProperty("--squares", String(side));
+  }
+}
+
 // The route as a thin dotted line from centre to centre; null = none.
 function drawRoute(grid, cells, side = 1, bad = false) {
   const layer = grid.querySelector("[data-battle-route]");
@@ -1464,19 +1517,32 @@ function requestBattleSync() {
   }
 }
 
-async function turnBattleToken(board, token, step) {
-  const current = Number.parseInt(token.dataset.facing ?? "0", 10) || 0;
-  const facing = (current + step) % 8;
-  if (await postToken(board, token, "/orientation", { facing: String(facing) })) {
-    token.dataset.facing = String(facing);
+// « Turn Left » / « Turn Right » of the panel, the only way to turn a figure without moving it.
+async function turnBattleToken(board, token) {
+  const before = token.dataset.side;
+  const side = before === "left" ? "right" : "left";
+  token.dataset.side = side;
+  labelTurnButton(board);
+  if (!(await postToken(board, token, "/orientation", { side }))) {
+    token.dataset.side = before;
+    labelTurnButton(board);
   }
-  placeBattleTokens(board);
 }
 
-// Shown at once, saved behind, put back when the save fails. The sync then brings the facing and
-// the figures.
+// The panel's button names the side the figure will look to.
+function labelTurnButton(board) {
+  const button = board.querySelector("[data-token-turn]");
+  const token = button ? boardToken(board, button.dataset.tokenTurn) : null;
+  if (token) {
+    button.hidden = token.dataset.iconShape !== "figure" || !tokenCell(token);
+    button.textContent = token.dataset.side === "left" ? "Turn Right" : "Turn Left";
+  }
+}
+
+// Shown at once, saved behind, put back when the save fails. The sync then brings the numbers.
 async function moveBattleToken(board, grid, token, cell) {
   const before = tokenCell(token);
+  const side = token.dataset.side;
   const home = token.parentElement;
   const next = token.nextSibling;
   if (home !== grid) {
@@ -1484,6 +1550,9 @@ async function moveBattleToken(board, grid, token, cell) {
     token.id = `battle-token-${token.dataset.battleToken}`;
   }
   setTokenCell(token, cell);
+  if (before && cell.col !== before.col) {
+    token.dataset.side = cell.col > before.col ? "right" : "left";
+  }
   placeBattleTokens(board);
   const values = { col: String(cell.col), row: String(cell.row) };
   if (isFreeMove()) {
@@ -1491,6 +1560,7 @@ async function moveBattleToken(board, grid, token, cell) {
   }
   if (!(await postToken(board, token, "", values))) {
     setTokenCell(token, before);
+    token.dataset.side = side;
     if (home !== grid) {
       token.removeAttribute("id");
       token.style.removeProperty("left");
@@ -1605,8 +1675,20 @@ function selectBattleToken(id, { reveal = false } = {}) {
     });
 }
 
+// A square belongs to the token standing on it: a figure's head over another token's square never
+// steals the tap. Over an empty square it stays the figure's.
+function tokenUnderPointer(element, x, y) {
+  const token = element.closest("[data-battle-dm] [data-battle-token]");
+  const grid = token ? token.closest("[data-battle-grid]") : null;
+  if (!grid || isOnToken(grid, token, { x, y })) {
+    return token;
+  }
+  const tokens = Array.from(grid.querySelectorAll("[data-battle-token]"));
+  return tokens.find((other) => isOnToken(grid, other, { x, y })) || token;
+}
+
 document.addEventListener("pointerdown", (event) => {
-  const token = event.target instanceof Element ? event.target.closest("[data-battle-dm] [data-battle-token]") : null;
+  const token = event.target instanceof Element ? tokenUnderPointer(event.target, event.clientX, event.clientY) : null;
   const board = token ? token.closest("[data-battle-dm]") : null;
   const grid = board ? board.querySelector("[data-battle-grid]") : null;
   if (!token || !grid || event.button !== 0 || dmBoard.dragging) {
@@ -1629,10 +1711,14 @@ document.addEventListener("pointerdown", (event) => {
     pointer.y = moveEvent.clientY;
     token.style.left = `${pointer.x}px`;
     token.style.top = `${pointer.y}px`;
-    if (from && !pointer.frame) {
+    if (!pointer.frame) {
       pointer.frame = window.requestAnimationFrame(() => {
         pointer.frame = 0;
-        if (dmBoard.dragging === token) {
+        if (dmBoard.dragging !== token) {
+          return;
+        }
+        markTarget(grid, battleCell(grid, pointer.x, pointer.y, tokenSquares(token)), tokenSquares(token));
+        if (from) {
           routes ??= tokenRoutes(grid, token);
           showDistance(board, grid, token, from, routes, pointer.x, pointer.y);
         }
@@ -1652,6 +1738,7 @@ document.addEventListener("pointerdown", (event) => {
       label.hidden = true;
     }
     drawRoute(grid, null);
+    markTarget(grid, null);
     placeBattleTokens(board);
     if (endEvent.type === "pointercancel") {
       return;
@@ -1671,9 +1758,7 @@ document.addEventListener("pointerdown", (event) => {
         if (square) {
           moveBattleToken(board, grid, selected, square);
         }
-      } else if (selectedTokenId() === token.dataset.battleToken) {
-        turnBattleToken(board, token, endEvent.shiftKey ? 7 : 1);
-      } else {
+      } else if (selectedTokenId() !== token.dataset.battleToken) {
         selectBattleToken(token.dataset.battleToken);
       }
       return;
@@ -1703,6 +1788,14 @@ document.addEventListener("click", (event) => {
     document.querySelector("[data-obstacles-edit]").hidden = !shown;
     drawObstacles(grid, gridTerrain(grid));
     grid.querySelector("[data-obstacle-layer]").toggleAttribute("hidden", !shown);
+    return;
+  }
+  const turn = target.closest("[data-token-turn]");
+  if (turn) {
+    const turned = boardToken(board, turn.dataset.tokenTurn);
+    if (turned) {
+      turnBattleToken(board, turned);
+    }
     return;
   }
   const name = target.closest("[data-token-select]"); // the roster, or « Add Enemies » (empty id)
@@ -1816,11 +1909,7 @@ function applyBattleSync() {
       return;
     }
     setTokenCell(token, cell);
-    if ("facing" in state.dataset) {
-      token.dataset.facing = state.dataset.facing;
-    } else {
-      delete token.dataset.facing;
-    }
+    token.dataset.side = state.dataset.side;
   });
   // Another screen added, removed, defeated or reset something, changed the round or the obstacles: start again
   // from the page, but never under the DM's hand (the next sync tries again).

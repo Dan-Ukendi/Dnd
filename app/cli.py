@@ -670,6 +670,26 @@ def cmd_load_tier_images(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_load_token_icons(args: argparse.Namespace) -> int:
+    """Load battle token pictures made elsewhere (no Google call)."""
+    from app.services.icon_import import IconImportError, load_icons
+
+    folder = Path(args.folder)
+    if not folder.is_dir():
+        logger.error("%s is not a folder", folder)
+        return 1
+    map_file = Path(args.map) if args.map else None
+    with _session(args.dry_run) as db:
+        try:
+            status = _print_report(load_icons(db, folder, map_file, replace=args.replace))
+        except IconImportError as exc:
+            logger.error("%s", exc)
+            return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -861,6 +881,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     tier_images.set_defaults(handler=cmd_load_tier_images)
+
+    token_icons = commands.add_parser(
+        "load-token-icons", help="Load battle token pictures already made (no Google call)"
+    )
+    token_icons.add_argument("folder", help="Folder holding the pictures (and .prompt.txt files)")
+    token_icons.add_argument("--map", default="", help="TOML file (default: FOLDER/icons.toml)")
+    token_icons.add_argument(
+        "--replace", action="store_true", help="Also replace figures made or uploaded in the app"
+    )
+    token_icons.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    token_icons.set_defaults(handler=cmd_load_token_icons)
     return parser
 
 

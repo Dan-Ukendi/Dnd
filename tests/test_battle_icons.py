@@ -15,7 +15,15 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from PIL import Image, PngImagePlugin
+from PIL import (
+    Image,
+    ImageChops,
+    ImageDraw,
+    ImageFilter,
+    ImageOps,
+    ImageStat,
+    PngImagePlugin,
+)
 from pydantic import SecretStr
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
@@ -38,8 +46,9 @@ from app.models import (
 from app.services import battle_icons as bi
 from app.services import battle_monsters as enemies
 from app.services import monsters, movement
-from app.services.battle_icons import Subject
+from app.services.battle_icons import Subject, Wording
 from app.services.battles import create_battle
+from app.services.icon_import import IconImportError, load_icons
 from app.services.media import attach_media
 from app.services.media_processing import MediaError
 from app.services.movement import MoveError
@@ -93,6 +102,30 @@ def _add(
     return added.tokens
 
 
+def flat(
+    background: str = "#FF00FF",
+    ink: str = "#3a7d44",
+    box: tuple[int, int, int, int] = (150, 60, 250, 360),
+    halo: int = 0,
+) -> bytes:
+    """An invented creature (a blob on two feet) on a flat background."""
+    image = Image.new("RGB", (400, 400), background)
+    if halo:
+        glow = Image.new("L", image.size)
+        left, top, right, bottom = box
+        ImageDraw.Draw(glow).ellipse((left - halo, top, right + halo, bottom - halo), fill=110)
+        glow = glow.filter(ImageFilter.GaussianBlur(6))
+        image.paste(Image.new("RGB", image.size, "white"), mask=glow)
+    ImageDraw.Draw(image).rectangle(box, fill=ink)
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def _opened(encoded: bi.EncodedIcon) -> Image.Image:
+    return Image.open(io.BytesIO(encoded.picture)).convert("RGBA")
+
+
 def _icon(db: Session, subject: Subject, color: tuple[int, int, int] = (9, 90, 200)) -> TokenIcon:
     icon = bi.upload(db, subject, png(color))
     db.commit()
@@ -115,15 +148,19 @@ def test_prompt_of_a_character(db: Session, fight: Battle) -> None:
     zilvra = _character(db, "Zilvra")
     db.add(CharacterVisual(character_id=zilvra.id, appearance="White hair,\n red eyes."))
     db.commit()
-    plain = bi.build_prompt(db, Subject(character=zilvra), note="ignored for a character")
+    plain = bi.build_prompt(db, Subject(character=zilvra), Wording(note="not for a character"))
     assert plain.images == []
     assert plain.text == "\n\n".join(
         (
             bi.ICON_TASK,
-            f"{bi.SUBJECT_CHARACTER}\nAppearance: White hair, red eyes.",
+            f"{bi.SUBJECT_CHARACTER}\nAppearance: White hair, red eyes.\n{bi.ICON_SCALE['medium']}",
+            bi.POSE_LINE.format(pose=bi.DEFAULT_POSE),
+            bi.ICON_GAZE,
             bi.ICON_FRAMING,
+            bi.ICON_GROUND,
             bi.ICON_LIGHT,
-            bi.ICON_BACKGROUND,
+            bi.ICON_SOLID,
+            bi.ICON_BACKGROUND.format(name="magenta", code="#FF00FF"),
             bi.ICON_RULES,
         )
     )
@@ -132,11 +169,22 @@ def test_prompt_of_a_character(db: Session, fight: Battle) -> None:
     drawn = bi.build_prompt(db, Subject(character=zilvra))
     assert [image.role for image in drawn.images] == ["character"]
     assert f"{bi.SUBJECT_CHARACTER} {bi.PORTRAIT_REFERENCE}\nWritten appearance: W" in drawn.text
-    assert "Zilvra" not in drawn.text and "Scale:" not in drawn.text
+    assert "Zilvra" not in drawn.text
+    own = Wording(appearance="A tall\n elf.", pose="Casting a spell.")
+    worded = bi.build_prompt(db, Subject(character=zilvra), own, "green").text
+    assert "Written appearance: A tall elf.\n" in worded and "White hair" not in worded
+    assert "POSE: Casting a spell.\n" in worded and bi.DEFAULT_POSE not in worded
+    assert "pure green (#00FF00)" in worded and "{" not in worded
+    db.get(CharacterVisual, zilvra.id).held_item = "a long spear."
+    db.commit()
+    held = bi.build_prompt(db, Subject(character=zilvra)).text
+    assert f"POSE: {bi.DEFAULT_POSE} In hand: a long spear." in held
 
 
 def test_prompt_of_a_monster(db: Session, library: dict) -> None:
-    prompt = bi.build_prompt(db, Subject(monster=library["murkfen-lurker"]), "  mossy\n scales ")
+    prompt = bi.build_prompt(
+        db, Subject(monster=library["murkfen-lurker"]), Wording("  mossy\n scales ")
+    )
     assert prompt.images == []
     assert "SUBJECT: Murkfen Lurker, a creature of Dungeons & Dragons (Large" in prompt.text
     assert ", as it is usually depicted.\nThe Game Master adds: mossy scales\n" in prompt.text
@@ -186,14 +234,75 @@ def test_the_scale_table_covers_every_size() -> None:
 
 
 @pytest.mark.parametrize("size", [(900, 300), (300, 900), (20, 12), (1024, 1024)])
-def test_encode_icon_is_a_small_square(size: tuple[int, int]) -> None:
+def test_a_picture_with_scenery_is_a_square_disc(size: tuple[int, int]) -> None:
     encoded = bi.encode_icon(png(size=size))
-    assert _format(encoded) == ("WEBP", (bi.ICON_EDGE, bi.ICON_EDGE))
+    assert (encoded.shape, encoded.problem) == ("disc", "")
+    assert _format(encoded.picture) == ("WEBP", (bi.ICON_EDGE, bi.ICON_EDGE))
 
 
-def test_encode_icon_keeps_the_alpha_and_drops_the_metadata() -> None:
+@pytest.mark.parametrize(
+    ("background", "ink"), [("#FF00FF", "#3a7d44"), ("#f010e8", "#202020"), ("#00FF00", "#8030a0")]
+)
+def test_a_flat_background_is_cut_out(background: str, ink: str) -> None:
+    encoded = bi.encode_icon(flat(background, ink))
+    assert (encoded.shape, encoded.problem) == ("figure", "")
+    figure = _opened(encoded)
+    assert figure.size == bi.FIGURE_SIZE
+    assert all(figure.getpixel(corner)[3] == 0 for corner in ((0, 0), (671, 0), (0, 615)))
+    box = figure.getchannel("A").point([255 if v > 128 else 0 for v in range(256)]).getbbox()
+    assert box is not None
+    left, top, right, bottom = box
+    feet = bi.FIGURE_SIZE[1] - bi.FIGURE_FOOT
+    assert abs(bottom - feet) <= 4 and abs((left + right) / 2 - bi.FIGURE_SIZE[0] / 2) <= 4
+    assert abs((bottom - top) - bi.BODY_HEIGHT * bi.FIGURE_UNIT) <= 8
+    # No trace of the background, up to the edge.
+    data = figure.tobytes()
+    for red, green, blue, alpha in zip(*(data[at::4] for at in range(4)), strict=True):
+        if alpha > 40:
+            away = green - max(red, blue) if background == "#00FF00" else min(red, blue) - green
+            assert away < 60 or ink == "#8030a0"
+
+
+def test_a_wide_weapon_does_not_make_the_body_small() -> None:
+    def height(data: bytes) -> int:
+        """Of the blob, at its own column."""
+        figure = _opened(bi.encode_icon(data))
+        column = figure.getchannel("A").crop((336, 0, 337, figure.height))
+        box = column.point([255 if v > 128 else 0 for v in range(256)]).getbbox()
+        assert box is not None
+        return box[3] - box[1]
+
+    alone = height(flat())
+    with Image.open(io.BytesIO(flat())) as image:
+        ImageDraw.Draw(image).line(
+            (200, 200, 60, 20), fill="#222222", width=6
+        )  # a thin raised whip
+        buffer = io.BytesIO()
+        image.save(buffer, "PNG")
+    assert abs(height(buffer.getvalue()) - alone) <= alone * 0.05
+
+
+def test_the_cut_out_says_what_is_wrong() -> None:
+    cut = bi.encode_icon(flat(box=(150, 0, 250, 360)))
+    assert (cut.shape, cut.problem) == ("figure", "cropped")
+    glowing = bi.encode_icon(flat(halo=60))
+    assert (glowing.shape, glowing.problem) == ("figure", "soft")
+    gradient = Image.linear_gradient("L").resize((400, 400))
+    image = Image.merge(
+        "RGB", (gradient.point([150 + v // 3 for v in range(256)]), gradient, gradient)
+    )
+    magenta = Image.new("RGB", (400, 400), "#FF00FF")
+    magenta.paste(image.crop((0, 0, 400, 150)), (0, 0))
+    buffer = io.BytesIO()
+    magenta.save(buffer, "PNG")
+    failed = bi.encode_icon(buffer.getvalue())
+    assert (failed.shape, failed.problem) == ("disc", "background")
+    assert _format(failed.picture)[1] == (bi.ICON_EDGE, bi.ICON_EDGE)
+
+
+def test_a_cut_out_of_the_dm_is_a_figure_and_the_metadata_goes() -> None:
     image = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
-    image.paste((200, 30, 30, 255), (50, 50, 150, 150))
+    image.paste((200, 30, 30, 255), (70, 20, 130, 180))
     info = PngImagePlugin.PngInfo()
     info.add_text("Title", "Murkfen Lurker")
     info.add_itxt("XML:com.adobe.xmp", "<x>Murkfen Lurker</x>")
@@ -201,16 +310,47 @@ def test_encode_icon_keeps_the_alpha_and_drops_the_metadata() -> None:
     image.save(buffer, "PNG", pnginfo=info)
     assert b"Murkfen" in buffer.getvalue()
     encoded = bi.encode_icon(buffer.getvalue())
-    assert b"Murkfen" not in encoded
-    with Image.open(io.BytesIO(encoded)) as stored:
-        assert stored.mode == "RGBA"
-        assert stored.getpixel((5, 5))[3] == 0 and stored.getpixel((192, 192))[3] == 255
+    assert (encoded.shape, encoded.problem) == ("figure", "")
+    assert b"Murkfen" not in encoded.picture
+    figure = _opened(encoded)
+    assert figure.getpixel((5, 5))[3] == 0 and figure.getpixel((336, 400))[0] > 180
+    # A round medallion on transparency stays a disc.
+    medal = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    ImageDraw.Draw(medal).ellipse((0, 0, 199, 199), fill=(90, 90, 20, 255))
+    buffer = io.BytesIO()
+    medal.save(buffer, "PNG")
+    kept = bi.encode_icon(buffer.getvalue())
+    assert kept.shape == "disc" and _opened(kept).getpixel((3, 3))[3] == 0
 
 
 def test_encode_icon_refuses_what_is_not_a_picture() -> None:
     for data in (b"", b"not a picture", png()[:60]):
         with pytest.raises(MediaError):
             bi.encode_icon(data)
+
+
+def test_the_background_colour_fits_the_subject(db: Session, fight: Battle, library: dict) -> None:
+    lurker = Subject(monster=library["murkfen-lurker"])
+    assert bi.key_for(db, lurker, Wording()) == "magenta"
+    for words in (Wording("a VIOLET crest"), Wording(pose="throwing pink fire")):
+        assert bi.key_for(db, lurker, words) == "green"
+    zilvra = _character(db, "Zilvra")
+    for color, key in (((150, 20, 170), "green"), ((20, 160, 40), "magenta")):
+        attach_media(db, character=zilvra, role="portrait", data=png(color), filename="p.png")
+        db.expire(zilvra)
+        assert bi.key_for(db, Subject(character=zilvra), Wording("purple")) == key
+    # After a doubtful cut-out the other one, and the same one after a failure.
+    icon, _ = bi.submit(db, lurker)
+    for wanted in ("green", "magenta"):
+        bi.run_icon_job(icon.id, FakeSource(flat(box=(150, 0, 250, 360))))
+        db.expire_all()
+        assert bi.NOTICES["cropped"] in icon.notice and icon.notice.endswith(bi.AGAIN_NOTICE)
+        bi.submit(db, lurker, again=True)
+        assert f"pure {wanted} (" in icon.prompt
+        bi.run_icon_job(icon.id, FakeSource(error=SceneGenerationError("timeout")))
+        db.expire_all()
+        bi.submit(db, lurker, again=True)
+        assert f"pure {wanted} (" in icon.prompt
 
 
 # --- The guarded paid path ----------------------------------------------------------------------
@@ -224,9 +364,9 @@ def test_submit_never_pays_twice(db: Session, library: dict) -> None:
     assert refused.value.code == "not_configured"
     assert db.query(TokenIcon).count() == 0
 
-    icon, created = bi.submit(db, subject, note="mossy")
+    icon, created = bi.submit(db, subject, wording=Wording("mossy"))
     assert created and (icon.status, icon.note) == ("pending", "mossy")
-    assert icon.prompt == bi.build_prompt(db, subject, "mossy").text
+    assert icon.prompt == bi.build_prompt(db, subject, Wording("mossy")).text
     assert bi.submit(db, subject, again=True) == (icon, False)  # on its way
     # Abandoned (the server restarted): never by itself, but the DM may ask again.
     icon.requested_at = utcnow() - timedelta(minutes=6)
@@ -251,7 +391,9 @@ def test_a_character_needs_something_to_look_like(db: Session, fight: Battle) ->
     assert db.query(TokenIcon).count() == 0 and not bi.can_make(db, subject)
     db.add(CharacterVisual(character_id=zilvra.id, appearance="White hair."))
     db.commit()
-    assert bi.submit(db, subject)[1] is True
+    icon, created = bi.submit(db, subject, wording=Wording(appearance="White hair."))
+    assert created and icon.appearance == icon.pose == ""  # his own words only
+    assert bi.build_prompt(db, subject).text == icon.prompt
 
 
 # --- The job ------------------------------------------------------------------------------------
@@ -267,9 +409,14 @@ def test_job_stores_the_picture_and_a_failure_keeps_it(db: Session, library: dic
     db.expire_all()
     assert (icon.status, icon.error, icon.model) == ("done", "", get_settings().token_icon_model)
     assert _format(icon.image) == ("WEBP", (bi.ICON_EDGE, bi.ICON_EDGE))
+    assert (icon.shape, icon.notice) == ("disc", "")
+    assert bi.submit(db, subject, again=True)[1]
+    bi.run_icon_job(icon.id, FakeSource(flat()))
+    db.expire_all()
+    assert (icon.status, icon.shape, icon.notice) == ("done", "figure", "")
     sha = icon.image_sha256
     for failing, message in (
-        (FakeSource(error=SceneGenerationError("blocked")), "Google blocked"),
+        (FakeSource(error=SceneGenerationError("blocked")), "Google refuses what"),
         (FakeSource(b"broken"), bi.PROCESSING_ERROR),
         (FakeSource(error=RuntimeError("boom")), bi.PROCESSING_ERROR),
         (None, "Google refused the request. HTTP 503"),  # `no_google`: the real client, offline
@@ -278,7 +425,39 @@ def test_job_stores_the_picture_and_a_failure_keeps_it(db: Session, library: dic
         bi.run_icon_job(icon.id, failing)
         db.expire_all()
         assert icon.status == "failed" and icon.error.startswith(message)
-        assert icon.image_sha256 == sha and icon.image
+        assert icon.image_sha256 == sha and icon.image and icon.shape == "figure"
+
+
+def test_a_refused_text_is_said_plainly_and_can_be_changed(
+    db: Session, fight: Battle, dm: TestClient, fake_icon_job: FakeSource
+) -> None:
+    zilvra = tokens(db, fight)["Zilvra"]
+    db.add(CharacterVisual(character_id=zilvra.character_id, appearance="White hair, red eyes."))
+    db.commit()
+    url = f"/mj/combat/{fight.id}/pions/{zilvra.id}"
+    panel = dm.get(f"{url}/fiche", headers=PANEL).text
+    assert (
+        ">White hair, red eyes.</textarea>" in panel and f">{bi.DEFAULT_POSE}</textarea>" in panel
+    )
+    text_at = panel.index('id="battle-icon-text"')
+    assert panel.count("<form", 0, text_at) == panel.count("</form>", 0, text_at)
+    assert 'hx-include="#battle-icon-text"' in panel
+    fake_icon_job.error = SceneGenerationError(
+        "http_error", "HTTP 400 Request blocked due to prohibited content guidelines."
+    )
+    _post(dm, f"{url}/icone", apparence="White hair, red eyes.", pose="Holding a <lamp>.")
+    panel = dm.get(f"{url}/fiche", headers=PANEL).text
+    assert "Google refuses what the text describes, not the app." in panel
+    assert "« Request blocked due to prohibited content guidelines. »" in panel
+    assert "Try Again" in panel and "Holding a &lt;lamp&gt;." in panel
+    assert len(fake_icon_job.prompts) == 1
+    fake_icon_job.error = None
+    _post(dm, f"{url}/icone", apparence="An elf.", pose="")
+    assert len(fake_icon_job.prompts) == 2
+    sent = fake_icon_job.prompts[1].text
+    assert "Appearance: An elf.\n" in sent and bi.DEFAULT_POSE in sent and "red eyes" not in sent
+    icon = db.scalars(select(TokenIcon)).one()
+    assert (icon.appearance, icon.pose, icon.status) == ("An elf.", "", "done")
 
 
 class SlowSource(FakeSource):
@@ -451,7 +630,8 @@ def test_a_failure_is_said_and_never_tried_again_alone(
     _post(dm, f"{url}/icone")
     for _ in range(3):
         panel = dm.get(f"{url}/fiche", headers=PANEL).text
-        assert "Google blocked the image" in panel and "Try Again · about $0.07" in panel
+        assert "Google refuses what the text describes" in panel
+        assert "Try Again · about $0.07" in panel
     assert len(fake_icon_job.prompts) == 1
     fake_icon_job.error = None
     _post(dm, f"{url}/icone")
@@ -511,6 +691,145 @@ def test_upload_and_remove(db: Session, fight: Battle, dm: TestClient, library: 
     assert db.query(TokenIcon).count() == 0
 
 
+def test_a_figure_on_the_board(
+    db: Session, fight: Battle, dm: TestClient, client: TestClient, library: dict
+) -> None:
+    lurker = Subject(monster=library["murkfen-lurker"])
+    (token, hidden) = _add(db, fight, library["murkfen-lurker"], 2)
+    place(db, fight, {"Zilvra": (3, 3), token.label: (5, 5), hidden.label: (7, 5)})
+    hidden.hidden = True
+    db.commit()
+    _icon(db, lurker)
+    base = f"/mj/combat/{fight.id}"
+    page = dm.get(f"{base}?pion={token.id}").text
+    assert 'data-icon-shape="disc"' in page and 'data-icon-shape="figure"' not in page
+    sync = _poll_url(page, "battle-sync")
+    assert dm.get(sync, headers=HTMX).status_code == 204
+    url = f"{base}/pions/{token.id}/icone/fichier"
+    _post(dm, url, files={"fichier": ("x.png", flat(box=(150, 0, 250, 360)), "image/png")})
+    states = dm.get(sync, headers=HTMX)
+    assert states.status_code == 200 and states.text.count('data-icon-shape="figure"') == 2
+    page = dm.get(f"{base}?pion={token.id}").text
+    assert page.split('id="battle-sync"')[0].count('data-icon-shape="figure"') == 4
+    assert 'class="battle-token__figure"' in page and bi.NOTICES["cropped"] in page
+    assert "check the cut-out</summary>" in page and bi.AGAIN_NOTICE not in page  # an upload
+    assert "<details open" not in page and bare_numbers(page) == []
+    login(client, "alice")
+    view = client.get("/joueur/combat/vue").text
+    assert view.count('data-icon-shape="figure"') == 1  # the one she sees
+    assert bi.NOTICES["cropped"] not in view and "Murkfen" not in view
+    assert str(hidden.id) not in re.findall(r'data-battle-token="(\d+)"', view)
+
+
+def test_the_dm_turns_and_mirrors_a_figure(
+    db: Session, fight: Battle, dm: TestClient, other_client: TestClient, library: dict
+) -> None:
+    (token,) = _add(db, fight, library["murkfen-lurker"])
+    place(db, fight, {"Zilvra": (3, 3), token.label: (5, 5)})
+    url = f"/mj/combat/{fight.id}/pions/{token.id}"
+    mirror = f"{url}/icone/miroir"
+    no_figure = "There is no cut-out picture to mirror."
+    assert no_figure in _post(dm, mirror).text
+    icon = _icon(db, Subject(monster=library["murkfen-lurker"]))
+    page = dm.get(f"{url}/fiche", headers=PANEL).text
+    assert no_figure in _post(dm, mirror).text  # a disc has no side
+    assert "data-token-turn" not in page and "Mirror the Picture" not in page
+
+    picture = flat(box=(150, 60, 250, 360))
+    _post(dm, f"{url}/icone/fichier", files={"fichier": ("x.png", picture, "image/png")})
+    db.refresh(icon)
+    before, old = icon.image_sha256, Image.open(io.BytesIO(icon.image)).convert("RGBA")
+    token.size, token.trail = "huge", []
+    movement.start_rounds(db, fight)
+    icon.model = "file"
+    db.commit()
+    page = dm.get(f"{url}/fiche", headers=PANEL).text
+    assert ">Turn Left</button>" in page and "Mirror the Picture" in page
+    login(other_client, "alice")
+    phone = other_client.get("/joueur/combat").text
+    poll = _poll_url(phone, "battle-view")
+    assert other_client.get(poll, headers=HTMX).status_code == 204
+    assert _post(dm, f"{url}/orientation", side="left").status_code == 204
+    seen = other_client.get(poll, headers=HTMX)
+    assert seen.status_code == 200 and 'data-side="left"' in seen.text
+    assert "Turn" not in seen.text and "miroir" not in seen.text
+    # Turning belongs to the DM: the player's post is refused and nothing moves.
+    headers = {"X-CSRF-Token": csrf_token(other_client, "/joueur")}
+    refused = other_client.post(f"{url}/orientation", data={"side": "right"}, headers=headers)
+    assert refused.status_code == 404
+    db.refresh(token)
+    assert token.facing == movement.FACINGS["left"]
+    assert (
+        token.trail == [] and ">Turn Right</button>" in dm.get(f"{url}/fiche", headers=PANEL).text
+    )
+
+    assert "Picture mirrored" in _post(dm, mirror).text
+    db.refresh(icon)
+    new = Image.open(io.BytesIO(icon.image)).convert("RGBA")
+    assert icon.image_sha256 != before and (icon.shape, icon.status) == ("figure", "done")
+    assert icon.model == "upload"  # a load from files keeps the DM's choice
+    assert new.size == old.size
+    apart = ImageChops.difference(ImageOps.mirror(old).getchannel("A"), new.getchannel("A"))
+    assert ImageStat.Stat(apart).mean[0] < 2
+
+
+def test_a_picture_carries_no_letter() -> None:
+    """The letter is drawn by CSS: one rule takes it off every token that has a picture."""
+    css = Path("app/static/css/app.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.battle-token\[data-icon\]\[data-mark\]::before \{([^}]*)\}", css)
+    assert rule and rule.group(1).split() == ["content:", "none;"]
+    assert not re.search(r'data-icon-shape="figure"\][^,{]*::before \{[^}]*content: attr', css)
+
+
+# --- Pictures from files -------------------------------------------------------------------------
+
+
+def test_load_pictures_from_files(
+    db: Session, fight: Battle, block: StatBlock, library: dict, tmp_path: Path
+) -> None:
+    (tmp_path / "a.png").write_bytes(flat())
+    (tmp_path / "a.prompt.txt").write_text("the words\n", encoding="utf-8")
+    (tmp_path / "b.png").write_bytes(png())
+    (tmp_path / "icons.toml").write_text(
+        f"""
+        icon = [
+          {{ file = "a.png", monster = "murkfen-lurker" }},
+          {{ file = "a.png", character = "Zilvra" }},
+          {{ file = "b.png", stat_block = "{block.key}" }},
+          {{ file = "a.png", character = "Zilvrra" }},
+          {{ file = "c.png", character = "Khaetar" }},
+          {{ file = "../a.png", character = "Khaetar" }},
+          {{ file = "a.png", character = "Khaetar", monster = "murkfen-lurker" }},
+          {{ file = "a.png", npc = "x" }},
+        ]
+        """,
+        encoding="utf-8",
+    )
+
+    def load(**options: bool) -> list[str]:
+        return [line.status for line in load_icons(db, tmp_path, **options)]
+
+    lines = load_icons(db, tmp_path)
+    assert [line.status for line in lines] == ["created"] * 3 + ["failed"] * 5
+    assert "did you mean 'Zilvra'" in lines[3].detail
+    icon = bi.icon_of(db, Subject(monster=library["murkfen-lurker"]))
+    assert icon is not None
+    assert (icon.shape, icon.model, icon.prompt) == ("figure", "file", "the words")
+    assert (icon.status, icon.notice) == ("done", "")
+    assert load()[:3] == ["unchanged"] * 3
+    # A newer file replaces it; a figure the DM made in the app since does not go by itself.
+    (tmp_path / "a.png").write_bytes(flat(ink="#111111"))
+    assert load()[:3] == ["updated", "updated", "unchanged"]
+    bi.upload(db, Subject(monster=library["murkfen-lurker"]), flat(ink="#774411"))
+    db.commit()
+    assert load()[:3] == ["kept", "unchanged", "unchanged"]
+    assert load(replace=True)[0] == "updated"
+    for broken in ("icon = 3", "nonsense", "[[other]]"):
+        (tmp_path / "icons.toml").write_text(broken, encoding="utf-8")
+        with pytest.raises(IconImportError):
+            load_icons(db, tmp_path)
+
+
 def test_icon_routes_are_the_dms(
     db: Session,
     fight: Battle,
@@ -529,7 +848,13 @@ def test_icon_routes_are_the_dms(
     for path in (f"/mj/combat/icones/{icon.id}", f"{url}/icone"):
         assert client.get(path).status_code == 404
         assert other_client.get(path, follow_redirects=False).status_code == 303
-    for path in (f"{url}/icone", f"{url}/icone/fichier", f"{url}/icone/supprimer", f"{url}/cacher"):
+    for path in (
+        f"{url}/icone",
+        f"{url}/icone/fichier",
+        f"{url}/icone/supprimer",
+        f"{url}/icone/miroir",
+        f"{url}/cacher",
+    ):
         data = {"valeur": "1", "encore": "1"}
         assert client.post(path, data=data, headers=headers).status_code == 404
         answer = other_client.post(path, data=data, headers=outside, follow_redirects=False)
@@ -722,6 +1047,18 @@ def test_migration_keeps_old_tokens_visible(db: Session, fight: Battle) -> None:
     config = Config("alembic.ini")
     config.attributes["configure_logger"] = False
     count = len(fight.tokens)
+    _icon(db, Subject(character=_character(db, "Zilvra")))
+    db.execute(text("UPDATE battle_maps SET generated = true, grid_overlay = true"))
+    db.commit()
+    command.downgrade(config, "0059")  # 0060: the pictures made before are round portraits
+    columns = "SELECT column_name FROM information_schema.columns WHERE table_name = 'token_icons'"
+    old = set(db.scalars(text(columns)))
+    db.rollback()
+    command.upgrade(config, "head")
+    assert not old & {"shape", "notice", "appearance", "pose"}
+    row = db.execute(text("SELECT shape, notice, appearance, pose FROM token_icons")).one()
+    assert tuple(row) == ("disc", "", "", "")
+    assert list(db.scalars(text("SELECT grid_overlay FROM battle_maps"))) == [False]
     db.rollback()
     command.downgrade(config, "0057")
     try:

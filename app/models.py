@@ -1278,7 +1278,7 @@ MAP_STATUSES = ("pending", "done", "failed")
 
 class BattleMap(Base):
     """A battle map: a library image (printed grid) or one generated for a place (no printed
-    grid: `grid_overlay` makes the boards draw one from `cols` and `rows`)."""
+    grid: `grid_overlay` makes the boards draw one, off until the DM asks)."""
 
     __tablename__ = "battle_maps"
     __table_args__ = (
@@ -1390,6 +1390,7 @@ class BattleToken(Base):
     )
     col: Mapped[int | None] = mapped_column(Integer)
     row: Mapped[int | None] = mapped_column(Integer)
+    # Shown as left or right only (`movement.side_of`); 2 = right and 6 = left are written.
     facing: Mapped[int | None] = mapped_column(Integer)
     defeated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
@@ -1676,6 +1677,7 @@ class MonsterInstance(Base):
 
 
 ICON_STATUSES = ("pending", "done", "failed")
+ICON_SHAPES = ("disc", "figure")
 
 
 class TokenIcon(Base):
@@ -1690,6 +1692,7 @@ class TokenIcon(Base):
             name="ck_token_icons_subject",
         ),
         CheckConstraint("status IN ('pending', 'done', 'failed')", name="ck_token_icons_status"),
+        CheckConstraint("shape IN ('disc', 'figure')", name="ck_token_icons_shape"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1706,7 +1709,14 @@ class TokenIcon(Base):
     error: Mapped[str] = mapped_column(Text, default="", server_default="")
     prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
     note: Mapped[str] = mapped_column(String(300), default="", server_default="")
-    # The model that made the stored picture, or « upload ».
+    # 0060: the DM's own wording, sent instead of the app's (empty = the app's).
+    appearance: Mapped[str] = mapped_column(Text, default="", server_default="")
+    pose: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # 0060: `disc` = a round portrait, `figure` = a cut-out standing on its square.
+    shape: Mapped[str] = mapped_column(String(10), default="disc", server_default="disc")
+    # 0060: what is wrong with the cut-out, for the DM (empty = clean).
+    notice: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # The model that made the stored picture, « upload » or « file ».
     model: Mapped[str] = mapped_column(String(60), default="", server_default="")
     image: Mapped[bytes] = mapped_column(LargeBinary, default=b"", server_default="", deferred=True)
     image_sha256: Mapped[str] = mapped_column(String(64), default="", server_default="")

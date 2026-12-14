@@ -11,7 +11,7 @@
 </div>
 {{ empty_state("No Battle Running", "Start a new battle or resume a finished one.", "map") }}
 {% else %}
-{{ page_head(battle.name, eyebrow="Battle Plan", lead="Drag a token onto a square, or tap it then tap a square: the position is saved at once. Tap a token to see its sheet; tap it again to turn it an eighth of a turn (Shift + click: the other way).") }}
+{{ page_head(battle.name, eyebrow="Battle Plan", lead="Drag a token onto a square, or tap it then tap a square: the position is saved at once. Tap a token to see its sheet.") }}
 <div class="battle-actions">
   {% if battle.map %}<span class="pill">{{ battle.map.name }}</span>{% endif %}
   {% if battle.id == active_id %}<span class="pill pill--ok">Visible to Players</span>{% elif battle.ended_at %}<span class="pill pill--muted">Finished</span>{% endif %}
@@ -83,6 +83,7 @@
       {% for token in battle.tokens if token.placed and not token.defeated %}
       {{ tokens.disc(token, True) }}
       {% endfor %}
+      <span class="battle-target" data-battle-target hidden></span>
       <span class="battle-distance" data-battle-distance hidden></span>
     </div>
   </div>

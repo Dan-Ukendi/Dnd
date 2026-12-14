@@ -1,23 +1,29 @@
 {# `#battle-icon`: the picture of the selected token's KIND, inside `_panel.html`; also answered alone
    by its own status poll (GET …/icone). Only the line « Generating » polls, and the block is swapped
-   once, when the job ends. The « Look » field is outside every form: Enter in it never pays. Reads
+   once, when the job ends. The text fields are outside every form: Enter in them never pays. Reads
    `battle`, `selected`, `icon_block` (`battle_icons.IconBlock`) and `state_of`. #}
 {% set b = icon_block %}
 {% if b %}
 {% set url = "/mj/combat/" ~ battle.id ~ "/pions/" ~ selected.id ~ "/icone" %}
-{% set with_look = b.subject_kind != "character" %}
 {% macro post_attrs(path) %}method="post" action="{{ path }}" hx-post="{{ path }}" hx-target="#battle-panel" hx-swap="outerHTML"{% endmacro %}
 {% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
 {% macro look() %}
-{% if with_look %}
-<div class="battle-icon__look">
-  <label for="battle-icon-look">Look (optional, sent to Google)</label>
+<div class="battle-icon__look" id="battle-icon-text">
+  <p class="battle-panel__meta">Sent to Google, change it before you pay:</p>
+  {% if b.appearance is not none %}
+  <label for="battle-icon-appearance">Appearance</label>
+  <textarea id="battle-icon-appearance" name="apparence" rows="4" maxlength="1500">{{ b.appearance }}</textarea>
+  {% endif %}
+  {% if b.subject_kind != "character" %}
+  <label for="battle-icon-look">Look (optional)</label>
   <input id="battle-icon-look" type="text" name="note" maxlength="300" value="{{ b.note }}" autocomplete="off">
+  {% endif %}
+  <label for="battle-icon-pose">Pose</label>
+  <textarea id="battle-icon-pose" name="pose" rows="3" maxlength="600">{{ b.pose }}</textarea>
 </div>
-{% endif %}
 {% endmacro %}
 {% macro make(text, cls="btn btn--small", confirm="") %}
-<form class="mplay-form" {{ post_attrs(url) }} data-once{% if with_look %} hx-include="#battle-icon-look"{% endif %}{% if confirm %} hx-confirm="{{ confirm }}"{% endif %} hx-disabled-elt="find button">
+<form class="mplay-form" {{ post_attrs(url) }} data-once hx-include="#battle-icon-text"{% if confirm %} hx-confirm="{{ confirm }}"{% endif %} hx-disabled-elt="find button">
   {{ token() }}
   {% if b.version %}<input type="hidden" name="encore" value="1">{% endif %}
   <button type="submit" class="{{ cls }}"{% if not (b.configured and b.can_make) %} disabled{% endif %}>{{ text }} · {{ b.price }}</button>
@@ -35,7 +41,12 @@
 {% endmacro %}
 <section id="battle-icon" class="battle-icon" aria-label="Icon">
   {% if b.version %}
-  <span class="battle-token battle-icon__preview" data-icon-preview data-icon="{{ state_of[selected.id].icon }}" data-color="{{ selected.color }}" role="img" aria-label="Icon of {{ selected.label }}"></span>
+  <span class="battle-token battle-icon__preview" data-icon-preview data-icon="{{ state_of[selected.id].icon }}" data-icon-shape="{{ b.shape }}" data-color="{{ selected.color }}" role="img" aria-label="Icon of {{ selected.label }}"><span class="battle-token__figure" aria-hidden="true"></span></span>
+  {% if b.shape == "figure" %}
+  {% set side = state_of[selected.id].side %}
+  <button type="button" class="btn btn--small" data-token-turn="{{ selected.id }}"{% if selected.col is none %} hidden{% endif %}>{{ "Turn Right" if side == "left" else "Turn Left" }}</button>
+  {% endif %}
+  {% if b.notice %}<p class="battle-panel__notice" role="status">{{ b.notice }}</p>{% endif %}
   {% endif %}
   {% if b.status == "pending" %}
   <p class="battle-panel__meta" role="status">Generating the icon… it will appear on the map by itself.</p>
@@ -52,13 +63,20 @@
   {% endif %}
   {% if b.version %}
   <details class="battle-panel__fold" id="battle-icon-more">
-    <summary>Icon</summary>
+    <summary>Icon{% if b.notice %} · check the cut-out{% endif %}</summary>
     <div class="battle-icon__more">
     {% if b.status != "failed" %}
     {{ look() }}
     {{ make("Make Again", confirm="Pay for a new picture? The current one is replaced.") }}
     {% endif %}
     {{ upload() }}
+    {% if b.shape == "figure" %}
+    <form class="mplay-form" {{ post_attrs(url ~ "/miroir") }}>
+      {{ token() }}
+      <p class="battle-panel__meta">A picture must look to the right. If « Turn Left » makes it look right, mirror it once (free).</p>
+      <button type="submit" class="btn btn--small">Mirror the Picture</button>
+    </form>
+    {% endif %}
     <form class="mplay-form" {{ post_attrs(url ~ "/supprimer") }} hx-confirm="Remove this icon? Every token of this kind goes back to a plain disc.">
       {{ token() }}
       <button type="submit" class="btn btn--small btn--danger">Remove Icon</button>

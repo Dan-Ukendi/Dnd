@@ -98,6 +98,7 @@ ICON_ERROR_MESSAGES = {
     "unsupported": "Use a JPEG, PNG or WebP picture.",
     "too_large": "That picture is too large.",
     "description_missing": "Needs a portrait or an appearance text.",
+    "no_figure": "There is no cut-out picture to mirror.",
 }
 
 
@@ -135,7 +136,7 @@ def _controls(db: DbSession, token: BattleToken | None, message: str = "") -> di
 def _sync(db: DbSession, battle: Battle) -> dict[str, object]:
     """Context of `battle/_dm_sync.html`: every token's cell and movement, and their digest."""
     urls = {
-        token_id: f"/mj/combat/icones/{ref.icon_id}?v={ref.version}"
+        token_id: (f"/mj/combat/icones/{ref.icon_id}?v={ref.version}", ref.shape)
         for token_id, ref in icons.icons_of(db, battle).items()
     }
     states = movement.dm_states(db, battle, urls)
@@ -903,13 +904,16 @@ def dm_make_icon(
     dm: CurrentDm,
     background: BackgroundTasks,
     note: Annotated[str, Form(max_length=icons.NOTE_LIMIT)] = "",
+    apparence: Annotated[str, Form(max_length=icons.APPEARANCE_LIMIT * 2)] = "",
+    pose: Annotated[str, Form(max_length=icons.POSE_LIMIT * 2)] = "",
     encore: Annotated[str, Form(max_length=5)] = "",
 ) -> Response:
     """Pay for the picture of this token's kind (`encore` = « 1 »: again). The job is scheduled
     only when `submit` made one."""
 
     def make(subject: icons.Subject) -> str:
-        icon, created = icons.submit(db, subject, note=note, again=encore == "1")
+        wording = icons.Wording(note, apparence, pose)
+        icon, created = icons.submit(db, subject, wording=wording, again=encore == "1")
         if created:
             background.add_task(run_icon_job, icon.id)
             return "Icon requested."
@@ -956,6 +960,17 @@ def dm_upload_icon(
         return "Your picture is the icon now."
 
     return _change_icon(request, db, _token(db, battle_id, token_id), store)
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/icone/miroir")
+def dm_mirror_icon(
+    request: Request, battle_id: int, token_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    def mirror(subject: icons.Subject) -> str:
+        icons.mirror(db, subject)
+        return "Picture mirrored, for every token of this kind."
+
+    return _change_icon(request, db, _token(db, battle_id, token_id), mirror)
 
 
 @dm_router.post("/{battle_id}/pions/{token_id}/icone/supprimer")
@@ -1019,16 +1034,17 @@ def dm_change_movement(
 def dm_turn_token(
     battle_id: int,
     token_id: int,
-    facing: Annotated[int, Form()],
+    side: Annotated[str, Form(max_length=5)],
     db: DbSession,
     dm: CurrentDm,
 ) -> Response:
+    """The token looks left or right."""
     token = db.get(BattleToken, token_id)
     if token is None or token.battle_id != battle_id:
         raise HTTPException(status_code=404)
-    if not 0 <= facing < 8:
+    if side not in movement.FACINGS:
         raise HTTPException(status_code=422)
-    token.facing = facing
+    token.facing = movement.FACINGS[side]
     db.commit()
     return Response(status_code=204)
 
@@ -1086,7 +1102,7 @@ def _player_view(db: DbSession, player: User) -> dict[str, object]:
     battle = token.battle
     window = player_window(battle, token)
     tokens = visible_tokens(battle, window) if window is not None else []
-    versions = icons.player_icons(db, battle, tokens)
+    pictures = icons.player_icons(db, battle, tokens)
     move = movement.player_move_view(db, battle, token) if window is not None else None
     marks = None
     if window is not None:  # the squares in view and no other
@@ -1097,13 +1113,13 @@ def _player_view(db: DbSession, player: User) -> dict[str, object]:
         "battle": battle,
         "window": window,
         "tokens": tokens,
-        "icons": versions,
+        "icons": pictures,
         "move": move,
         "obstacles": marks,
         "map_edges": _map_edges(battle, window) if window is not None else "",
         "square_m": SQUARE_M,
         "view_key": _player_view_key(
-            battle, token, window, tokens, move, versions, marks.key if marks else ""
+            battle, token, window, tokens, move, pictures, marks.key if marks else ""
         ),
     }
 
@@ -1125,7 +1141,7 @@ def _player_view_key(
     window: Window | None,
     tokens: list[BattleToken],
     move: movement.PlayerMoveView | None,
-    versions: dict[int, str],
+    pictures: dict[int, icons.PlayerIcon],
     obstacles_key: str,
 ) -> str:
     """Digest of everything the player's map shows (window, picture, grid, obstacles and tokens in
@@ -1149,9 +1165,9 @@ def _player_view_key(
                     movement.squares_of(other.size),
                     other.col,
                     other.row,
-                    other.facing,
+                    movement.side_of(other.facing),
                     other.defeated,
-                    versions.get(other.id, ""),
+                    pictures.get(other.id),
                 )
                 for other in tokens
             ),

@@ -63,70 +63,12 @@ class LibraryEntry:
     grid: tuple[int, int] | None = None
 
 
+# Pictures without a printed grid only: battles are shown without squares (the DM, 2026-12-14).
 LIBRARY = (
-    LibraryEntry("Clairière en forêt", "il_1588xN.2796267092_aezx.webp"),
-    LibraryEntry(
-        "Mine abandonnée",
-        "AbandonedMinePublic/Abandoned Mine Public/Abandoned-Mine-Gridded-26x39-MapPublic.jpg",
-    ),
-    LibraryEntry(
-        "Village englouti",
-        "FloodedAbandonedVillagePublic/Flooded Abandoned Village Public/"
-        "Flooded-Abandoned-Village-Gridded-26x39-MapPublic.jpg",
-    ),
-    LibraryEntry(
-        "Pont hanté",
-        "HauntedBridgePublic/Haunted Bridge Public/Haunted-Bridge-Gridded-26x39-MapPublic.jpg",
-    ),
-    LibraryEntry(
-        "Tombeau de la jungle",
-        "JungleDungeonTombPublic/Jungle Dungeon Tomb Public/"
-        "Jungle-Dungeon-Tomb-Gridded-26x39-MapPublic.jpg",
-    ),
-    LibraryEntry(
-        "Cathédrale sacrée",
-        "SacredCathedralPublic/Sacred Cathedral Public/"
-        "Sacred-Cathedral-Gridded-46x66-MapPublic.jpg",
-    ),
-    LibraryEntry(
-        "Site rituel du marais",
-        "SwampRitualSitePublic/Swamp Ritual Site Public/"
-        "Swamp-Ritual-Site-Gridded-26x39-MapPublic.jpg",
-    ),
-    LibraryEntry(
-        "Repaire des loups-garous",
-        "WerewolfDenPublic/Werewolf Den Public/Werewolf-Den-Gridded-26x39-MapPublic.jpg",
-    ),
-    LibraryEntry(
-        "Sous la ville",
-        "Isabella's Hidden Room Maps/Underneath the City (digital, grid, clutter).jpg",
-    ),
-    LibraryEntry(
-        "Toundra arctique",
-        "Battle Map Variety Pack #1 from Rune Foundry/Digital/Arctic Tundra (digital, grid).jpg",
-    ),
     LibraryEntry(
         "Donjon classique",
         "Battle Map Variety Pack #1 from Rune Foundry/Digital/"
         "Classic Dungeon (digital, clutter).jpg",
-    ),
-    LibraryEntry(
-        "Oasis du désert",
-        "Battle Map Variety Pack #1 from Rune Foundry/Digital/Desert Oasis (digital, grid).jpg",
-    ),
-    LibraryEntry(
-        "Campement forestier",
-        "Battle Map Variety Pack #1 from Rune Foundry/Digital/"
-        "Forest Encampment (digital, day, grid).jpg",
-    ),
-    LibraryEntry(
-        "Carrefour de montagne",
-        "Battle Map Variety Pack #1 from Rune Foundry/Digital/"
-        "Mountain Crossroads (digital, grid).jpg",
-    ),
-    LibraryEntry(
-        "Plage tropicale",
-        "Battle Map Variety Pack #1 from Rune Foundry/Digital/Tropical Beach (digital, grid).jpg",
     ),
     LibraryEntry(
         "Taverne et auberge (rez-de-chaussée)",

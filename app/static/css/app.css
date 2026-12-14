@@ -5570,6 +5570,10 @@ a.autolink:focus-visible {
   margin-top: 0.5rem;
 }
 
+.battle-strip .battle-token[data-icon-shape="figure"] {
+  margin: 1.5rem 0.7rem 0;
+}
+
 .battle-strip .battle-token {
   width: 2.5rem;
   height: 2.5rem;
@@ -6006,24 +6010,46 @@ a.autolink:focus-visible {
   position: relative;
   border: 1px solid var(--gold-line);
   border-radius: 6px;
-  overflow: hidden;
-  user-select: none;
+  user-select: none; /* no clipping: a figure of the first row rises over the frame */
 }
 
-.battle-map img {
+/* A player's window cuts what stands half outside it, except heads above its first row. */
+.battle-map--player {
+  overflow-x: clip;
+  clip-path: inset(-6rem 0 0);
+}
+
+.battle-map > img {
   display: block;
+  border-radius: 5px;
   width: 100%;
   height: auto;
 }
 
+/* The tokens are layered among themselves only (`--z`: a lower row in front), never over the page;
+   the one being dragged goes over everything. */
 .battle-grid {
   position: absolute;
   inset: 0;
+  isolation: isolate;
 }
 
-/* The grid the app draws over a map that has no printed one (generated maps): one square per
-   cell of `cols` x `rows`, set by app.js as --grid-cols / --grid-rows. A dark line with a pale
-   edge stays visible on light and dark ground alike. */
+.battle-grid .battle-token {
+  z-index: var(--z, 1);
+}
+
+.battle-grid:has(> .is-dragging) {
+  z-index: 50;
+}
+
+.battle-grid .battle-token.is-dragging {
+  z-index: 500;
+}
+
+/* No lines over a map by default: the DM can show them (« Show the Grid »), and the obstacle editor
+   (`data-tool`) always has them. One square per cell of `cols` x `rows`, set by app.js as
+   --grid-cols / --grid-rows. A dark line with a pale edge stays visible on any ground. */
+.battle-grid[data-tool],
 .battle-grid[data-grid-overlay] {
   background-image:
     linear-gradient(to right, rgba(0, 0, 0, 0.55) 1px, rgba(255, 255, 255, 0.22) 1px, rgba(255, 255, 255, 0.22) 2px, transparent 2px),
@@ -6330,16 +6356,6 @@ a.autolink:focus-visible {
   position: relative;
 }
 
-.battle-grid .battle-token[data-facing]::after {
-  content: "";
-  position: absolute;
-  inset: -55%;
-  background: var(--gold-bright);
-  clip-path: polygon(50% 0, 38% 18%, 62% 18%);
-  transform: rotate(var(--facing, 0deg));
-  pointer-events: none;
-}
-
 .battle-token[data-mark]::before {
   content: attr(data-mark);
   position: absolute;
@@ -6371,8 +6387,8 @@ a.autolink:focus-visible {
   font-size: calc(var(--cell-width) * 0.3 * var(--squares, 1));
 }
 
-/* On both boards the disc nearly fills its square (a picture needs the room), with a pointer that
-   stays short. `--ring`: the width a token with an icon gives its border. */
+/* On both boards the disc nearly fills its square (a picture needs the room).
+   `--ring`: the width a token with an icon gives its border. */
 :is([data-battle-dm], [data-battle-player]) .battle-grid .battle-token[data-squares="1"] {
   width: calc(var(--cell-width) * 0.88);
   border-width: var(--ring, 1px);
@@ -6388,10 +6404,6 @@ a.autolink:focus-visible {
 
 :is([data-battle-dm], [data-battle-player]) .battle-grid .battle-token[data-squares="1"]::before {
   font-size: calc(var(--cell-width) * 0.48);
-}
-
-:is([data-battle-dm], [data-battle-player]) .battle-grid .battle-token[data-squares="1"][data-facing]::after {
-  inset: -28%;
 }
 
 /* « A12 »: a letter and a copy number in the same disc. */
@@ -6426,58 +6438,160 @@ a.autolink:focus-visible {
 /* --- Token icon style (3 of 3; 1 and 2 are in `services/battle_icons.py`) ---------------------
    How the picture of a token is drawn. app.js only gives `--token-icon` to every `[data-icon]`.
    A round portrait medallion: the picture fills the disc, the border is the ring in the token's
-   colour, the letter is a badge at the bottom right. Another style rewrites this block only. */
-.battle-token[data-icon],
-.battle-roster__swatch[data-icon] {
+   colour. Another style rewrites this block only. */
+.battle-token[data-icon]:not([data-icon-shape="figure"]),
+.battle-roster__swatch[data-icon]:not([data-icon-shape="figure"]) {
   --ring: max(2px, calc(var(--cell-width, 2.4rem) * 0.07));
   border-width: var(--ring);
   border-color: var(--token-color, var(--parchment));
   background: var(--token-icon, none) center / cover no-repeat, var(--token-color, var(--parchment-faint));
 }
 
-.battle-token[data-icon] {
+.battle-token[data-icon]:not([data-icon-shape="figure"]) {
   /* A light hairline around the ring: a black ring stays visible on a dark map. */
   box-shadow: 0 0 0 1px rgba(236, 226, 205, 0.75), 0 1px 4px rgba(0, 0, 0, 0.7);
 }
 
-[data-battle-dm] .battle-token[data-icon][aria-pressed="true"] {
+[data-battle-dm] .battle-token[data-icon]:not([data-icon-shape="figure"])[aria-pressed="true"] {
   border-color: var(--token-color, var(--parchment));
 }
 
-/* The attribute selectors lift it above the letter sizes of the plain discs. */
-.battle-token[data-icon][data-mark][data-color][data-squares]::before {
-  inset: auto -14% -14% auto;
-  min-width: 46%;
-  height: 46%;
-  padding: 0 0.2em;
-  border-radius: 999px;
-  background: var(--token-color);
-  box-shadow: 0 0 0 1px rgba(236, 226, 205, 0.75);
-  font-size: calc(var(--cell-width, 2.4rem) * 0.32);
-}
-
-/* The pointer looks at the bottom right: the badge goes to the left. */
-.battle-grid .battle-token[data-icon][data-mark][data-color][data-facing="3"]::before {
-  inset: auto auto -14% -14%;
-}
-
-/* A creature of several squares: the same badge whatever its size. */
-.battle-grid .battle-token[data-icon][data-mark][data-color][data-squares]:not([data-squares="1"])::before {
-  inset: auto 3% 3% auto;
-  min-width: calc(var(--cell-width) * 0.54);
-  height: calc(var(--cell-width) * 0.54);
-  font-size: calc(var(--cell-width) * 0.4);
-}
-
-.battle-grid .battle-token[data-icon][data-mark][data-color][data-facing="3"]:not([data-squares="1"])::before {
-  inset: auto auto 3% 3%;
-}
-
-.battle-roster__swatch[data-icon] {
+.battle-roster__swatch[data-icon]:not([data-icon-shape="figure"]) {
   --ring: 2px;
   width: 1.6rem;
   height: 1.6rem;
   vertical-align: middle;
+}
+
+/* Then the figure: the whole creature standing on its square, with no disc and no ring, only the
+   shadow under its feet. Sizes are shares of the token's element (0.88 of a square for a Medium
+   one); `--unit` = what one square of the stored picture (`FIGURE_UNIT`) measures. */
+.battle-token__figure {
+  display: none;
+}
+
+.battle-token[data-icon-shape="figure"] {
+  --unit: 114%;
+  --ground: transparent;
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(ellipse 46% 15% at 52% 84%, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.34) 55%, transparent),
+    radial-gradient(ellipse 50% 21% at 50% 79%, var(--ground), transparent 96%);
+  box-shadow: none;
+}
+
+.battle-token--small[data-icon-shape="figure"] {
+  --unit: 108%;
+}
+
+.battle-token--tiny[data-icon-shape="figure"] {
+  --unit: 100%;
+}
+
+.battle-grid .battle-token[data-icon-shape="figure"]:not([data-squares="1"]) {
+  --unit: 78%;
+}
+
+/* A hairline of light, so that a dark figure stands out from a dark floor. */
+.battle-token[data-icon-shape="figure"] > .battle-token__figure {
+  --rim: rgba(244, 236, 218, 0.5);
+  display: block;
+  position: absolute;
+  z-index: 1;
+  bottom: calc(5% - var(--unit) * 0.15);
+  left: 50%;
+  width: calc(var(--unit) * 2.4);
+  aspect-ratio: 2.4 / 2.2;
+  translate: -50% 0;
+  background: var(--token-icon, none) center bottom / contain no-repeat;
+  filter: drop-shadow(0 0 1px var(--rim)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55));
+  transition: translate 120ms ease-out;
+  pointer-events: none;
+}
+
+/* What a tap touches: the body, not the empty corners of the picture. */
+[data-battle-dm] .battle-token__figure::before,
+[data-battle-player] .battle-token--self .battle-token__figure::before {
+  content: "";
+  position: absolute;
+  inset: 25% 34% 7%;
+  pointer-events: auto;
+}
+
+.battle-token[data-icon-shape="figure"][data-side="left"] > .battle-token__figure {
+  scale: -1 1;
+}
+
+/* No letter on a picture: the roster and the panel say who it is. */
+.battle-token[data-icon][data-mark]::before {
+  content: none;
+}
+
+/* A light on the ground: the token the DM selected, the player's own while he moves. */
+[data-battle-dm] .battle-token[data-icon-shape="figure"][aria-pressed="true"],
+.battle-view.is-moving .battle-token--self[data-icon-shape="figure"] {
+  --ground: rgba(255, 214, 120, 0.95);
+  box-shadow: none;
+}
+
+.battle-token--self[data-icon-shape="figure"] {
+  outline: none;
+}
+
+[data-battle-dm] .battle-token[data-icon-shape="figure"][aria-pressed="true"] > .battle-token__figure,
+.battle-view.is-moving .battle-token--self[data-icon-shape="figure"] > .battle-token__figure {
+  --rim: rgba(255, 214, 120, 0.95);
+  filter: drop-shadow(0 0 1px var(--rim)) drop-shadow(0 0 2.5px var(--rim));
+}
+
+[data-battle-dm] .battle-token[data-icon-shape="figure"][aria-pressed="true"] > .battle-token__figure,
+.battle-token.is-dragging[data-icon-shape="figure"] > .battle-token__figure {
+  translate: -50% -4%;
+}
+
+/* It lands. */
+.battle-token.is-stepping > .battle-token__figure {
+  animation: token-step 260ms ease-out;
+}
+
+@keyframes token-step {
+  40% {
+    translate: -50% -9%;
+  }
+}
+
+/* The swatch of the roster has no room for a body: the head and shoulders. */
+.battle-roster__swatch[data-icon-shape="figure"] {
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 2px solid var(--token-color, var(--parchment));
+  background: var(--token-icon, none) 50% 40% / 290% no-repeat, var(--ebony-0);
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battle-token[data-icon-shape="figure"] > .battle-token__figure {
+    transition: none;
+    animation: none;
+  }
+
+  [data-battle-dm] .battle-token[data-icon-shape="figure"][aria-pressed="true"] > .battle-token__figure {
+    translate: -50% 0;
+  }
+}
+
+/* A disc whose middle is behind the figure standing just below (`data-covered`): its letter goes to
+   the top left. */
+.battle-grid .battle-token[data-covered][data-mark][data-color][data-squares]:not([data-icon])::before {
+  inset: -14% auto auto -14%;
+  min-width: calc(var(--cell-width) * 0.46);
+  height: calc(var(--cell-width) * 0.46);
+  padding: 0 0.2em;
+  border-radius: 999px;
+  background: var(--token-color);
+  box-shadow: 0 0 0 1px rgba(236, 226, 205, 0.8);
+  font-size: calc(var(--cell-width) * 0.33);
 }
 /* --- End of the token icon style --------------------------------------------------------------- */
 
@@ -6487,6 +6601,16 @@ a.autolink:focus-visible {
   border-style: dashed;
   border-color: var(--parchment);
   opacity: 0.6;
+}
+
+/* A hidden figure: a colourless ghost. */
+[data-battle-dm] .battle-token[data-icon-shape="figure"][data-hidden] {
+  opacity: 1;
+}
+
+[data-battle-dm] .battle-token[data-icon-shape="figure"][data-hidden] > .battle-token__figure {
+  opacity: 0.5;
+  filter: grayscale(1) drop-shadow(0 0 1px var(--rim));
 }
 
 .battle-icon,
@@ -6516,6 +6640,14 @@ a.autolink:focus-visible {
   height: 4rem;
 }
 
+/* The whole figure on a mid gray: a bad cut-out shows. */
+.battle-token.battle-icon__preview[data-icon-shape="figure"] {
+  margin: 4rem 3rem 0.5rem;
+  background-color: #6b6b6b;
+  box-shadow: 0 0 0 100vmax #6b6b6b;
+  clip-path: inset(-3.8rem -2.8rem -0.4rem);
+}
+
 .battle-icon__look {
   display: grid;
   gap: 0.3rem;
@@ -6523,7 +6655,8 @@ a.autolink:focus-visible {
   font-size: var(--text-ui);
 }
 
-.battle-icon__look input {
+.battle-icon__look input,
+.battle-icon__look textarea {
   width: 100%;
   min-width: 0;
 }
@@ -6668,28 +6801,32 @@ a.autolink:focus-visible {
   font-size: var(--text-small);
 }
 
-/* Where the player's token would go. */
-.battle-ghost {
+/* The square where a token would go: the player's preview, and under the DM's dragged token. */
+.battle-ghost,
+.battle-target {
   position: absolute;
-  width: calc(var(--cell-width) * var(--squares, 1) * 0.8);
+  width: calc(var(--cell-width) * var(--squares, 1));
   aspect-ratio: 1;
-  border: 3px dashed var(--gold-bright);
-  border-radius: 50%;
-  background: rgba(14, 13, 12, 0.45);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
-  transform: translate(-50%, -50%);
+  border: 1.5px solid var(--gold-bright);
+  border-radius: 3px;
+  background: rgba(255, 214, 120, 0.2);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.35);
   pointer-events: none;
+}
+
+.battle-ghost {
+  transform: translate(-50%, -50%);
 }
 
 .battle-ghost.is-illegal {
   border-color: var(--danger);
-  background: rgba(122, 31, 36, 0.55);
+  background: rgba(122, 31, 36, 0.45);
 }
 
 /* Distance beside the pointer during the DM's drag, above the finger. */
 .battle-distance {
   position: fixed;
-  z-index: 51;
+  z-index: 501;
   padding: 0.2rem 0.6rem;
   border: 1px solid var(--gold-line);
   border-radius: 999px;
@@ -6700,6 +6837,11 @@ a.autolink:focus-visible {
   white-space: nowrap;
   transform: translate(-50%, calc(-100% - 1.5rem));
   pointer-events: none;
+}
+
+/* Above the head of a dragged figure. */
+.battle-grid:has(> .is-dragging[data-icon-shape="figure"]) .battle-distance {
+  transform: translate(-50%, calc(-100% - 1.5 * var(--cell-width)));
 }
 
 .battle-distance.is-over {

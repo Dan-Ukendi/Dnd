@@ -9,7 +9,6 @@ here commits: the route does.
 """
 
 import hashlib
-import math
 import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
@@ -228,11 +227,21 @@ def routes_of(
     )
 
 
-def facing_of(dc: int, dr: int) -> int | None:
-    """Facing of a move: 0 = north, clockwise, 8 values; None when nothing moved."""
-    if dc == 0 and dr == 0:
-        return None
-    return round(math.atan2(dc, -dr) / (math.pi / 4)) % 8
+# A token only looks left or right. `battle_tokens.facing` keeps its old scale (0 = north,
+# clockwise, 8 values): these two are written, the others are read by `side_of`.
+FACINGS = {"right": 2, "left": 6}
+
+
+def side_of(facing: int | None) -> str:
+    """`left` or `right`: the side both boards show. Right when the value has no side."""
+    return "left" if facing is not None and facing > 4 else "right"
+
+
+def facing_after(facing: int | None, dc: int) -> int | None:
+    """Facing after a move of `dc` columns; a purely vertical move keeps the side."""
+    if dc == 0:
+        return facing
+    return FACINGS["right" if dc > 0 else "left"]
 
 
 def feet_label(feet: int) -> str:
@@ -397,7 +406,7 @@ def _add_leg(token: BattleToken, col: int, row: int, *, feet: int, by: str) -> N
         oldest, following, *rest = legs
         legs = [{**oldest, "ft": oldest["ft"] + following["ft"]}, *rest]
     token.trail = legs
-    token.facing = facing_of(col - (token.col or 0), row - (token.row or 0))
+    token.facing = facing_after(token.facing, col - (token.col or 0))
     token.col, token.row = col, row
 
 
@@ -722,7 +731,7 @@ class DmTokenState:
     id: int
     col: int | None
     row: int | None
-    facing: int | None
+    side: str  # `side_of`
     defeated: bool
     left_squares: int | None
     budget_squares: int | None
@@ -734,6 +743,7 @@ class DmTokenState:
     label: str
     size: str
     icon: str  # URL of its picture, "" = plain disc
+    icon_shape: str  # `models.ICON_SHAPES`, "" without picture
     hidden: bool
 
     @property
@@ -742,20 +752,22 @@ class DmTokenState:
 
 
 def dm_states(
-    db: Session, battle: Battle, icons: Mapping[int, str] | None = None
+    db: Session, battle: Battle, icons: Mapping[int, tuple[str, str]] | None = None
 ) -> list[DmTokenState]:
-    """EVERY token of the battle, on the map or not. `icons` = token id -> URL of its picture."""
+    """EVERY token of the battle, on the map or not. `icons` = token id -> URL and shape
+    of its picture."""
     icons = icons or {}
     speeds = battle_speeds(db, battle)
     found = []
     for token in battle.tokens:
         state = move_state(battle, token, speeds[token.id])
+        icon, icon_shape = icons.get(token.id, ("", ""))
         found.append(
             DmTokenState(
                 id=token.id,
                 col=token.col,
                 row=token.row,
-                facing=token.facing,
+                side=side_of(token.facing),
                 defeated=token.defeated,
                 left_squares=state.left_squares,
                 budget_squares=state.budget_squares,
@@ -766,7 +778,8 @@ def dm_states(
                 mark=token_mark(token),
                 label=token.label,
                 size=token.size,
-                icon=icons.get(token.id, ""),
+                icon=icon,
+                icon_shape=icon_shape,
                 hidden=token.hidden,
             )
         )

@@ -107,16 +107,17 @@ def test_parse_speed_line(
     assert movement.parse_speed_line(line) == (walk, modes)
 
 
-def test_squares_distance_cost_and_facing() -> None:
+def test_squares_distance_cost_and_side() -> None:
     sizes = ["tiny", "small", "medium", "large", "huge", "gargantuan", "colossal"]
     assert [movement.squares_of(size) for size in sizes] == [1, 1, 1, 2, 3, 4, 1]
     assert movement.straight_squares(3, 3, 3, 8) == 5
     assert movement.straight_squares(3, 3, 6, 6) == 6  # side by side, never diagonal
     assert movement.straight_squares(3, 3, 1, 8) == 7
-    directions = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)]
-    assert [movement.facing_of(*step) for step in directions] == list(range(8))
-    assert movement.facing_of(0, 0) is None
-    assert movement.facing_of(1, -5) == 0 and movement.facing_of(5, 4) == 3
+    # Eight stored values, two sides.
+    sides = [movement.side_of(facing) for facing in (None, *range(8))]
+    assert sides == ["right"] * 6 + ["left"] * 3
+    assert movement.facing_after(None, 1) == 2 and movement.facing_after(2, -4) == 6
+    assert [movement.facing_after(kept, 0) for kept in (None, 2, 5, 6)] == [None, 2, 5, 6]
     assert movement.feet_label(30) == "9 m" and movement.feet_label(5) == "1.5 m"
     assert movement.feet_label(0) == "0 m"
 
@@ -665,6 +666,32 @@ def test_movement_controls(db: Session, fight: Battle, dm: TestClient) -> None:
     assert _post(dm, url, action="autre").status_code == 400
 
 
+def test_both_boards_show_the_same_side_and_undo_restores_it(
+    client: TestClient, other_client: TestClient, db: Session, fight: Battle
+) -> None:
+    login(client, "maitre")
+    login(other_client, "alice")
+    place(db, fight, {"Zilvra": (10, 10)})
+    zilvra = _token(db, fight, "Zilvra")
+
+    def sides() -> set[str]:
+        board = client.get(f"/mj/combat/{fight.id}").text
+        phone = other_client.get("/joueur/combat").text
+        assert "data-facing" not in board + phone
+        own = rf'data-battle-token="{zilvra.id}"[^>]* data-side="(\w+)"'
+        state = rf'data-token-state="{zilvra.id}"[^>]* data-side="(\w+)"'
+        found = [re.findall(own, board), re.findall(own, phone), re.findall(state, board)]
+        assert all(len(each) == 1 for each in found)
+        return {each[0] for each in found}
+
+    assert sides() == {"right"}
+    phone = Phone(other_client).open()
+    assert phone.step(-2, 0) == "" and sides() == {"left"}
+    assert phone.step(0, 1) == "" and sides() == {"left"}  # a vertical move keeps the side
+    assert phone.step(1, 0) == "" and sides() == {"right"}
+    assert phone.post("deplacement/annuler") == "" and sides() == {"left"}
+
+
 def test_dm_undoes_a_player_leg(db: Session, fight: Battle) -> None:
     place(db, fight, {"Zilvra": (10, 10), "Troll": (9, 10)})
     zilvra = tokens(db, fight)["Zilvra"]
@@ -694,7 +721,7 @@ def test_sync_poll_and_selection(
     states = dict(re.findall(r'<span data-token-state="(\d+)"([^>]*)>', answer.text))
     assert set(states) == {str(token.id) for token in fight.tokens}
     own = states[str(zilvra.id)]
-    assert 'data-col="12" data-row="10" data-facing="2"' in own and 'data-move-left="6"' in own
+    assert 'data-col="12" data-row="10" data-side="right"' in own and 'data-move-left="6"' in own
     assert "data-col" not in states[str(troll.id)]
     assert "data-move-left" not in states[str(troll.id)]  # no known Speed, no range
 

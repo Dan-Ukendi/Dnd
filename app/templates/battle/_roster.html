@@ -17,7 +17,7 @@
   </ul>
   {% endif %}
   {% for group in board.groups %}
-  <h2 class="battle-roster__title">{% set first = group.rows[0].token %}<span class="battle-roster__swatch" data-token-swatch="{{ first.id }}" data-color="{{ first.color }}"{% if state_of[first.id].icon %} data-icon="{{ state_of[first.id].icon }}"{% endif %} aria-hidden="true"></span> Type {{ group.mark }} · {{ group.names }}</h2>
+  <h2 class="battle-roster__title">{% set first = group.rows[0].token %}<span class="battle-roster__swatch" data-token-swatch="{{ first.id }}" data-color="{{ first.color }}"{% if state_of[first.id].icon %} data-icon="{{ state_of[first.id].icon }}" data-icon-shape="{{ state_of[first.id].icon_shape }}"{% endif %} aria-hidden="true"></span> Type {{ group.mark }} · {{ group.names }}</h2>
   <ul class="battle-roster__list">
     {% for row in group.rows %}
     {% set token = row.token %}

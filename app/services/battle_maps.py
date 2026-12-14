@@ -1,11 +1,16 @@
 """Generated battle maps: formats, prompt builder, guarded submit, job, grid-exact storage.
 
-DM only. A map is generated WITHOUT any grid, strictly top-down; the app owns the grid (`cols`
-x `rows` of the chosen format) and the boards draw it over the picture. Whatever comes back is
-centre-cropped to the exact cols:rows ratio, never stretched, so the squares stay square.
+DM only. A map is generated WITHOUT any grid; the app owns the squares (`cols` x `rows` of the
+chosen format). Whatever comes back is centre-cropped to the exact cols:rows ratio, never
+stretched, so the squares stay square.
+
+A map is the ground the token figures (`battle_icons`) stand on: same photorealism and light,
+and a parallel view where the ground is an exact plan while standing things show their front.
+The look is fixed here (`MAP_LOOK`), like the figures' own: the art direction of the scenes
+(film lens, dim light, vignette) is not sent, it would make the ground dark and blurred.
 
 The prompt reads ONLY the scene tables (place visuals of the place, style lines of its
-ancestors, looks of its child places, art direction), names, and what the DM types for that
+ancestors, looks of its child places), names, and what the DM types for that
 map. It never reads gm_notes, `mj` fiche sections, stat blocks, dossiers or a place's
 description/WA excerpt. Every sentence is a module constant.
 """
@@ -114,12 +119,16 @@ def format_of(key: str) -> MapFormat:
 # --- Controls (fixed English phrases) -------------------------------------------------------------
 
 MAP_INSIDE = (
-    "Show the inside as a floor plan: roofs and ceilings are removed, the walls are seen from "
-    "directly above as thick solid bands, floors and furniture are visible."
+    "Show the inside, with the roof and the ceiling taken off. The far wall, along the top of the "
+    "picture, shows its front, about two squares high. The walls on the left and on the right are "
+    "straight bands running straight down the picture, seen from their top. Inner walls and the "
+    "wall nearest to the bottom edge are cut down to waist height, so they hide no floor."
 )
 MAP_OUTSIDE = (
-    "Show the outside: the open ground around this place (streets, square, yard or terrain), "
-    "with the roofs of the buildings seen from directly above."
+    "Show the outside: the open ground around this place (street, square, yard or terrain). "
+    "Buildings, cliffs and tall trees stand along the top edge, and along the left and right "
+    "edges if the place needs them; buildings show their roof and the front below it. The bottom "
+    "edge is open ground."
 )
 VIEW = Control(
     "view",
@@ -130,15 +139,19 @@ HOUR = Control(
     "hour",
     "Time of day",
     (
-        Choice("day", "Day", "Full daylight, even light, short soft shadows."),
+        Choice("day", "Day", "Full daylight, soft and even, short soft shadows."),
         Choice(
-            "dusk", "Dusk", "Dusk: warm low light, lamps and fires lit; the map stays readable."
+            "dusk",
+            "Dusk",
+            "Dusk: the soft light from the upper left turns warm and golden, lamps and fires are "
+            "lit; the ground stays well lit.",
         ),
         Choice(
             "night",
             "Night",
-            "Night: moonlight and pools of lamp or fire light; dark, yet every wall, door and "
-            "obstacle stays clearly readable.",
+            "Night, as a film shows it: clear, soft, slightly blue moonlight from the upper left "
+            "and small warm pools around lamps and fires. The ground keeps a middle brightness: "
+            "every wall, door and obstacle is clearly readable.",
         ),
     ),
 )
@@ -173,34 +186,105 @@ class MapOptions:
 # --- Prompt -------------------------------------------------------------------------------------
 
 MAP_TASK = (
-    "Paint one battle map for a tabletop role-playing game: the location described below seen "
-    "strictly from directly above, like an architect's floor plan painted in colour. A single "
-    "{ratio} picture that the map fills from edge to edge."
+    "One photorealistic {ratio} picture of a real place, empty of life, seen from high above: the "
+    "ground on which a tabletop role-playing battle is played. The place fills the picture from "
+    "edge to edge. The game adds its own playing pieces and its own grid later; the picture shows "
+    "only the place."
 )
-MAP_SCALE_HEADER = "SCALE (the most important instruction)"
+MAP_VIEWPOINT_HEADER = "VIEWPOINT (the most important instruction)"
+MAP_VIEWPOINT_GROUND = (
+    "The ground is an exact plan, undistorted: one step on the ground has the same length "
+    "everywhere in the picture, across and down, at the top edge as at the bottom edge. A square "
+    "courtyard is a true square, a round well a true circle, never an oval. Lines that are "
+    "parallel in the place are parallel in the picture: left and right walls run straight down, "
+    "they never lean or come closer together."
+)
+MAP_VIEWPOINT_HEIGHT = (
+    "On that flat plan, everything that stands up (walls, furniture, rocks, trees) is seen from "
+    "high above and in front: it shows its top and, just below it, a little of its front, the "
+    "side turned towards the bottom edge of the picture. Upright lines go straight up the "
+    "picture. Left and right sides are not seen. This is the same in the centre, at the edges "
+    "and in the corners."
+)
+MAP_VIEWPOINT_LENS = (
+    "It is a parallel projection, with no perspective: no vanishing point, no horizon, no sky, "
+    "no wide-angle lens, nothing smaller because it is further away, no diagonal isometric "
+    "layout. Everything is equally sharp."
+)
+MAP_SCALE_HEADER = "SCALE"
 MAP_SCALE = (
     "The picture covers exactly {cols} squares across and {rows} squares down. Each square is "
     "5 feet (1.5 m) wide, so the whole picture shows an area of {width_ft} by {height_ft} feet "
     "({width_m} by {height_m} m), no more and no less."
 )
 MAP_SCALE_CUES = (
-    "Keep one constant scale over the whole picture: a door is one square wide, a corridor two "
-    "squares wide, a table one square by two, a bed one square by two, a standing person would "
-    "fill one square. Leave open floor to move and fight on."
+    "Sizes, measured in these squares: a door is one square wide and two high, a gate two or "
+    "three wide; a chair or a barrel covers half a square and rises to half the height of a "
+    "door; a table or a bed covers one square by two; a cart two by three; a tree trunk is half "
+    "a square to one square thick. A grown human would cover one square and be a little lower "
+    "than a door. Nothing is oversized."
 )
 MAP_NO_GRID = (
-    "Do NOT draw the squares: no grid, no lines, no dots, no tick marks. The game lays its own "
-    "grid over the picture."
+    "Do NOT draw the squares: no grid, no lines, no dots, no tick marks. Paving and floorboards "
+    "are irregular, of mixed sizes, and never look like a grid of equal squares."
+)
+MAP_LOOK_HEADER = "LOOK (it decides the light and the brightness, whatever the location texts say)"
+MAP_LOOK = (
+    "Photorealistic, like a real film set of a big-budget live-action fantasy film: real stone, "
+    "wood, earth, metal, cloth and leaves, worn and lived-in, natural colours."
+)
+MAP_LOOK_LIGHT = (
+    "Soft, even, neutral light from the upper left over the whole picture, also indoors and "
+    "underground. Short soft shadows fall to the lower right, with a soft dark contact shadow at "
+    "the foot of every object. Lamps and fires add only small warm pools around them."
+)
+MAP_LOOK_GROUND = (
+    "The ground is calm and of middle brightness, so that a dark figure and a pale figure both "
+    "stand out on it: broad matte surfaces with fine, low-contrast texture. Black stone is shown "
+    "as lit mid-grey stone, white stone as soft pale grey, a dark forest floor as clear brown "
+    "and green. No large black area, no glare, no fog. The character of the place comes from its "
+    "materials, its objects and its accents of colour."
+)
+MAP_ROOM_HEADER = "ROOM TO PLAY (move or lower what the location texts place otherwise)"
+MAP_ROOM_GROUND = (
+    "At least two thirds of the picture is clear, level ground to walk on, connected from side "
+    "to side, with several open areas of four squares by four or more, for very large creatures. "
+    "Streets, corridors and the ways between obstacles are at least two squares wide."
+)
+MAP_ROOM_OBSTACLES = (
+    "A few well-chosen obstacles give cover. Each is one simple, solid shape that covers whole "
+    "squares, stands apart from the others, and shows clearly where it meets the ground. Small "
+    "things lie on furniture or against the walls, not scattered over the floor."
+)
+MAP_ROOM_TALL = (
+    "Tall things (high walls, buildings, trees, pillars, statues, lamp posts) stand along the "
+    "top edge and the side edges only. In the middle and the lower part of the picture nothing "
+    "is higher than the chest of a man, so nothing there covers the ground behind it; pillars "
+    "that must stand in the middle are cut off cleanly at waist height, like the inner walls. "
+    "Nothing hangs over the floor: no chandelier, no hanging lamp, no banner, no awning, no tree "
+    "crown. Lamps stand on furniture, at the foot of a wall or on the far wall; banners hang "
+    "flat on the far wall."
+)
+MAP_ROOM_PHONE = (
+    "Big, simple, distinct shapes: each wall, door and obstacle is recognised at once when the "
+    "picture is the size of a phone screen."
 )
 MAP_READING = (
     "The lines below were written for eye-level illustrations of this place: take from them "
     "what the place contains (rooms, furniture, objects, materials, light sources) and lay it "
-    "out as a plan; ignore what they say about the viewpoint, the framing and the people."
+    "out on the ground as asked above; ignore what they say about the viewpoint, the framing, "
+    "the darkness and the people."
 )
 MAP_AREA = (
     "Fit the place to the stated area: if the place is smaller than the area, show what lies "
-    "right around it (adjoining rooms, corridors, street or open ground); if it is larger, "
-    "show the part of it most useful for a fight."
+    "right around it (adjoining rooms, corridors, street or open ground), never an empty black "
+    "surround or a wide band of solid rock; if it is larger, show the part of it most useful for "
+    "a fight."
+)
+MAP_FREE_VIEW = (
+    "If the location is an interior: the roof and the ceiling are taken off, only the far wall, "
+    "along the top of the picture, shows its front, and the inner walls and the wall nearest to "
+    "the bottom edge are cut down to waist height."
 )
 MAP_FREE_HEADER = (
     "LOCATION (described by the game master, possibly in French; follow it for what the map "
@@ -215,25 +299,16 @@ MAP_ROOMS_HEADER = (
     "doors between them):"
 )
 MAP_SURROUNDINGS_HEADER = (
-    "Places around it that may show at the edges of the map, as roofs seen from above, only if "
-    "the area allows it:"
+    "Places around it that may show along the top and side edges of the map, only if the area "
+    "allows it:"
 )
 MAP_SETTING_HEADER = (
-    "WIDER SETTING (context for materials, colours and light only; do not draw things from "
-    "these lines that the location itself does not mention)"
-)
-MAP_ART_HEADER = (
-    "ART DIRECTION (use it for the painting style, palette and materials only; ignore anything "
-    "it says about camera, framing, people or composition: this is a top-down map)"
-)
-MAP_RULE_TOP_DOWN = (
-    "Strictly top-down orthographic view, looking straight down: no perspective, no tilt, no "
-    "isometric view, no horizon, no sky, no vanishing point. Walls show their top only, never "
-    "their sides."
+    "WIDER SETTING (context for materials and accent colours only; do not draw things from these "
+    "lines that the location itself does not mention)"
 )
 MAP_RULE_EMPTY = (
-    "No people, no creatures, no animals, no bodies, no tokens or figurines: the map is empty of "
-    "life. Furniture, objects and terrain only."
+    "No people, no creatures, no animals, no bodies, no playing pieces or figurines: the place "
+    "is empty of life. Furniture, objects and terrain only."
 )
 MAP_RULE_NO_WRITING = (
     "No writing of any kind: no text, labels, room names, numbers, legend, compass rose, scale "
@@ -243,7 +318,10 @@ MAP_RULE_FULL_FRAME = (
     "No border, no frame, no margin, no parchment edge, no vignette: the map fills the whole "
     "picture. Where the place allows it, the main walls run parallel to the picture edges."
 )
-MAP_RULE_PERIOD = "No modern objects. No photograph, no cartoon, no anime."
+MAP_RULE_PERIOD = (
+    "No modern objects. No drawing, no painting, no ink, no outlines, no brushstrokes, no "
+    "cartoon, no anime, no game-art rendering, no miniature or model set."
+)
 
 
 def default_outside(place: Place, visual: PlaceVisual | None, view: str) -> bool:
@@ -272,7 +350,6 @@ def _scale_lines(fmt: MapFormat) -> list[str]:
             height_m=height_m,
         ),
         MAP_SCALE_CUES,
-        MAP_NO_GRID,
     ]
 
 
@@ -292,6 +369,7 @@ def build_map_prompt(
     note_section = ""
     if place is None:
         location = f"{MAP_FREE_HEADER}\n{note}"
+        view_lines.append(MAP_FREE_VIEW)
     else:
         visual = scenes._visual(db, place)
         outside = default_outside(place, visual, options.view)
@@ -327,7 +405,6 @@ def build_map_prompt(
             view_lines.append(HOUR.get(options.hour).phrase)  # type: ignore[union-attr]
     view_lines.append(MAP_AREA)
     rules = [
-        MAP_RULE_TOP_DOWN,
         MAP_NO_GRID,
         MAP_RULE_EMPTY,
         MAP_RULE_NO_WRITING,
@@ -336,12 +413,19 @@ def build_map_prompt(
     ]
     sections = [
         MAP_TASK.format(ratio=fmt.ratio),
+        scenes._section(
+            MAP_VIEWPOINT_HEADER, [MAP_VIEWPOINT_GROUND, MAP_VIEWPOINT_HEIGHT, MAP_VIEWPOINT_LENS]
+        ),
         scenes._section(MAP_SCALE_HEADER, _scale_lines(fmt)),
+        scenes._section(MAP_LOOK_HEADER, [MAP_LOOK, MAP_LOOK_LIGHT, MAP_LOOK_GROUND]),
+        scenes._section(
+            MAP_ROOM_HEADER,
+            [MAP_ROOM_GROUND, MAP_ROOM_OBSTACLES, MAP_ROOM_TALL, MAP_ROOM_PHONE],
+        ),
         location,
         note_section,
         scenes._section("VIEW", view_lines),
         scenes._section(MAP_SETTING_HEADER, setting_lines),
-        scenes._section(MAP_ART_HEADER, [" ".join(scenes._art_direction(db).split())]),
         scenes._section("RULES", rules),
     ]
     return ScenePrompt("\n\n".join(section for section in sections if section))
@@ -497,7 +581,6 @@ def submit(
         image_sha256="",
         place_id=place_id,
         generated=True,
-        grid_overlay=True,
         status="pending",
         prompt=prompt.text,
         note=note,

@@ -276,11 +276,12 @@ def test_dm_turns_a_token(client: TestClient, db: Session, battle: Battle) -> No
     move(client, battle, troll, 4, 5)
     url = f"/mj/combat/{battle.id}/pions/{troll.id}/orientation"
     headers = {"X-CSRF-Token": csrf_token(client, "/mj/combat")}
-    assert client.post(url, data={"facing": "3"}, headers=headers).status_code == 204
-    assert client.post(url, data={"facing": "8"}, headers=headers).status_code == 422
+    assert client.post(url, data={"side": "left"}, headers=headers).status_code == 204
+    assert client.post(url, data={"side": "up"}, headers=headers).status_code == 422
     db.expire_all()
-    assert troll.facing == 3
-    assert 'data-facing="3"' in client.get("/mj/combat").text
+    assert troll.facing == 6
+    page = client.get("/mj/combat").text
+    assert 'data-side="left"' in page and "look the other way" not in page
 
 
 def test_dm_kills_an_enemy(client: TestClient, db: Session, battle: Battle) -> None:

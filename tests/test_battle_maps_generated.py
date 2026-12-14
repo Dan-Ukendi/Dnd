@@ -132,8 +132,16 @@ def test_prompt_is_made_of_the_constants_and_states_the_scale(db: Session) -> No
         bm.MAP_NOTE_HEADER,
         bm.MAP_ROOMS_HEADER,
         bm.MAP_SETTING_HEADER,
-        bm.MAP_ART_HEADER,
-        bm.MAP_RULE_TOP_DOWN,
+        bm.MAP_VIEWPOINT_GROUND,
+        bm.MAP_VIEWPOINT_HEIGHT,
+        bm.MAP_VIEWPOINT_LENS,
+        bm.MAP_LOOK,
+        bm.MAP_LOOK_LIGHT,
+        bm.MAP_LOOK_GROUND,
+        bm.MAP_ROOM_GROUND,
+        bm.MAP_ROOM_OBSTACLES,
+        bm.MAP_ROOM_TALL,
+        bm.MAP_ROOM_PHONE,
         bm.MAP_RULE_EMPTY,
         bm.MAP_RULE_NO_WRITING,
         bm.MAP_RULE_FULL_FRAME,
@@ -143,27 +151,44 @@ def test_prompt_is_made_of_the_constants_and_states_the_scale(db: Session) -> No
     order = [
         text.index(part)
         for part in (
-            "Paint one battle map",
-            bm.MAP_SCALE_HEADER,
+            "One photorealistic 3:2 picture",
+            bm.MAP_VIEWPOINT_HEADER,
+            f"{bm.MAP_SCALE_HEADER}\n",
+            bm.MAP_LOOK_HEADER,
+            f"{bm.MAP_ROOM_HEADER}\n",
             "LOCATION: Test Hall",
             bm.MAP_NOTE_HEADER,
             "VIEW\n",
             bm.MAP_SETTING_HEADER,
-            bm.MAP_ART_HEADER,
             "RULES\n",
         )
     ]
     assert order == sorted(order)
-    # the place's stored look, its rooms, the ancestors nearest first, the art direction, the note
+    # the place's stored look, its rooms, the ancestors nearest first, the note
     assert "What is there: A long room with a counter." in text
     assert "Light and mood: Smoke and murmurs." in text
     assert "- The Vault: A cold cellar." in text
     assert text.index("Town of Test: Black timber") < text.index("Land of Test: Salt flats")
-    assert "Painterly dark fantasy." in text and NOTE in text
+    assert NOTE in text
+    # the look is the figures' own: the scenes' art direction (film lens, dim light) is not sent
+    assert "Painterly dark fantasy." not in text
     assert "A squat hall." not in text and bm.MAP_OUTSIDE not in text
     # a map is empty: nobody of the place is sent
     assert "Two porters" not in text and "Clerk Orm" not in text
     assert build_map_prompt(db, w["hall"], NOTE, fmt).images == []
+
+
+def test_prompt_shares_the_figures_look_and_keeps_the_squares_true(db: Session) -> None:
+    """The ground is a plan without perspective, lit like the figures, never strictly top-down."""
+    w = _world(db)
+    night = MapOptions.parse({"hour": "night"})
+    for place, note in ((w["hall"], ""), (w["city"], ""), (None, FREE)):
+        text = build_map_prompt(db, place, note, bm.format_of(""), night).text
+        assert "exact plan" in text and "no vanishing point" in text
+        assert "a little of its front" in text and "light from the upper left" in text
+        # what the first maps said, and what contradicted the figures
+        for old in ("directly above", "top-down", "Walls show their top only", "No photograph"):
+            assert old not in text, old
 
 
 def test_prompt_never_reads_secrets(db: Session) -> None:
@@ -216,7 +241,8 @@ def test_free_mode_sends_only_what_the_dm_typed(db: Session) -> None:
     assert bm.MAP_TASK.format(ratio="1:1") in text
     assert "exactly 20 squares across and 20 squares down" in text
     assert "(30 by 30 m)" in text
-    assert "Painterly dark fantasy." in text and bm.MAP_RULE_TOP_DOWN in text
+    assert bm.MAP_VIEWPOINT_GROUND in text and bm.MAP_LOOK in text
+    assert bm.MAP_FREE_VIEW in text and "Painterly dark fantasy." not in text
     assert bm.MAP_AREA in text and bm.MAP_READING not in text
     assert "LOCATION: " not in text and bm.MAP_SETTING_HEADER not in text
     assert bm.MAP_NOTE_HEADER not in text and "Test Hall" not in text
@@ -272,7 +298,7 @@ def test_submit_creates_one_pending_row_and_guards_the_double_click(db: Session)
     w = _world(db)
     request = MapRequest(w["hall"], NOTE, "20x15", MapOptions.parse({"view": "outside"}))
     first, created = bm.submit(db, request)
-    assert created and first.status == "pending" and first.generated and first.grid_overlay
+    assert created and first.status == "pending" and first.generated and not first.grid_overlay
     assert (first.cols, first.rows, first.place_id) == (20, 15, w["hall"].id)
     assert first.name == "Test Hall" and first.note == NOTE
     assert first.options == {"view": "outside"}
@@ -439,7 +465,7 @@ def test_players_get_404_on_every_route(db: Session, client: TestClient, jobs: l
         assert "Test Hall" not in response.text and "Paint one battle map" not in response.text
     db.expire_all()
     kept = db.query(BattleMap).one()
-    assert kept.id == battle_map.id and kept.grid_overlay and jobs == []
+    assert kept.id == battle_map.id and jobs == []
 
 
 def test_dm_reaches_every_page(db: Session, client: TestClient, jobs: list[int]) -> None:
@@ -543,7 +569,7 @@ def test_flow_place_map_enemies_battle(
     assert NOTE in fake_job.calls[0][0].text and bm.MAP_OUTSIDE in fake_job.calls[0][0].text
     page = client.get("/mj/combat/cartes/1").text
     assert 'src="/mj/combat/cartes/1/image' in page and "Exact prompt sent" in page
-    assert 'data-cols="16" data-rows="9" data-grid-overlay' in page
+    assert 'data-cols="16" data-rows="9" data-obstacle-grid' in page
     assert 'href="/mj/combat/nouveau?carte=1"' in page and "every 2s" not in page
     # the hour does not apply under a roof: not kept
     assert "View: Outside" in page and "Time of day" not in page
@@ -562,8 +588,8 @@ def test_flow_place_map_enemies_battle(
     battle = db.query(Battle).one()
     assert battle.map_id == 1 and (battle.cols, battle.rows) == (16, 9)
     board = client.get(created.headers["location"]).text
-    assert 'data-cols="16" data-rows="9" data-grid-overlay' in board
-    assert "Hide the Grid" in board and 'action="/mj/combat/cartes/1/grille"' in board
+    assert 'data-cols="16" data-rows="9">' in board and "data-battle-target hidden" in board
+    assert "Show the Grid" in board and 'action="/mj/combat/cartes/1/grille"' in board
     # used by a battle: no Delete, and deleting is refused
     assert "Used by 1 battle" in client.get("/mj/combat/cartes/1").text
     assert 'action="/mj/combat/cartes/1/supprimer"' not in client.get("/mj/combat/cartes/1").text
@@ -670,7 +696,7 @@ def test_library_is_still_reachable_and_has_no_second_grid(db: Session, client: 
     assert not db.get(BattleMap, library.id).grid_overlay
 
 
-def test_player_window_of_a_generated_map_has_the_grid_and_no_dm_data(
+def test_player_window_has_no_grid_unless_the_dm_shows_it_and_no_dm_data(
     db: Session, client: TestClient, other_client: TestClient
 ) -> None:
     w = _world(db)
@@ -684,15 +710,15 @@ def test_player_window_of_a_generated_map_has_the_grid_and_no_dm_data(
     login(client, "zilvra")
     for path in ("/joueur/combat", "/joueur/combat/vue"):
         view = client.get(path).text
-        assert 'data-cols="12" data-rows="8" data-grid-overlay>' in view, path
+        assert 'data-cols="12" data-rows="8">' in view, path
         assert NOTE not in view and "Paint one battle map" not in view
-        assert "/mj/combat" not in view and "Hide the Grid" not in view
+        assert "/mj/combat" not in view and "the Grid" not in view
     crop = client.get("/joueur/combat/carte?fenetre=0-0-12-8")
     assert crop.status_code == 200 and crop.headers["content-type"] == "image/webp"
     # the window is cut on whole squares: 12 x 8 squares of 64 px
     assert _size(crop.content) == (768, 512)
-    # hidden by the DM: the players lose the grid too
+    # shown by the DM: the players see it too
     login(other_client, "maitre")
-    _post(other_client, f"/mj/combat/cartes/{battle_map.id}/grille", {"valeur": "0"})
-    assert "data-grid-overlay" not in client.get("/joueur/combat/vue").text
+    _post(other_client, f"/mj/combat/cartes/{battle_map.id}/grille", {"valeur": "1"})
+    assert "data-grid-overlay" in client.get("/joueur/combat/vue").text
     assert battle.id == 1
