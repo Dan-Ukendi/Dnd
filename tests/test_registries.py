@@ -181,6 +181,17 @@ def test_every_asset_linked_by_base_is_precached(client: TestClient) -> None:
     assert missing == []
 
 
+def test_the_offline_page_uses_only_stored_assets(client: TestClient) -> None:
+    """It names no version, so no bump leaves it behind: `sw.js` answers with the stored one."""
+    page = client.get("/static/offline.html").text
+    linked = re.findall(r'(?:href|src)="(/static/[^"]+)"', page)
+    assert "/static/css/base.css" in linked
+    worker = client.get("/sw.js").text
+    assert [url for url in linked if "?" in url] == []
+    assert set(linked) <= {url.split("?")[0] for url in _precache(worker)}
+    assert 'ignoreSearch: url.search === ""' in worker
+
+
 def test_every_stylesheet_is_linked_by_base() -> None:
     base = (STATIC_DIR.parent / "templates" / "base.html").read_text(encoding="utf-8")
     linked = re.findall(r'href="/static/css/([^"?]+)\?v=', base)

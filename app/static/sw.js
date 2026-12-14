@@ -64,7 +64,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.pathname.startsWith("/static/")) {
-    event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
+    // offline.html links its stylesheets without a version: it gets the ones stored above.
+    const stored = caches.match(request, { ignoreSearch: url.search === "" });
+    event.respondWith(stored.then((cached) => cached || fetch(request)));
     return;
   }
   if (request.mode === "navigate") {
