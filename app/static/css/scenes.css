@@ -24,16 +24,11 @@
 }
 
 .scenes-block__stat,
-.scenes-block__hint,
-.scenes-block__foot {
+.scenes-block__hint {
   margin: 0 0 1rem;
   font-family: var(--font-ui);
   font-size: var(--text-small);
   color: var(--parchment-faint);
-}
-
-.scenes-block__foot {
-  margin: 1rem 0 0;
 }
 
 /* Chips that are links: recent places, neighbours, filters. */
@@ -2413,7 +2408,6 @@ a.place-row__go:focus-visible,
 .desk-extras {
   margin-bottom: 0.3rem;
 }
-
 
 /* ---------------------------------------------------------------------------------------------
    A composed text screen on the TV Display: a place's Display text (mode "place",

@@ -2829,15 +2829,6 @@ document.addEventListener("click", (event) => {
   }
 });
 
-// Spell sub-groups (Cantrips, Level 1…, Rituals) start CLOSED on every page load (DM rule,
-// 2026-12-05: only the user opens menus); no open state is remembered or reopened. The key
-// the app used to keep before that rule is dropped once.
-try {
-  window.sessionStorage.removeItem("valhar-spell-groups");
-} catch (error) {
-  // Storage unavailable (private mode): nothing was stored.
-}
-
 // Shop (player Shop tab and DM shop page). Three views, driven by the URL hash so the phone's
 // Back gesture works: the home (showcase + section tiles), one section (#shop-s<id>) or everything
 // (#shop-all). Typing in the search or pressing a filter from the home searches the whole shop.

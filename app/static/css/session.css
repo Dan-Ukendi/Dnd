@@ -1075,35 +1075,6 @@ button.is-pending::after {
   min-height: 3rem;
 }
 
-.sheet-more {
-  border-bottom: 1px solid var(--gold-hair);
-}
-
-.sheet-more summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 2.9rem;
-  color: var(--parchment);
-  font-family: var(--font-ui);
-  font-size: 0.9rem;
-  list-style: none;
-  cursor: pointer;
-}
-
-.sheet-more summary::-webkit-details-marker {
-  display: none;
-}
-
-.sheet-more[open] .sheet-more__chevron {
-  transform: rotate(180deg);
-}
-
-.sheet-more > .prose,
-.sheet-more > .rules-entry {
-  padding-bottom: 0.9rem;
-}
-
 .prose--note {
   font-family: var(--font-body);
   font-style: italic;
@@ -1194,10 +1165,6 @@ button.is-pending::after {
 .ability-tile--button:focus-visible {
   outline: 2px solid var(--gold-bright);
   outline-offset: 2px;
-}
-
-.ability-grid--three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .jets.only-wide {

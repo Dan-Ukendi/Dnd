@@ -372,7 +372,7 @@ def test_active_filters_are_said_on_the_closed_summary(
 
 def test_app_js_reopens_nothing_on_load() -> None:
     # No remembered open state, no « first one open », filters closed on phones even when set.
-    assert 'sessionStorage.setItem("valhar-spell-groups"' not in APP_JS
+    assert set(re.findall(r'Storage\.\w+\("([^"]+)"', APP_JS)) == {"dice-mode"}
     assert "SUBGROUP_KEY" not in APP_JS
     sync = APP_JS[APP_JS.index("function syncFilterPanels") :]
     assert 'hasAttribute("data-active")' not in sync[: sync.index("}\n")]
