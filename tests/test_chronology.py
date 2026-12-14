@@ -26,7 +26,7 @@ from app.models import (
     TimelineEventLink,
     User,
 )
-from app.services.chronology import (
+from app.services.lore.chronology import (
     DATASET_PATH,
     ChronologyError,
     Filters,

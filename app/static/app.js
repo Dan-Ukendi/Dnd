@@ -1220,10 +1220,10 @@ function straightSquares(from, to) {
   return Math.abs(to.col - from.col) + Math.abs(to.row - from.row);
 }
 
-// --- Routes: the twin of `app/services/battle_paths.py` (tests/test_battle_paths.py runs both) ---
+// --- Routes: the twin of `app/services/battle/battle_paths.py` (tests/test_battle_paths.py runs both) ---
 
 // What the map blocks: `blocked` per square, `right` / `below` = a thin wall on that side of the
-// square. `walls` is written « v 5 2-6;h 3 0-9 » (the form of `services/obstacles.py`).
+// square. `walls` is written « v 5 2-6;h 3 0-9 » (the form of `services/battle/obstacles.py`).
 function parseTerrain(cols, rows, blockedText, wallsText) {
   const size = cols * rows;
   const terrain = {
@@ -2293,7 +2293,7 @@ function paintObstacles(grid, event) {
   drawObstacles(grid, obstacleEditor.terrain);
 }
 
-// The written form of `services/obstacles.py`.
+// The written form of `services/battle/obstacles.py`.
 function writeObstacles({ cols, rows, blocked, right, below }) {
   const lines = [];
   const walls = [];

@@ -8,10 +8,10 @@ from markupsafe import Markup
 from app.chronology import EventVisibility
 from app.deps import CurrentDm, CurrentPlayer, DbSession
 from app.models import TimelineEvent, User
-from app.services import chronology as service
 from app.services.access import accessible_article_ids, dm_render_context, player_render_context
 from app.services.articles import all_available_articles
-from app.services.place_links import PlaceResolver
+from app.services.lore import chronology as service
+from app.services.places.place_links import PlaceResolver
 from app.templating import flash, is_htmx, render
 from app.worldanvil.bbcode import render_plain_text
 

@@ -27,8 +27,8 @@ from app.models import (
 )
 from app.presentation import article_tagline
 from app.sections import WORLD_KEY, article_section_key
-from app.services.structures import Viewer, _World
-from app.services.world import category_label
+from app.services.places.structures import Viewer, _World
+from app.services.places.world import category_label
 from app.worldanvil.linking import (
     MIN_NAME_LENGTH,
     WORD_RE,

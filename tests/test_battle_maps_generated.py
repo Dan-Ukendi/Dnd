@@ -13,11 +13,11 @@ from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from app.models import Battle, BattleMap, BattleToken, Place, PlaceVisual, Role, utcnow
-from app.services import battle_maps as bm
-from app.services import scene_images as si
-from app.services.battle_maps import MapOptions, MapRequest, build_map_prompt
-from app.services.battles import MAP_LONG_SIDE, create_battle, import_map, list_maps
-from app.services.scene_images import (
+from app.services.battle import battle_maps as bm
+from app.services.battle.battle_maps import MapOptions, MapRequest, build_map_prompt
+from app.services.battle.battles import MAP_LONG_SIDE, create_battle, import_map, list_maps
+from app.services.scenes import scene_images as si
+from app.services.scenes.scene_images import (
     GeminiImageClient,
     GeneratedImage,
     SceneGenerationError,

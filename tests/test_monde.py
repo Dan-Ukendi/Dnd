@@ -10,8 +10,8 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.models import Place, PlaceVisual, Role, SceneImage, User, WaArticle, WorldCategory
-from app.services import world as service
-from app.services.structures import Viewer
+from app.services.places import world as service
+from app.services.places.structures import Viewer
 from app.services.sync import sync_world
 from tests.factories import bare_numbers, login, make_article, make_character, make_user, post_form
 from tests.test_sync import WORLD, FakeSource

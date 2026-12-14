@@ -16,9 +16,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Npc, Organisation, Place, PlaceMap, Position, Role, WaArticle
-from app.services import place_maps
-from app.services.map_import import MapFileError, import_maps, load_map_file
-from app.services.structures import Viewer
+from app.services.maps import place_maps
+from app.services.maps.map_import import MapFileError, import_maps, load_map_file
+from app.services.places.structures import Viewer
 from tests.factories import bare_numbers, csrf_token, login, make_user
 
 GM_SECRET = "The ferryman hides smuggled salt under the planks."

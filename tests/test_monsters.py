@@ -22,8 +22,8 @@ from sqlalchemy.orm import Session
 from app.cli import main as cli_main
 from app.models import Battle, BattleMap, BattleToken, Encounter, Monster, MonsterInstance, Role
 from app.routes.play import get_rng
-from app.services import monster_rules as rules
-from app.services import monsters
+from app.services.monsters import monster_rules as rules
+from app.services.monsters import monsters
 from tests.factories import bare_numbers, csrf_token, login, make_user
 
 

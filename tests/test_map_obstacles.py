@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.cli import main as cli_main
 from app.models import Battle, BattleMap
-from app.services import movement, obstacles
-from app.services.battle_paths import Terrain
+from app.services.battle import movement, obstacles
+from app.services.battle.battle_paths import Terrain
 from tests.factories import bare_numbers, login
 from tests.test_battle_movement import HTMX, Phone, _cell, _round, _sheet, _token, dm, fight
 from tests.test_battles import COLS, ROWS, battle, battle_map, place, post_form, tokens

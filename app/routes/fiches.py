@@ -6,11 +6,12 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.credits import CATALOGUE_NAME, CATALOGUE_URL, CREDITS
 from app.deps import CurrentDm, CurrentPlayer, DbSession, OptionalUser
-from app.services import linking, organisations
+from app.services import linking
 from app.services.access import accessible_article_ids, dm_render_context, player_render_context
-from app.services.characters import characters_of
-from app.services.fiches import FicheBuilder
-from app.services.structures import Viewer
+from app.services.characters.characters import characters_of
+from app.services.places import organisations
+from app.services.places.fiches import FicheBuilder
+from app.services.places.structures import Viewer
 from app.templating import render
 
 KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")

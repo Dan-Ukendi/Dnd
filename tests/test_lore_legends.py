@@ -20,9 +20,9 @@ from app.models import (
     User,
     WaArticle,
 )
-from app.services import lore as service
-from app.services.lore_sections import narrative_sections
-from app.services.structure_excerpts import AnchorStatus, find_excerpt
+from app.services.lore import lore as service
+from app.services.lore.lore_sections import narrative_sections
+from app.services.places.structure_excerpts import AnchorStatus, find_excerpt
 from tests.factories import (
     bare_numbers,
     login,

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.cli import main as cli_main
 from app.models import Character, CharacterArticle, CharacterJournalEntry, Role, WaArticle
 from app.services.access import dm_render_context
-from app.services.dossiers import DossierError, build_dossier, import_dossier
+from app.services.characters.dossiers import DossierError, build_dossier, import_dossier
 from tests.factories import bare_numbers, login, make_article, make_character, make_user
 
 KHAETAR: dict[str, Any] = {

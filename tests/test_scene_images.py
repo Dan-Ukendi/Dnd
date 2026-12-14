@@ -25,9 +25,9 @@ from app.models import (
     SceneSettings,
     utcnow,
 )
-from app.services import scene_images as si
 from app.services.media import attach_media
-from app.services.scene_images import (
+from app.services.scenes import scene_images as si
+from app.services.scenes.scene_images import (
     GeminiImageClient,
     GeneratedImage,
     SceneGenerationError,
@@ -964,7 +964,7 @@ def _client(handler, **extra: str) -> GeminiImageClient:
 
 
 def _prompt() -> ScenePrompt:
-    from app.services.scene_images import ReferenceImage
+    from app.services.scenes.scene_images import ReferenceImage
 
     return ScenePrompt("Draw it.", [ReferenceImage(b"\x89PNGdata", "image/png", "character", "Z")])
 

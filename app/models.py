@@ -1302,7 +1302,7 @@ class BattleMap(Base):
     prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     options: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
-    # 0059 (`services/obstacles.py`): blocked squares and thin walls; NULL = the map is open.
+    # 0059 (`services/battle/obstacles.py`): blocked squares and thin walls; NULL = the map is open.
     obstacles: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
@@ -1322,11 +1322,11 @@ class Battle(Base):
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # 0056 (`services/movement.py`): 0 = free movement, 1 and more = rounds.
+    # 0056 (`services/battle/movement.py`): 0 = free movement, 1 and more = rounds.
     round_number: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     moves_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    # 0057: the encounter this battle OWNS (`services/battle_monsters.py`): its instances are the
-    # enemies with a stat block, one token each.
+    # 0057: the encounter this battle OWNS (`services/battle/battle_monsters.py`): its instances
+    # are the enemies with a stat block, one token each.
     encounter_id: Mapped[int | None] = mapped_column(
         ForeignKey("encounters.id", ondelete="SET NULL"), unique=True
     )
@@ -1394,9 +1394,10 @@ class BattleToken(Base):
     turned: Mapped[str] = mapped_column(String(5), default="", server_default="")
     defeated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    # 0056, one round's movement (`services/movement.py` is the only writer). `trail`: the legs,
-    # oldest first, {"c", "r", "f": where the token stood, "ft": cost, "by": "p" | "d"}; always
-    # assign a new list. `move_mode` "" = the plain Speed. `speed_override`: the DM's Set Speed.
+    # 0056, one round's movement (`services/battle/movement.py` is the only writer). `trail`: the
+    # legs, oldest first, {"c", "r", "f": where the token stood, "ft": cost, "by": "p" | "d"};
+    # always assign a new list. `move_mode` "" = the plain Speed.
+    # `speed_override`: the DM's Set Speed.
     trail: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
     dashes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     move_mode: Mapped[str] = mapped_column(String(10), default="", server_default="")
@@ -1557,7 +1558,7 @@ class Monster(Base):
     `data` is the transcribed object as printed (without its `description`); the other columns
     are copies for lists, filters and sorting (`search_text` is the folded name, entry and type
     line the browse search reads). To Hit, damage, saves and limited uses are derived
-    from the text by `app/services/monster_rules.py`, never stored.
+    from the text by `app/services/monsters/monster_rules.py`, never stored.
     """
 
     __tablename__ = "monsters"

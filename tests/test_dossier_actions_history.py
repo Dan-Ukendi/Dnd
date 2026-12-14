@@ -23,7 +23,7 @@ from app.models import (
     WaArticle,
 )
 from app.services.access import dm_render_context
-from app.services.dossiers import (
+from app.services.characters.dossiers import (
     action_family,
     build_dossier,
     import_dossier,

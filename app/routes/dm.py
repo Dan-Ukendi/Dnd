@@ -41,14 +41,7 @@ from app.sections import (
     section_of,
 )
 from app.services import articles as article_service
-from app.services import characters as character_service
-from app.services import dossiers as dossier_service
-from app.services import episodes as episode_service
-from app.services import guests as guest_service
 from app.services import media as media_service
-from app.services import organisations as organisation_service
-from app.services import person_tags as person_service
-from app.services import world as world_service
 from app.services.access import dm_render_context
 from app.services.accounts import (
     AccountError,
@@ -58,10 +51,17 @@ from app.services.accounts import (
     set_active,
     set_temporary_password,
 )
-from app.services.dossiers import build_dossier
-from app.services.fiches import article_npc_sheet, article_place_sections
+from app.services.characters import characters as character_service
+from app.services.characters import dossiers as dossier_service
+from app.services.characters import guests as guest_service
+from app.services.characters.dossiers import build_dossier
 from app.services.media_processing import MAX_UPLOAD_BYTES, MediaError
-from app.services.structures import Viewer, build_structure
+from app.services.people import person_tags as person_service
+from app.services.places import organisations as organisation_service
+from app.services.places import world as world_service
+from app.services.places.fiches import article_npc_sheet, article_place_sections
+from app.services.places.structures import Viewer, build_structure
+from app.services.scenes import episodes as episode_service
 from app.services.sync import SyncAlreadyRunningError, latest_run, run_sync_job, start_run
 from app.templating import flash, is_htmx, render
 from app.worldanvil.bbcode import render_bbcode

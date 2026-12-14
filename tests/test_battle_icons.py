@@ -43,16 +43,17 @@ from app.models import (
     TokenIcon,
     utcnow,
 )
-from app.services import battle_icons as bi
-from app.services import battle_monsters as enemies
-from app.services import monsters, movement
-from app.services.battle_icons import Subject, Wording
-from app.services.battles import create_battle
-from app.services.icon_import import IconImportError, load_icons
+from app.services.battle import battle_icons as bi
+from app.services.battle import battle_monsters as enemies
+from app.services.battle import movement
+from app.services.battle.battle_icons import Subject, Wording
+from app.services.battle.battles import create_battle
+from app.services.battle.icon_import import IconImportError, load_icons
+from app.services.battle.movement import MoveError
 from app.services.media import attach_media
 from app.services.media_processing import MediaError
-from app.services.movement import MoveError
-from app.services.scene_images import (
+from app.services.monsters import monsters
+from app.services.scenes.scene_images import (
     GeminiImageClient,
     GeneratedImage,
     SceneGenerationError,
@@ -665,7 +666,9 @@ def test_not_configured_still_offers_the_upload(
     icon_jobs: list[int],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("app.services.scene_images.is_configured", lambda settings=None: False)
+    monkeypatch.setattr(
+        "app.services.scenes.scene_images.is_configured", lambda settings=None: False
+    )
     (token,) = _add(db, fight, library["murkfen-lurker"])
     url = f"/mj/combat/{fight.id}/pions/{token.id}"
     panel = dm.get(f"{url}/fiche", headers=PANEL).text

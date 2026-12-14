@@ -18,14 +18,13 @@ from app.models import (
     TokenIcon,
     User,
 )
-from app.services import battle_icons as icons
-from app.services import battle_maps as maps
-from app.services import battle_monsters as enemies
-from app.services import movement, obstacles
-from app.services import scene_images as scenes
-from app.services.battle_icons import run_icon_job
-from app.services.battle_maps import MapOptions, MapRequest, run_map_job
-from app.services.battles import (
+from app.services.battle import battle_icons as icons
+from app.services.battle import battle_maps as maps
+from app.services.battle import battle_monsters as enemies
+from app.services.battle import movement, obstacles
+from app.services.battle.battle_icons import run_icon_job
+from app.services.battle.battle_maps import MapOptions, MapRequest, run_map_job
+from app.services.battle.battles import (
     MAX_ENEMIES_PER_COLOR,
     BattleError,
     Window,
@@ -45,10 +44,11 @@ from app.services.battles import (
     resume_battle,
     visible_tokens,
 )
+from app.services.battle.movement import MoveError
 from app.services.media_processing import MAX_UPLOAD_BYTES, MediaError
-from app.services.monsters import MonsterError
-from app.services.movement import MoveError
-from app.services.scene_images import SceneGenerationError
+from app.services.monsters.monsters import MonsterError
+from app.services.scenes import scene_images as scenes
+from app.services.scenes.scene_images import SceneGenerationError
 from app.services.units import feet_to_metres
 from app.templating import flash, is_htmx, render
 
@@ -685,7 +685,7 @@ def dm_token_panel(
     return render(request, "battle/_panel.html", _panel_context(db, token.battle, token))
 
 
-# --- The enemies of a battle (`services/battle_monsters.py`) --------------------------------
+# --- The enemies of a battle (`services/battle/battle_monsters.py`) -------------------------
 
 
 @dm_router.get("/{battle_id}/ennemis")
@@ -874,7 +874,7 @@ def dm_hide_enemy(
     return _change_enemy(request, db, token, lambda: enemies.set_hidden(token, valeur == "1"))
 
 
-# --- The icon of a token's kind (`services/battle_icons.py`) ----------------------------------
+# --- The icon of a token's kind (`services/battle/battle_icons.py`) ---------------------------
 
 
 def _change_icon(

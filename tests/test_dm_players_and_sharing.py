@@ -16,7 +16,7 @@ from app.models import (
     User,
 )
 from app.services.accounts import AccountError, create_invitation, delete_player, set_active
-from app.services.battles import create_battle, import_map
+from app.services.battle.battles import create_battle, import_map
 from tests.factories import login, make_article, make_character, make_user, post_form
 
 

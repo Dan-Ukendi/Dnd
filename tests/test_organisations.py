@@ -27,10 +27,10 @@ from app.models import (
     Role,
     WaArticle,
 )
-from app.services import organisations as service
 from app.services.access import dm_render_context
-from app.services.structure_import import import_structures
-from app.services.structures import Viewer, _World, build_structure
+from app.services.places import organisations as service
+from app.services.places.structure_import import import_structures
+from app.services.places.structures import Viewer, _World, build_structure
 from tests.factories import bare_numbers, login, make_article, make_user
 
 DATA: dict[str, Any] = {

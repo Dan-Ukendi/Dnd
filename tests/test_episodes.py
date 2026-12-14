@@ -22,9 +22,9 @@ from app.models import (
     SceneImage,
     utcnow,
 )
-from app.services import episode_import as ei
-from app.services import episodes as episodes_service
-from app.services import scene_images as si
+from app.services.scenes import episode_import as ei
+from app.services.scenes import episodes as episodes_service
+from app.services.scenes import scene_images as si
 from tests.factories import csrf_token, login, make_article, make_character, make_user
 from tests.test_scene_images import _monster, _world, png
 from tests.test_scenes_pages import _done

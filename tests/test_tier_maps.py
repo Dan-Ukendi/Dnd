@@ -19,10 +19,11 @@ from sqlalchemy import func, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.models import FicheSection, Place, PlaceMap, PlaceVisual, TierMapImage
-from app.services import scene_images, tier_maps
-from app.services.map_import import MapFileError, import_maps, load_map_file
-from app.services.scene_images import GeneratedImage, SceneGenerationError, ScenePrompt
-from app.services.structures import Viewer
+from app.services.maps import tier_maps
+from app.services.maps.map_import import MapFileError, import_maps, load_map_file
+from app.services.places.structures import Viewer
+from app.services.scenes import scene_images
+from app.services.scenes.scene_images import GeneratedImage, SceneGenerationError, ScenePrompt
 from tests.factories import csrf_token, login
 from tests.test_place_map import GM_SECRET, MAP_TOML, NPC_SECRET, _give, _world
 

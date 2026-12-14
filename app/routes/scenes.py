@@ -18,9 +18,10 @@ from app.models import (
     PlaceVisual,
     SceneImage,
 )
-from app.services import episodes as episode_service
-from app.services import scene_images as scenes
-from app.services.scene_images import (
+from app.services.places.structures import KIND_LABELS
+from app.services.scenes import episodes as episode_service
+from app.services.scenes import scene_images as scenes
+from app.services.scenes.scene_images import (
     CharacterState,
     SceneExtra,
     SceneGenerationError,
@@ -28,7 +29,6 @@ from app.services.scene_images import (
     SceneRequest,
     run_scene_job,
 )
-from app.services.structures import KIND_LABELS
 from app.templating import DISPLAY_TIMEZONE, flash, is_htmx, render
 
 dm_router = APIRouter(prefix="/mj")

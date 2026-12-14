@@ -9,7 +9,7 @@ from app.credits import credit_for
 from app.models import (
     Role,
 )
-from app.services.structure_import import import_structures
+from app.services.places.structure_import import import_structures
 from app.worldanvil.linking import Matcher, Name, Target
 from tests.factories import login, make_article, make_character, make_user
 

@@ -9,10 +9,11 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_session_factory
 from app.models import SyncRun, SyncStatus, WaArticle, WaImage, utcnow
-from app.services import linking, world
-from app.services.chronology import ChronologyError
-from app.services.chronology_sync import sync_timeline
-from app.services.person_tags import ensure_categories
+from app.services import linking
+from app.services.lore.chronology import ChronologyError
+from app.services.lore.chronology_sync import sync_timeline
+from app.services.people.person_tags import ensure_categories
+from app.services.places import world
 from app.worldanvil.bbcode import (
     extract_image_ids,
     extract_links,

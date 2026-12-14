@@ -38,8 +38,8 @@ class Settings(BaseSettings):
     scene_image_size: str = "2K"
     scene_aspect_ratio: str = "16:9"
     scene_image_price: float = 0.134
-    # Token icons of the battle board (`services/battle_icons.py`): their own model and size. The
-    # price, in dollars, is only what the buttons say.
+    # Token icons of the battle board (`services/battle/battle_icons.py`): their own model and size.
+    # The price, in dollars, is only what the buttons say.
     token_icon_model: str = "gemini-3.1-flash-image"  # noqa: S105
     token_icon_size: str = "1K"  # noqa: S105
     token_icon_price: float = 0.067

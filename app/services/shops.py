@@ -24,7 +24,7 @@ from app.models import (
     User,
     utcnow,
 )
-from app.services import play as play_rules
+from app.services.characters import play as play_rules
 from app.services.imports import ImportLine
 from app.text import suggest
 

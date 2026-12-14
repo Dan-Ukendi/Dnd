@@ -24,8 +24,8 @@ from app.models import (
     WorldCategory,
     utcnow,
 )
-from app.services import world as world_service
-from app.services.structure_import import import_structures
+from app.services.places import world as world_service
+from app.services.places.structure_import import import_structures
 from tests.factories import bare_numbers, login, make_article, make_character, make_user
 
 CLERGE = "Clergé d'Arès"

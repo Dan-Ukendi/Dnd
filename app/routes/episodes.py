@@ -13,10 +13,10 @@ from fastapi.responses import RedirectResponse, Response
 from app.deps import CurrentDm, DbSession
 from app.models import Episode, EpisodeScene
 from app.routes.scenes import now_context
-from app.services import episodes as service
-from app.services import scene_images
-from app.services.episodes import ERROR_MESSAGES, EpisodeError
 from app.services.media_processing import MAX_UPLOAD_BYTES
+from app.services.scenes import episodes as service
+from app.services.scenes import scene_images
+from app.services.scenes.episodes import ERROR_MESSAGES, EpisodeError
 from app.templating import flash, is_htmx, render
 
 dm_router = APIRouter(prefix=service.LIST_URL)

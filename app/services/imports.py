@@ -15,7 +15,7 @@ from app.services.accounts import (
     normalize_login,
     set_temporary_password,
 )
-from app.services.characters import CharacterError, create_character
+from app.services.characters.characters import CharacterError, create_character
 from app.services.media import attach_media, find_article, parse_role, set_banner
 from app.services.media_processing import MAX_UPLOAD_BYTES, MediaError, ProcessedMedia
 

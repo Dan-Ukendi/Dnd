@@ -9,9 +9,9 @@ from app.deps import CurrentDm, DbSession
 from app.models import Battle, Encounter, Monster, MonsterInstance
 from app.routes.battles import PANEL_TARGET, board_update
 from app.routes.play import Rng
-from app.services import battle_monsters, movement
-from app.services import monsters as monster_rules
-from app.services.battles import BattleError
+from app.services.battle import battle_monsters, movement
+from app.services.battle.battles import BattleError
+from app.services.monsters import monsters as monster_rules
 from app.templating import flash, is_htmx, render
 
 dm_router = APIRouter(prefix="/mj")

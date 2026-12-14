@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Battle, BattleMap, BattleToken, Role
-from app.services.battles import (
+from app.services.battle.battles import (
     BattleError,
     LibraryEntry,
     create_battle,
@@ -437,7 +437,7 @@ def test_migration_moves_the_first_battle_map_into_the_library(db: Session) -> N
 
 
 def test_every_played_character_joins_new_battles(db: Session, battle_map: BattleMap) -> None:
-    from app.services.battles import PARTY_COLORS, create_battle
+    from app.services.battle.battles import PARTY_COLORS, create_battle
 
     make_character(db, "Zilvra", make_user(db, "alice"))
     make_character(db, "Khaetar Voss", make_user(db, "bob"))
@@ -454,7 +454,7 @@ def test_every_played_character_joins_new_battles(db: Session, battle_map: Battl
 def test_dm_adds_a_missing_played_character(
     client: TestClient, db: Session, battle_map: BattleMap
 ) -> None:
-    from app.services.battles import create_battle
+    from app.services.battle.battles import create_battle
 
     make_user(db, "maitre", Role.DM)
     make_character(db, "Zilvra", make_user(db, "alice"))
@@ -484,7 +484,7 @@ def _distance(first: str, second: str) -> float:
 def test_the_palettes_never_share_a_colour_and_stay_apart() -> None:
     from itertools import combinations
 
-    from app.services.battles import ENEMY_COLORS, GUEST_COLORS, PARTY_COLORS, PLAYER_COLORS
+    from app.services.battle.battles import ENEMY_COLORS, GUEST_COLORS, PARTY_COLORS, PLAYER_COLORS
 
     enemies = [color.color for color in ENEMY_COLORS]
     every = [*PARTY_COLORS.values(), *PLAYER_COLORS, *GUEST_COLORS, *enemies]
@@ -496,7 +496,7 @@ def test_the_palettes_never_share_a_colour_and_stay_apart() -> None:
 
 
 def test_no_two_characters_ever_share_a_colour(db: Session, battle_map: BattleMap) -> None:
-    from app.services.battles import ENEMY_COLORS, PARTY_COLORS, add_guest
+    from app.services.battle.battles import ENEMY_COLORS, PARTY_COLORS, add_guest
 
     make_character(db, "Zilvra", make_user(db, "alice"))
     make_character(db, "Khaetar Voss", make_user(db, "bob"))
@@ -527,7 +527,7 @@ def test_no_two_characters_ever_share_a_colour(db: Session, battle_map: BattleMa
 
 
 def test_a_fixed_colour_is_never_given_to_someone_else(db: Session, battle_map: BattleMap) -> None:
-    from app.services.battles import PARTY_COLORS
+    from app.services.battle.battles import PARTY_COLORS
 
     for number in range(8):
         make_character(db, f"Other{number} Test", make_user(db, f"other{number}"))

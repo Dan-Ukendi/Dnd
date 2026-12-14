@@ -49,18 +49,12 @@ def test_matches_all() -> None:
 
 def test_old_names_are_the_shared_functions() -> None:
     from app import presentation
-    from app.services import (
-        artefact_split,
-        chronology,
-        dossiers,
-        group_import,
-        media,
-        person_tags,
-        place_links,
-        play,
-        scene_images,
-        world,
-    )
+    from app.services import artefact_split, media
+    from app.services.characters import dossiers, play
+    from app.services.lore import chronology
+    from app.services.people import group_import, person_tags
+    from app.services.places import place_links, world
+    from app.services.scenes import scene_images
 
     assert place_links.fold is text.words
     assert place_links.name_key is text.name_key

@@ -76,7 +76,7 @@ def no_google(monkeypatch: pytest.MonkeyPatch) -> None:
     """The suite never calls Google: a client built from the settings answers HTTP 503 offline."""
     import httpx
 
-    from app.services import scene_images
+    from app.services.scenes import scene_images
 
     def offline(cls: type, settings: object) -> object:
         return cls(

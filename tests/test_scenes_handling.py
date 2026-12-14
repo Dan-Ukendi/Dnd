@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import CharacterVisual, Npc, Place, Role, SceneImage
-from app.services import scene_images as si
+from app.services.scenes import scene_images as si
 from tests.factories import bare_numbers, make_character, make_user
 from tests.test_scene_images import SECRET, _monster
 from tests.test_scenes_pages import MESSAGE, _dm, _done, _post

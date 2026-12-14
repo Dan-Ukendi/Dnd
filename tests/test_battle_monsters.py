@@ -22,9 +22,10 @@ from app.models import (
     NpcRole,
     StatBlock,
 )
-from app.services import battle_monsters as enemies
-from app.services import monsters, movement
-from app.services.battles import BattleError, create_battle, player_mark, token_mark
+from app.services.battle import battle_monsters as enemies
+from app.services.battle import movement
+from app.services.battle.battles import BattleError, create_battle, player_mark, token_mark
+from app.services.monsters import monsters
 from tests.factories import bare_numbers, csrf_token, login
 from tests.test_battles import battle, battle_map, place, post_form, tokens  # noqa: F401
 from tests.test_monsters import library, rolls  # noqa: F401 (fixtures)

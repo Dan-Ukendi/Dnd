@@ -24,7 +24,7 @@ from app.models import (
     Place,
     PlaceMap,
 )
-from app.services.structure_import import import_structures
+from app.services.places.structure_import import import_structures
 from tests.factories import make_article
 
 DATA: dict[str, Any] = {

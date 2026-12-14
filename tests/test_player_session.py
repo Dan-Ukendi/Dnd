@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import Character, CharacterArticle, CharacterPlayState, Role
-from app.services.dossiers import import_dossier
-from app.services.session import d20, save_text
+from app.services.characters.dossiers import import_dossier
+from app.services.characters.session import d20, save_text
 from tests.factories import bare_numbers, csrf_token, login, make_article, make_character, make_user
 
 SHEET = {
@@ -184,7 +184,7 @@ def test_shell_marks_the_current_item_and_the_battle(
     assert "bottom-nav__dot" not in nav
     assert 'role="status"' in page and "data-toast" in page
     assert f'id="vitals-{lilith.id}"' in page and "player--session" in page
-    monkeypatch.setattr("app.services.battles.player_token", lambda db, player: object())
+    monkeypatch.setattr("app.services.battle.battles.player_token", lambda db, player: object())
     profile = client.get("/joueur/profil").text
     assert "bottom-nav__dot" in profile and "player--session" not in profile
     assert re.search(r'href="/joueur/profil" aria-current="page"', profile)

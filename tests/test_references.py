@@ -30,8 +30,8 @@ from app.models import (
     Role,
     SceneImage,
 )
-from app.services.references import references_to
-from app.services.structures import Viewer, _World
+from app.services.places.references import references_to
+from app.services.places.structures import Viewer, _World
 from app.worldanvil.bbcode import RenderContext
 from tests.factories import login, make_character, make_user
 

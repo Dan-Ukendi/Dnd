@@ -10,8 +10,8 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.models import BuildingType, Position, Role, WaArticle, WorldCategory
-from app.services import world as world_service
-from app.services.structure_import import import_structures
+from app.services.places import world as world_service
+from app.services.places.structure_import import import_structures
 from app.services.sync import sync_world
 from tests.factories import login, make_article, make_character, make_user, post_form
 from tests.test_sync import WORLD, FakeSource

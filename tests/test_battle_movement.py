@@ -23,10 +23,10 @@ from app.models import (
     MonsterInstance,
     User,
 )
-from app.services import battle_monsters as enemies
-from app.services import movement
-from app.services.battles import active_battle, create_battle
-from app.services.movement import MoveError, TokenSpeeds
+from app.services.battle import battle_monsters as enemies
+from app.services.battle import movement
+from app.services.battle.battles import active_battle, create_battle
+from app.services.battle.movement import MoveError, TokenSpeeds
 from tests.factories import bare_numbers, csrf_token, login, make_character, make_user
 from tests.test_battles import COLS, ROWS, battle, battle_map, place, post_form, tokens
 

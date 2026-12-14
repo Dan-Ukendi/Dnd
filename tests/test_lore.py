@@ -13,13 +13,13 @@ from app.models import (
     TimelineEvent,
     WaArticle,
 )
-from app.services import lore as service
 from app.services.artefact_split import (
     QUICK_SHEET_ENTRY,
     artefact_row,
     entry_rows,
     split_item_article,
 )
+from app.services.lore import lore as service
 from tests.factories import make_article
 
 JOUG_ID = "dcdedb4d-686e-483d-a35d-137823b77eb1"

@@ -8,8 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Npc, NpcRole, Place, Position, Role, StatBlock, User, WaArticle
-from app.services import world as world_service
-from app.services.structure_import import import_structures
+from app.services.places import world as world_service
+from app.services.places.structure_import import import_structures
 from tests.factories import bare_numbers, login, make_article, make_character, make_user
 
 GUILDE = "La Guilde des Aventuriers"

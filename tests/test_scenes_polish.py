@@ -19,8 +19,8 @@ from app.models import (
     SceneShowing,
     utcnow,
 )
-from app.services import scene_images as si
-from app.services.scene_images import SceneGenerationError
+from app.services.scenes import scene_images as si
+from app.services.scenes.scene_images import SceneGenerationError
 from tests.factories import bare_numbers, csrf_token, login, make_article, make_character, make_user
 from tests.test_scene_images import SECRET, FakeSource, _world, png
 from tests.test_scenes_pages import MESSAGE, _dm, _done, _post

@@ -14,11 +14,11 @@ from app.models import (
     TimelineEvent,
 )
 from app.models import Place as PlaceRow
-from app.services import dossiers
-from app.services import scene_images as si
 from app.services.access import dm_render_context
-from app.services.place_links import PlaceResolver
-from app.services.structures import Viewer
+from app.services.characters import dossiers
+from app.services.places.place_links import PlaceResolver
+from app.services.places.structures import Viewer
+from app.services.scenes import scene_images as si
 from tests.factories import login, make_article, make_character, make_user
 
 

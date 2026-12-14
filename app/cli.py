@@ -14,21 +14,20 @@ from app.config import get_settings
 from app.db import get_engine, get_session_factory, wait_for_database
 from app.models import Role, SyncStatus
 from app.services.accounts import AccountError, create_user
-from app.services.battles import import_library, library_size
-from app.services.chronology import ChronologyError, load_seed
-from app.services.dossiers import (
+from app.services.battle.battles import import_library, library_size
+from app.services.battle.obstacles import (
+    ObstacleError,
+    import_obstacles,
+    load_obstacle_files,
+    obstacle_files,
+)
+from app.services.characters.dossiers import (
     DossierError,
     dossier_warnings,
     events_locked,
     import_dossier,
     load_dossier_file,
     relations_locked,
-)
-from app.services.episode_import import (
-    EpisodeFileError,
-    episode_files,
-    import_episodes,
-    load_episode_file,
 )
 from app.services.imports import (
     DEFAULT_MANIFEST,
@@ -38,22 +37,23 @@ from app.services.imports import (
     import_media,
     load_manifest,
 )
-from app.services.map_import import MapFileError, import_maps, load_map_file, map_files
-from app.services.monsters import import_monsters, monster_files
-from app.services.obstacles import (
-    ObstacleError,
-    import_obstacles,
-    load_obstacle_files,
-    obstacle_files,
-)
-from app.services.scene_import import SceneError, import_scenes, load_scene_file, scene_files
-from app.services.shops import ShopError, import_shops, load_shop_file, shop_files
-from app.services.structure_import import (
+from app.services.lore.chronology import ChronologyError, load_seed
+from app.services.maps.map_import import MapFileError, import_maps, load_map_file, map_files
+from app.services.monsters.monsters import import_monsters, monster_files
+from app.services.places.structure_import import (
     StructureError,
     import_structures,
     load_structure_file,
     structure_files,
 )
+from app.services.scenes.episode_import import (
+    EpisodeFileError,
+    episode_files,
+    import_episodes,
+    load_episode_file,
+)
+from app.services.scenes.scene_import import SceneError, import_scenes, load_scene_file, scene_files
+from app.services.shops import ShopError, import_shops, load_shop_file, shop_files
 from app.services.sync import SyncAlreadyRunningError, sync_world
 from app.worldanvil.client import WorldAnvilClient, WorldAnvilError
 
@@ -322,7 +322,7 @@ def _step_scenes(db: Session, files: list[Path]) -> list[ImportLine]:
 
 
 def _step_lore(db: Session, files: list[Path]) -> list[ImportLine]:
-    from app.services.lore_import import LoreFileError, import_lore, load_lore_file
+    from app.services.lore.lore_import import LoreFileError, import_lore, load_lore_file
 
     try:
         return import_lore(db, [load_lore_file(path) for path in files], dry_run=False)
@@ -331,7 +331,7 @@ def _step_lore(db: Session, files: list[Path]) -> list[ImportLine]:
 
 
 def _step_groups(db: Session, files: list[Path]) -> list[ImportLine]:
-    from app.services.group_import import GroupFileError, import_groups, load_group_file
+    from app.services.people.group_import import GroupFileError, import_groups, load_group_file
 
     try:
         return import_groups(db, [load_group_file(path) for path in files], dry_run=False)
@@ -459,7 +459,7 @@ def cmd_import_all(args: argparse.Namespace) -> int:
 
 def cmd_scene_coverage(args: argparse.Namespace) -> int:
     """What the scene files describe and what is missing (for the DM and the content writers)."""
-    from app.services import scene_images
+    from app.services.scenes import scene_images
 
     with get_session_factory()() as db:
         report = scene_images.coverage(db, args.under or "")
@@ -591,7 +591,7 @@ def cmd_import_battle_maps(args: argparse.Namespace) -> int:
 
 
 def cmd_import_lore(args: argparse.Namespace) -> int:
-    from app.services.lore_import import LoreFileError, import_lore, load_lore_file, lore_files
+    from app.services.lore.lore_import import LoreFileError, import_lore, load_lore_file, lore_files
 
     files = lore_files(Path(path) for path in args.paths)
     if not files:
@@ -610,7 +610,7 @@ def cmd_import_lore(args: argparse.Namespace) -> int:
 
 
 def cmd_import_groups(args: argparse.Namespace) -> int:
-    from app.services.group_import import (
+    from app.services.people.group_import import (
         GroupFileError,
         group_files,
         import_groups,
@@ -640,7 +640,7 @@ def cmd_load_tier_images(args: argparse.Namespace) -> int:
     from sqlalchemy import select
 
     from app.models import Place, PlaceMap
-    from app.services import tier_maps
+    from app.services.maps import tier_maps
 
     folder = Path(args.folder)
     if not folder.is_dir():
@@ -672,7 +672,7 @@ def cmd_load_tier_images(args: argparse.Namespace) -> int:
 
 def cmd_load_token_icons(args: argparse.Namespace) -> int:
     """Load battle token pictures made elsewhere (no Google call)."""
-    from app.services.icon_import import IconImportError, load_icons
+    from app.services.battle.icon_import import IconImportError, load_icons
 
     folder = Path(args.folder)
     if not folder.is_dir():

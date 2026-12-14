@@ -338,7 +338,7 @@ the DM also gets **Réglages** (`/mj/lore/reglages`).
 
 **One source.** Parts and fiche sections are `lore_entries` rows that render their World Anvil
 section live (`source_article_id` + `source_section`: a heading, or a bold label paragraph, see
-`app/services/lore_sections.py`); the stored `text` is shown only when the section is missing.
+`app/services/lore/lore_sections.py`); the stored `text` is shown only when the section is missing.
 Secrets, *Pistes pour la suite* and *Événements de la session 1* never render outside DM notes.
 Grouping, order, types and links (`lore_groups`, `lore_stories`, `lore_types`, `artefacts`) belong to
 the app: the sync updates the World Anvil text and never touches them. A legend or a book points to
@@ -633,7 +633,7 @@ with `hx-boost` (never forms); Back restores the previous fiche at the same scro
 | `python -m app.cli import-media FOLDER [--manifest PATH]` | Import the portraits, maps and PDFs listed in the manifest (see below). |
 | `python -m app.cli import-characters [--manifest PATH]` | Create the player accounts and characters listed in the manifest. |
 | `python -m app.cli import-structures PATH... [--dry-run] [--prune]` | Import the places, positions, NPCs, roles and stat blocks (TOML and JSON, see above). |
-| `python -m app.cli import-battle-maps FOLDER` | Import the battle map library listed in `app/services/battles.py` (`LIBRARY`): re-encoded to WebP, grid from the file name or detected (idempotent). |
+| `python -m app.cli import-battle-maps FOLDER` | Import the battle map library listed in `app/services/battle/battles.py` (`LIBRARY`): re-encoded to WebP, grid from the file name or detected (idempotent). |
 | `alembic upgrade head` | Apply migrations. |
 | `ruff format . && ruff check .` | Format and lint. |
 | `pytest` | Run the test suite (see below). |

@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Place, PlaceVisual, Role, SceneImage, SceneSettings, utcnow
-from app.services import scene_images as si
-from app.services.scene_images import SceneGenerationError
+from app.services.scenes import scene_images as si
+from app.services.scenes.scene_images import SceneGenerationError
 from tests.factories import bare_numbers, csrf_token, login, make_article, make_character, make_user
 from tests.test_scene_images import FakeSource, _world, png
 

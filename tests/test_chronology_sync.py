@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Role, SyncRun, SyncStatus, TimelineEvent, TimelineEventLink
-from app.services.chronology import load_seed, validate_event_data
-from app.services.chronology_sync import parse_history_content
+from app.services.lore.chronology import load_seed, validate_event_data
+from app.services.lore.chronology_sync import parse_history_content
 from app.services.sync import sync_world
 from tests.factories import login, make_user
 

@@ -13,7 +13,6 @@ from app.routes.lore import LORE_SECTION, artefact_fiche, lore_page_context
 from app.routes.personnage import PERSON_SECTION, player_page_context
 from app.routes.structures import territory_response
 from app.sections import ADVENTURE_KEY
-from app.services import organisations as organisation_service
 from app.services.access import (
     accessible_article_ids,
     get_player_article,
@@ -22,19 +21,20 @@ from app.services.access import (
 )
 from app.services.accounts import AccountError, change_pin
 from app.services.articles import articles_by_ids
-from app.services.battles import player_token
-from app.services.characters import characters_of
-from app.services.dossiers import (
+from app.services.battle.battles import player_token
+from app.services.characters.characters import characters_of
+from app.services.characters.dossiers import (
     build_dossier,
     find_journal_entry,
     journal_entry_view,
     journal_shelves,
 )
+from app.services.characters.session import SessionView, build_session
 from app.services.media import player_section_banner
-from app.services.person_tags import player_badge_index, player_view
-from app.services.session import SessionView, build_session
-from app.services.structures import Viewer, build_structure
-from app.services.world import (
+from app.services.people.person_tags import player_badge_index, player_view
+from app.services.places import organisations as organisation_service
+from app.services.places.structures import Viewer, build_structure
+from app.services.places.world import (
     place_entries,
     player_articles,
     search_place_entries,

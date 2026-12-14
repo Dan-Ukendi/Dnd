@@ -4,10 +4,10 @@
   the PLAYER version previewed by the DM. `POST /mj/lieux/<key>/plan/visibilite` (`valeur` =
   mj | joueurs) gives the map to the players or takes it back.
 - Player `GET /joueur/lieux/<key>/plan`: 404 until the DM gave that map; then the player
-  version (allow-list, see `app/services/place_maps.py`) for every active player.
+  version (allow-list, see `app/services/maps/place_maps.py`) for every active player.
 A visitor is sent to the login page. A place without a map answers 404.
 
-Illustrated tier maps (MAP3, `app/services/tier_maps.py`):
+Illustrated tier maps (MAP3, `app/services/maps/tier_maps.py`):
 - DM `GET /mj/lieux/<key>/plan/<tier>[?vue=joueur][&secrets=1][&noms=1][&deplacer=1|<marker>]`:
   the one painted picture with every marker (`vue=joueur`: the same picture with the player
   markers only, as the players see it), its card and Generate button.
@@ -34,11 +34,11 @@ from sqlalchemy.orm import Session
 
 from app.deps import CurrentDm, CurrentPlayer, DbSession
 from app.models import MAP_VISIBILITIES, TIER_MAP_VERSIONS, Place, PlaceMap, TierMapImage
-from app.services import place_maps, tier_maps
-from app.services.place_links import viewer_for
-from app.services.scene_images import SceneGenerationError
-from app.services.structures import Viewer
-from app.services.tier_maps import run_missing_job, run_tier_job
+from app.services.maps import place_maps, tier_maps
+from app.services.maps.tier_maps import run_missing_job, run_tier_job
+from app.services.places.place_links import viewer_for
+from app.services.places.structures import Viewer
+from app.services.scenes.scene_images import SceneGenerationError
 from app.templating import flash, is_htmx, render, templates
 
 KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")

@@ -13,7 +13,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.models import Position, Role, WaArticle
-from app.services.structure_import import import_structures
+from app.services.places.structure_import import import_structures
 from tests.factories import login, make_article, make_character, make_user
 
 CLERGE = "Clergé d'Arès"

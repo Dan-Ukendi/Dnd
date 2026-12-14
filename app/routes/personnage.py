@@ -6,8 +6,8 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.deps import CurrentDm, DbSession
 from app.models import PERSON_CATEGORIES, User, WaArticle
-from app.services import person_groups
-from app.services import person_tags as service
+from app.services.people import person_groups
+from app.services.people import person_tags as service
 from app.templating import flash
 
 dm_router = APIRouter(prefix="/mj")

@@ -21,9 +21,9 @@ from app.models import (
     Role,
     WaArticle,
 )
-from app.services import person_groups
-from app.services.group_import import GroupFileError, import_groups, load_group_file
-from app.services.structure_import import import_structures
+from app.services.people import person_groups
+from app.services.people.group_import import GroupFileError, import_groups, load_group_file
+from app.services.places.structure_import import import_structures
 from tests.factories import login, make_article, make_character, make_user
 
 

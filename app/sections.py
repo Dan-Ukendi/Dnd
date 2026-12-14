@@ -90,9 +90,10 @@ def section_counts(db: Session, user: User | None = None) -> dict[str, int]:
     reachable places, revealed organisations, his own characters' links and journal).
     Imports are local: the services import this module.
     """
-    from app.services import episodes, organisations, world
     from app.services.access import accessible_article_ids
-    from app.services.structures import Viewer
+    from app.services.places import organisations, world
+    from app.services.places.structures import Viewer
+    from app.services.scenes import episodes
 
     player = user if user is not None and not user.is_dm else None
     accessible = accessible_article_ids(db, player) if player is not None else None
@@ -137,7 +138,7 @@ def section_counts(db: Session, user: User | None = None) -> dict[str, int]:
 
 
 def _person_count(db: Session, player: User | None, article_ids: set[str]) -> int:
-    from app.services import person_tags
+    from app.services.people import person_tags
 
     if player is not None:
         view = person_tags.player_view(db, player)
@@ -151,7 +152,7 @@ def _person_count(db: Session, player: User | None, article_ids: set[str]) -> in
 
 
 def _lore_count(db: Session, player: User | None, accessible: set[str] | None) -> int:
-    from app.services import lore
+    from app.services.lore import lore
 
     scope = lore.DM_SCOPE if player is None else lore.player_scope(db, accessible or set())
     stories = sum(

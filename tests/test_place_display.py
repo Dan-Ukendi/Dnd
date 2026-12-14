@@ -9,8 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import FicheSection, Place, PlaceVisual, Role, SceneImage, SceneSettings
-from app.services import scene_images as si
-from app.services.structure_import import import_structures
+from app.services.places.structure_import import import_structures
+from app.services.scenes import scene_images as si
 from tests.factories import csrf_token, login, make_article, make_user
 
 SOURCE = "Source Article"

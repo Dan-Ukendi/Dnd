@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.cli import main as cli_main
 from app.models import Place, Position, Role, User, WaArticle
-from app.services.structure_excerpts import AnchorStatus, find_excerpt
-from app.services.structure_import import import_structures, load_structure_file, suggest
+from app.services.places.structure_excerpts import AnchorStatus, find_excerpt
+from app.services.places.structure_import import import_structures, load_structure_file, suggest
 from app.services.sync import sync_world
 from tests.factories import bare_numbers, login, make_article, make_character, make_user
 from tests.test_sync import WORLD, FakeSource

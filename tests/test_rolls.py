@@ -2,10 +2,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import Role
-from app.services import rules_reference
-from app.services.dossiers import import_dossier
-from app.services.rolls import build_rolls
-from app.services.rules_reference import RulesEntry, entry_key, lookup
+from app.services.characters import rules_reference
+from app.services.characters.dossiers import import_dossier
+from app.services.characters.rolls import build_rolls
+from app.services.characters.rules_reference import RulesEntry, entry_key, lookup
 from tests.factories import login, make_article, make_character, make_user
 
 # French labels, as parsed from a D&D Beyond PDF.

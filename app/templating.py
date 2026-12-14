@@ -35,8 +35,8 @@ from app.presentation import (
 )
 from app.sections import ADVENTURE_KEY, SECTIONS, SECTIONS_BY_KEY, section_of
 from app.security import get_csrf_token
+from app.services.places.world import category_label
 from app.services.units import metric
-from app.services.world import category_label
 
 APP_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = APP_DIR / "templates"
@@ -120,25 +120,25 @@ def flash(request: Request, message: str, kind: str = "success") -> None:
 
 
 def _token_mark(token: object) -> str:
-    from app.services.battles import token_mark  # imported here: avoids an import cycle
+    from app.services.battle.battles import token_mark  # imported here: avoids an import cycle
 
     return token_mark(token)  # type: ignore[arg-type]
 
 
 def _player_mark(token: object) -> str:
-    from app.services.battles import player_mark  # imported here: avoids an import cycle
+    from app.services.battle.battles import player_mark  # imported here: avoids an import cycle
 
     return player_mark(token)  # type: ignore[arg-type]
 
 
 def _token_ink(color: str) -> str:
-    from app.services.battles import token_ink  # imported here: avoids an import cycle
+    from app.services.battle.battles import token_ink  # imported here: avoids an import cycle
 
     return token_ink(color)
 
 
 def _squares_of(size: str) -> int:
-    from app.services.movement import squares_of  # imported here: avoids an import cycle
+    from app.services.battle.movement import squares_of  # imported here: avoids an import cycle
 
     return squares_of(size)
 
@@ -149,7 +149,7 @@ def _battle_dot(request: Request) -> bool:
     db = getattr(request.state, "db", None)
     if user is None or db is None or user.is_dm:
         return False
-    from app.services.battles import player_token  # imported here: avoids an import cycle
+    from app.services.battle.battles import player_token  # imported here: avoids an import cycle
 
     return player_token(db, user) is not None
 

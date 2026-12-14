@@ -3,7 +3,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.models import WaArticle
-from app.services.structures import MONDE, Viewer, build_structure
+from app.services.places.structures import MONDE, Viewer, build_structure
 from app.templating import is_htmx, render
 from app.worldanvil.bbcode import RenderContext
 

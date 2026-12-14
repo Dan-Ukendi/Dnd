@@ -8,9 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Character, CharacterPurchase, Place, Role, Shop, ShopItem
-from app.services import play as play_rules
 from app.services import shops as shop_rules
-from app.services.dossiers import import_dossier
+from app.services.characters import play as play_rules
+from app.services.characters.dossiers import import_dossier
 from app.services.shops import ShopError, import_shops, load_shop_file
 from tests.factories import bare_numbers, csrf_token, login, make_character, make_user
 

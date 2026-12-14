@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import Role, WaArticle, WorldCategory
-from app.services.structure_import import import_structures
+from app.services.places.structure_import import import_structures
 from tests.factories import login, make_article, make_character, make_user
 
 NATION = "Le Khaanat"

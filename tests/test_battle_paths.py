@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from app.services.battle_paths import Cell, Terrain, flood, squares_at
-from app.services.obstacles import marks_of, parse, wall_lines
+from app.services.battle.battle_paths import Cell, Terrain, flood, squares_at
+from app.services.battle.obstacles import marks_of, parse, wall_lines
 
 APP_JS = Path(__file__).resolve().parent.parent / "app" / "static" / "app.js"
 

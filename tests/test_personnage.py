@@ -18,7 +18,7 @@ from app.models import (
     User,
     WaArticle,
 )
-from app.services import person_tags as service
+from app.services.people import person_tags as service
 from app.services.sync import sync_world
 from tests.factories import login, make_article, make_character, make_user, post_form
 from tests.test_sync import WORLD, FakeSource

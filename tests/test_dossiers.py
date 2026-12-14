@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.cli import main as cli_main
 from app.models import Character, CharacterArticle, CharacterRelation, Role, WaArticle
 from app.services.access import dm_render_context
-from app.services.dossiers import DossierError, build_dossier, import_dossier
+from app.services.characters.dossiers import DossierError, build_dossier, import_dossier
 from tests.factories import (
     bare_numbers,
     csrf_token,
@@ -792,7 +792,7 @@ def test_import_errors_say_where_they_come_from(db: Session, table: Table) -> No
 
 
 def test_in_app_forms_keep_the_bare_error_messages(db: Session, table: Table) -> None:
-    from app.services.dossiers import event_values, relation_values
+    from app.services.characters.dossiers import event_values, relation_values
 
     with pytest.raises(DossierError) as relation:
         relation_values(db, {"category": "amis"})
@@ -803,7 +803,7 @@ def test_in_app_forms_keep_the_bare_error_messages(db: Session, table: Table) ->
 
 
 def test_unknown_keys_warn_at_every_level() -> None:
-    from app.services.dossiers import dossier_warnings
+    from app.services.characters.dossiers import dossier_warnings
 
     data = {
         "character": "X",
@@ -839,7 +839,7 @@ def test_unknown_keys_warn_at_every_level() -> None:
 def test_a_clean_dossier_has_no_warning() -> None:
     import tomllib
 
-    from app.services.dossiers import dossier_warnings
+    from app.services.characters.dossiers import dossier_warnings
 
     assert dossier_warnings(tomllib.loads(FILE_V2)) == []
 

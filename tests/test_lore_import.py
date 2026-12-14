@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.cli import main as cli_main
 from app.models import Artefact, LoreEntry, LoreGroup, LoreStory, Place, Role
-from app.services import lore as service
-from app.services.lore_import import LoreFileError, import_lore, load_lore_file
+from app.services.lore import lore as service
+from app.services.lore.lore_import import LoreFileError, import_lore, load_lore_file
 from tests.factories import login, make_article, make_character, make_user
 
 LORE_FILE = """

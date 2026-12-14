@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse, Response
 from app.deps import CurrentDm, DbSession, require_player, require_user
 from app.models import Character, CharacterAction, Role, User
 from app.services import dice
-from app.services import play as play_rules
+from app.services.characters import play as play_rules
 from app.templating import flash, is_htmx, render
 
 router = APIRouter()

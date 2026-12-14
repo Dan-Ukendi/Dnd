@@ -9,9 +9,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import Role
-from app.services.fiches import GROUP_BUILDING, GROUP_DISTRICT, GROUP_PLACE, place_group
-from app.services.structure_import import import_structures
-from app.services.structures import (
+from app.services.places.fiches import GROUP_BUILDING, GROUP_DISTRICT, GROUP_PLACE, place_group
+from app.services.places.structure_import import import_structures
+from app.services.places.structures import (
     TAB_ABOUT,
     TAB_DESCRIPTION,
     TAB_INHABITANTS,

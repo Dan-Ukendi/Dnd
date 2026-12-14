@@ -20,7 +20,7 @@ from app.models import (
 from app.models import Place as PlaceRow
 from app.services import linking
 from app.services.access import dm_render_context, player_render_context
-from app.services.structure_import import import_structures
+from app.services.places.structure_import import import_structures
 from app.worldanvil.bbcode import render_bbcode, render_text_blocks
 from app.worldanvil.linking import Matcher, Name, Target
 from tests.factories import login, make_article, make_character, make_user

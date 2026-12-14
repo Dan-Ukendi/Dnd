@@ -18,7 +18,7 @@ from app.models import (
     SceneImage,
     SceneSettings,
 )
-from app.services.scene_import import (
+from app.services.scenes.scene_import import (
     SceneError,
     import_scenes,
     load_scene_file,

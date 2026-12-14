@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import Battle, BattleMap
-from app.services import scene_images as si
+from app.services.scenes import scene_images as si
 from tests.factories import csrf_token, login
 from tests.test_battles import battle, battle_map, place  # noqa: F401 (fixtures)
 from tests.test_scene_images import FakeSource
@@ -197,8 +197,8 @@ def test_remote_pictures_keep_a_fixed_ratio() -> None:
 
 
 def test_pending_battle_map_polls_a_small_box_only(db: Session, client: TestClient) -> None:
-    from app.services import battle_maps as bm
-    from app.services.battle_maps import MapRequest
+    from app.services.battle import battle_maps as bm
+    from app.services.battle.battle_maps import MapRequest
     from tests.test_battle_maps_generated import FakeMapSource
     from tests.test_battle_maps_generated import _dm as map_dm
 

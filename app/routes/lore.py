@@ -7,7 +7,6 @@ from markupsafe import Markup
 from app.deps import CurrentDm, CurrentPlayer, DbSession
 from app.models import Artefact, LoreEntry, LoreGroup, LoreStory, LoreType, User, WaArticle
 from app.presentation import in_section
-from app.services import lore as service
 from app.services.access import (
     accessible_article_ids,
     dm_render_context,
@@ -15,8 +14,9 @@ from app.services.access import (
     player_shared_articles,
 )
 from app.services.articles import all_available_articles
-from app.services.chronology import EraView, era_views, event_options
-from app.services.lore_sections import TextStatus, article_sections, entry_text, intro_html
+from app.services.lore import lore as service
+from app.services.lore.chronology import EraView, era_views, event_options
+from app.services.lore.lore_sections import TextStatus, article_sections, entry_text, intro_html
 from app.templating import flash, render
 from app.worldanvil.bbcode import RenderContext, render_bbcode
 

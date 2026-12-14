@@ -6,7 +6,7 @@ from fastapi.responses import RedirectResponse, Response
 from app.deps import CurrentDm, DbSession
 from app.models import WaArticle
 from app.presentation import natural_title_key
-from app.services import world as service
+from app.services.places import world as service
 from app.templating import flash, is_htmx, render
 
 dm_router = APIRouter(prefix="/mj")

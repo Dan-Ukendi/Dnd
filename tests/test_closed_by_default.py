@@ -36,11 +36,12 @@ from app.models import (
     Shop,
     TokenIcon,
 )
-from app.services import battle_monsters, monsters
-from app.services import scene_images as si
-from app.services.dossiers import import_dossier
-from app.services.lore_import import import_lore, load_lore_file
-from app.services.map_import import import_maps, load_map_file
+from app.services.battle import battle_monsters
+from app.services.characters.dossiers import import_dossier
+from app.services.lore.lore_import import import_lore, load_lore_file
+from app.services.maps.map_import import import_maps, load_map_file
+from app.services.monsters import monsters
+from app.services.scenes import scene_images as si
 from tests.factories import login, make_article, make_character, make_user
 from tests.test_chronology import seed as seed_timeline
 from tests.test_lore_import import LORE_FILE

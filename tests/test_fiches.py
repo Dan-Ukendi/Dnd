@@ -23,7 +23,7 @@ from app.models import (
     User,
     WaArticle,
 )
-from app.services.structure_import import import_structures, load_structure_file
+from app.services.places.structure_import import import_structures, load_structure_file
 from tests.factories import login, make_article, make_character, make_user
 
 SECRET = "Une trappe mène aux galeries inférieures."

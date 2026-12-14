@@ -13,9 +13,10 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import Character, CharacterArticle, CharacterPlayState, Role, WaArticle
 from app.routes.play import get_rng
-from app.services import dice, play
+from app.services import dice
 from app.services.access import dm_render_context
-from app.services.dossiers import build_dossier, import_dossier
+from app.services.characters import play
+from app.services.characters.dossiers import build_dossier, import_dossier
 from tests.factories import bare_numbers, csrf_token, login, make_article, make_character, make_user
 
 
