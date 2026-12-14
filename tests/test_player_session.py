@@ -527,7 +527,7 @@ def test_sheets_are_plain_dialogs_that_leave_the_bar_usable(
     login(client, "lilith")
     page = client.get("/joueur/actions").text
     assert '<dialog class="sheet"' in page and "data-sheet-open=" in page
-    script = client.get("/static/app.js").text
+    script = client.get("/static/js/session.js").text
     assert "dialog.show();" in script and "sheetBackdrop" in script
     sheets = script.split("function openSheet")[1].split("let toastTimer")[0]
     assert "showModal" not in sheets and ".bottom-nav__item" in sheets

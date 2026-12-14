@@ -1,5 +1,5 @@
 """Routes on a battle map: shortest, side by side, around what blocks; the same in Python and in
-the browser (`app/static/app.js`, « Routes »)."""
+the browser (`app/static/js/battle.js`, « Routes »)."""
 
 import json
 import random
@@ -12,7 +12,7 @@ import pytest
 from app.services.battle.battle_paths import Cell, Terrain, flood, squares_at
 from app.services.battle.obstacles import marks_of, parse, wall_lines
 
-APP_JS = Path(__file__).resolve().parent.parent / "app" / "static" / "app.js"
+APP_JS = Path(__file__).resolve().parent.parent / "app" / "static" / "js" / "battle.js"
 
 
 def terrain(grid: str, *walls: str) -> Terrain:

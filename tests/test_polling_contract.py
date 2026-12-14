@@ -19,13 +19,13 @@ from sqlalchemy.orm import Session
 
 from app.models import Battle, BattleMap
 from app.services.scenes import scene_images as si
-from tests.factories import csrf_token, login
+from tests.factories import app_js, csrf_token, login
 from tests.test_battles import battle, battle_map, place  # noqa: F401 (fixtures)
 from tests.test_scene_images import FakeSource
 from tests.test_scenes_pages import _dm, _done, _post
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_JS = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
+APP_JS = app_js()
 NOW = {"HX-Request": "true", "HX-Target": "scene-now"}
 REMOTE = {"HX-Request": "true", "HX-Target": "display-remote"}
 POLL_RE = re.compile(r'hx-trigger="[^"]*\bevery [^"]+"')
@@ -80,7 +80,7 @@ def _poll_url(html: str, element_id: str) -> str:
     return match.group(1).replace("&amp;", "&")
 
 
-# --- app.js ---------------------------------------------------------------------------------------
+# --- The page scripts -----------------------------------------------------------------------------
 
 
 def test_place_tree_settle_handler_checks_its_target() -> None:

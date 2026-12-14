@@ -1,5 +1,5 @@
 """Voice dictation on the scene form: a hidden « Dictate » button next to the message field,
-revealed by app.js only when the browser has speech recognition. Never calls Google."""
+revealed by scenes.js only when the browser has speech recognition. Never calls Google."""
 
 import re
 from pathlib import Path
@@ -26,7 +26,7 @@ def test_dictate_button_is_hidden_inside_the_form_and_never_submits(
     _dm(db, client)
     page = client.get("/mj/scenes/nouvelle?lieu=hall").text
     button = _button(page)
-    # Hidden until app.js finds the API; a plain button that cannot submit.
+    # Hidden until scenes.js finds the API; a plain button that cannot submit.
     assert " hidden" in button and 'type="button"' in button
     assert 'aria-controls="scene-message"' in button and 'aria-pressed="false"' in button
     assert "Dictate" in page.split(button)[1].split("</button>")[0]
@@ -55,8 +55,8 @@ def test_dictation_markup_respects_the_csp(db: Session, client: TestClient) -> N
     assert db.query(SceneImage).count() == 0
 
 
-def test_app_js_has_the_voice_dictation_block() -> None:
-    script = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
+def test_the_page_script_has_the_voice_dictation_block() -> None:
+    script = (ROOT / "app" / "static" / "js" / "scenes.js").read_text(encoding="utf-8")
     block = script.split("// Voice dictation (DM scene form)")[1]
     assert "window.SpeechRecognition || window.webkitSpeechRecognition" in block
     assert 'recognition.lang = "fr-FR"' in block

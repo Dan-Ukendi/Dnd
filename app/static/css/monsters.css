@@ -973,7 +973,7 @@
   font-size: 1.5rem;
 }
 
-/* A creature picked in the roster is scrolled to under the sticky header (app.js). */
+/* A creature picked in the roster is scrolled to under the sticky header (core.js). */
 .msheet__name[data-creature-heading] {
   scroll-margin-top: calc(var(--header-offset, 0px) + 1rem);
 }

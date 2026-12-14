@@ -1,7 +1,7 @@
 """Every fold starts closed (DM rule 2026-12-05): no `<details open>` on page load.
 
 « De base tout est au minima et c'est seulement moi qui ouvre des menus. » Allowed exceptions:
-a link that targets one item (`?dans=<key>`, a `#anchor`, the latter opened by app.js), the
+a link that targets one item (`?dans=<key>`, a `#anchor`, the latter opened by core.js), the
 answer to a search or filter the user set, and the Expand all / Collapse all buttons.
 
 `PAGES` is module level on purpose: other areas append their pages (with the placeholders of
@@ -42,7 +42,7 @@ from app.services.lore.lore_import import import_lore, load_lore_file
 from app.services.maps.map_import import import_maps, load_map_file
 from app.services.monsters import monsters
 from app.services.scenes import scene_images as si
-from tests.factories import login, make_article, make_character, make_user
+from tests.factories import app_js, login, make_article, make_character, make_user
 from tests.test_chronology import seed as seed_timeline
 from tests.test_lore_import import LORE_FILE
 from tests.test_monsters import LURKER, _batch
@@ -53,7 +53,7 @@ from tests.test_scene_images import _world
 from tests.test_scenes_pages import _done
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_JS = (ROOT / "app" / "static" / "app.js").read_text(encoding="utf-8")
+APP_JS = app_js()
 
 
 @dataclass(frozen=True)

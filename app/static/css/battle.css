@@ -608,7 +608,7 @@
 }
 
 /* No lines over a map by default: the DM can show them (« Show the Grid »), and the obstacle editor
-   (`data-tool`) always has them. One square per cell of `cols` x `rows`, set by app.js as
+   (`data-tool`) always has them. One square per cell of `cols` x `rows`, set by battle.js as
    --grid-cols / --grid-rows. A dark line with a pale edge stays visible on any ground. */
 .battle-grid[data-tool],
 .battle-grid[data-grid-overlay] {
@@ -1107,7 +1107,7 @@
 }
 
 /* --- Token icon style (3 of 3; 1 and 2 are in `services/battle/battle_icons.py`) ---------------------
-   How the picture of a token is drawn. app.js only gives `--token-icon` to every `[data-icon]`.
+   How the picture of a token is drawn. battle.js only gives `--token-icon` to every `[data-icon]`.
    A round portrait medallion: the picture fills the disc, the border is the ring in the token's
    colour. Another style rewrites this block only. */
 .battle-token[data-icon]:not([data-icon-shape="figure"]),

@@ -1905,8 +1905,8 @@ button.is-pending::after {
 /* ===== Folds start closed (DM rule 2026-12-05) =====
    From 64rem the fiche panel and the filter panels are static, always readable panels; on
    phones they are folds that start closed. The markup no longer writes `open`, so the desktop
-   content is shown here before app.js opens the panel (no flash, no layout jump). Browsers
-   without ::details-content simply wait for app.js. */
+   content is shown here before core.js opens the panel (no flash, no layout jump). Browsers
+   without ::details-content simply wait for core.js. */
 @media (min-width: 64rem) {
   details[data-responsive-panel]::details-content,
   details[data-filters-panel]::details-content {

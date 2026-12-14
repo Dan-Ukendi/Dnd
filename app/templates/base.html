@@ -38,7 +38,14 @@
   <link rel="stylesheet" href="/static/css/episodes.css?v={{ ASSET_VERSION }}">
   <link rel="stylesheet" href="/static/css/dictation.css?v={{ ASSET_VERSION }}">
   <script src="/static/vendor/htmx.min.js?v=2.0.4" defer></script>
-  <script src="/static/app.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/core.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/links.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/dice.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/battle.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/battle-obstacles.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/session.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/shop.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/scenes.js?v={{ ASSET_VERSION }}" defer></script>
 </head>
 {% set is_player = current_user and not current_user.is_dm %}
 {% set is_session = is_player and session_mode is defined and session_mode %}

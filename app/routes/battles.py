@@ -605,7 +605,7 @@ def dm_battle_page(
 def dm_battle_state(
     request: Request, battle_id: int, db: DbSession, dm: CurrentDm, vue: str = ""
 ) -> Response:
-    """The board's poll: 204 while no token moved; app.js applies the answer to the tokens."""
+    """The board's poll: 204 while no token moved; battle.js applies the answer to the tokens."""
     context = _sync(db, _battle(db, battle_id))
     if vue == context["sync_key"]:
         return Response(status_code=204)

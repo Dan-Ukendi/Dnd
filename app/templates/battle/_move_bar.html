@@ -1,4 +1,4 @@
-{# The player's move bar: OUTSIDE the polled `#battle-view`, so a poll never touches it. app.js
+{# The player's move bar: OUTSIDE the polled `#battle-view`, so a poll never touches it. battle.js
    shows it while the move mode is on and fills the hidden fields (squares of the player's window);
    the server checks everything again. #}
 <form id="battle-move" class="battle-move-bar" data-battle-move-bar hidden hx-post="/joueur/combat/deplacement" hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="find [data-move-confirm]">

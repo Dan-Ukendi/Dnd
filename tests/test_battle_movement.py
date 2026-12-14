@@ -205,7 +205,7 @@ def test_long_trails_are_folded() -> None:
 
 @dataclass
 class Phone:
-    """A player on the Map page: posts what app.js would post for the last fragment received."""
+    """A player on the Map page: posts what battle.js would post for the last fragment received."""
 
     client: TestClient
     html: str = ""

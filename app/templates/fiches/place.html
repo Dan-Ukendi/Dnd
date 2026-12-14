@@ -8,7 +8,7 @@
 
 {# Place page tabs (DM, 2026-12-05): Description / Inhabitants / Districts | Architecture |
    Places Within / About / Intrigue (DM only). A tab with nothing is not rendered; every fold
-   starts CLOSED; a `#id` link selects the tab and opens the fold (app.js revealHashTarget). #}
+   starts CLOSED; a `#id` link selects the tab and opens the fold (core.js revealHashTarget). #}
 
 {% macro description_tab() -%}
 {% if page.is_enclave %}<p class="fiche-summary">An independent territory: it is not part of its host country's hierarchy.</p>{% endif %}

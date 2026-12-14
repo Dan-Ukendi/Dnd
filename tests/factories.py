@@ -1,5 +1,6 @@
 import re
 import uuid
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -12,6 +13,15 @@ from app.worldanvil.bbcode import to_plain_text
 
 PASSWORD = "un-mot-de-passe-solide"
 CSRF_RE = re.compile(r'name="csrf_token" value="([^"]+)"')
+
+
+def app_js() -> str:
+    """Every page script as one text, in the order `base.html` loads them."""
+    app = Path(__file__).resolve().parent.parent / "app"
+    base = (app / "templates" / "base.html").read_text(encoding="utf-8")
+    names = re.findall(r'src="/static/(js/[^"?]+)', base)
+    assert names
+    return "\n".join((app / "static" / name).read_text(encoding="utf-8") for name in names)
 
 
 def new_id() -> str:

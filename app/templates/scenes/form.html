@@ -44,7 +44,7 @@
     {% endif %}
     <div class="desk-box desk-box--message">
       {# Voice dictation: the button stays hidden unless the browser has speech recognition
-         (app.js « Voice dictation »). type="button": it never submits; nothing is sent until
+         (scenes.js « Voice dictation »). type="button": it never submits; nothing is sent until
          the DM presses Generate. #}
       <div class="dictate-head">
         <label class="desk-box__title" for="scene-message">Scene message</label>
@@ -66,7 +66,7 @@
         {{ tick("rideau", "Curtain while it generates", curtain, "The picture on the TV dims until the new one arrives.") }}
       </div>
       {# Closed on load even when it holds a value (DM rule); the summary says what is set,
-         because a hidden value still goes into the paid generation (kept current by app.js). #}
+         because a hidden value still goes into the paid generation (kept current by scenes.js). #}
       <details class="desk-more" data-fold-summary>
         <summary>Other caption<span class="desk-more__set" data-fold-value>{% if caption %} · set{% endif %}</span></summary>
         <label class="visually-hidden" for="scene-caption">Other caption instead of the place name</label>

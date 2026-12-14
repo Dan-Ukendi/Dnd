@@ -1,7 +1,7 @@
 {# Shop catalogue, shared by the player's Shop page and the DM's shop page.
    Import with context (the purchase form needs csrf_token):
    {% import "shop/_catalogue.html" as c with context %}
-   All behaviour is in app.js (« Shop » block): data-shop-* hooks. #}
+   All behaviour is in shop.js (« Shop » block): data-shop-* hooks. #}
 {% from "components/icons.html" import ui %}
 
 {% macro rarity_pill(item) -%}
@@ -25,7 +25,7 @@
 </div>
 {%- endmacro %}
 
-{# One item: a button opening the shared sheet, which app.js fills from this row. #}
+{# One item: a button opening the shared sheet, which shop.js fills from this row. #}
 {% macro item_row(item, oob=False) -%}
 <li class="shop-cell" id="shop-item-{{ item.id }}" data-shop-item="{{ item.id }}" data-section="s{{ item.section_id }}" data-section-name="{{ item.section_name }}" data-pos="{{ item.position }}" data-name="{{ item.search }}" data-sort-name="{{ item.name | lower }}" data-copper="{{ item.copper if item.copper is not none else '' }}" data-rarity="{{ item.rarity }}" data-max="{{ item.max_quantity }}"{% if item.showcase %} data-showcase{% endif %}{% if item.sold_out %} data-sold{% endif %}{% if item.affordable is false %} data-afford="no"{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}>
 <button type="button" class="shop-row{% if item.rarity %} shop-row--{{ item.rarity_key }}{% endif %}" data-shop-open aria-haspopup="dialog">

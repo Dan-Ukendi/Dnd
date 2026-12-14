@@ -1,5 +1,5 @@
 /* Shop: the catalogue the DM opens for the players (player Shop tab and DM shop pages).
-   Phone first. Behaviour (views, search, filters, sort, sheet, purchase) is in app.js. */
+   Phone first. Behaviour (views, search, filters, sort, sheet, purchase) is in shop.js. */
 
 .bottom-nav--six .bottom-nav__label {
   font-size: 0.6rem;

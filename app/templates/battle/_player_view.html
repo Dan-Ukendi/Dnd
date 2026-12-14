@@ -2,7 +2,7 @@
 {# Polled every 3 s with the key of what it shows (`?vue=`): 204 while nothing moved. The
    picture carries width and height (squares of the window), so its box keeps its height while
    a new window loads. The data-* attributes describe the player's OWN token and the obstacles
-   of the squares in view only: app.js finds the route from them (`[data-battle-player]`), the server
+   of the squares in view only: battle.js finds the route from them (`[data-battle-player]`), the server
    decides every move. `tokens` = `visible_tokens`: a hidden token is not here at all, and an
    enemy's picture is named by its token id only. No form, field or fold
    in here: the move bar is outside (`_move_bar.html`). #}

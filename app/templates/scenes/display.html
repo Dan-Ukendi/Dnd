@@ -14,7 +14,14 @@
   <link rel="stylesheet" href="/static/css/scenes.css?v={{ ASSET_VERSION }}">
   <link rel="stylesheet" href="/static/css/episodes.css?v={{ ASSET_VERSION }}">
   <link rel="stylesheet" href="/static/css/dictation.css?v={{ ASSET_VERSION }}">
-  <script src="/static/app.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/core.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/links.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/dice.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/battle.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/battle-obstacles.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/session.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/shop.js?v={{ ASSET_VERSION }}" defer></script>
+  <script src="/static/js/scenes.js?v={{ ASSET_VERSION }}" defer></script>
 </head>
 <body class="display-page">
   <main class="display" data-display data-display-url="/mj/display/etat" data-curtain="{{ '1' if state.curtain else '0' }}" data-filter="{{ state.filter }}" data-focus="{{ state.focus_text }}" data-zoom="{{ zoom }}">

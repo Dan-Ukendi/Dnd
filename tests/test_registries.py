@@ -188,6 +188,20 @@ def test_every_stylesheet_is_linked_by_base() -> None:
     assert sorted(linked) == files
 
 
+def _scripts(template: str) -> list[str]:
+    text = (STATIC_DIR.parent / "templates" / template).read_text(encoding="utf-8")
+    return re.findall(r'src="/static/js/([^"?]+)\?v=', text)
+
+
+def test_every_page_script_is_loaded_by_base() -> None:
+    files = sorted(path.name for path in (STATIC_DIR / "js").glob("*.js"))
+    assert sorted(_scripts("base.html")) == files
+
+
+def test_the_display_page_loads_the_scripts_of_base_in_the_same_order() -> None:
+    assert _scripts("scenes/display.html") == _scripts("base.html")
+
+
 def test_sw_source_holds_only_the_placeholder() -> None:
     source = (STATIC_DIR / "sw.js").read_text(encoding="utf-8")
     assert not re.search(r"\?v=\d", source.replace("htmx.min.js?v=2.0.4", ""))
