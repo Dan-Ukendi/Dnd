@@ -15,7 +15,7 @@ from app.services.battle.battles import GUEST_COLORS, create_battle, import_map
 from app.services.characters.charsheet import SheetError, parse_sheet
 from tests.factories import PASSWORD, csrf_token, login, make_character, make_user
 
-SOURCE = Path(__file__).resolve().parents[1] / "source"
+SOURCE = Path(__file__).resolve().parents[1] / "source" / "media"
 FIELDS = [
     ("CharacterName", "Brakka Pied-de-Fer"),
     ("CLASS  LEVEL", "Fighter 2"),
