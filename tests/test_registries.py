@@ -181,6 +181,13 @@ def test_every_asset_linked_by_base_is_precached(client: TestClient) -> None:
     assert missing == []
 
 
+def test_every_stylesheet_is_linked_by_base() -> None:
+    base = (STATIC_DIR.parent / "templates" / "base.html").read_text(encoding="utf-8")
+    linked = re.findall(r'href="/static/css/([^"?]+)\?v=', base)
+    files = sorted(path.name for path in (STATIC_DIR / "css").glob("*.css"))
+    assert sorted(linked) == files
+
+
 def test_sw_source_holds_only_the_placeholder() -> None:
     source = (STATIC_DIR / "sw.js").read_text(encoding="utf-8")
     assert not re.search(r"\?v=\d", source.replace("htmx.min.js?v=2.0.4", ""))

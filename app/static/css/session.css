@@ -75,7 +75,7 @@
     margin: 0;
     padding: 0;
     overflow-x: visible;
-    /* nothing scrolls here: no fade on the last link of a row (app.css fades `.nav` under 64rem) */
+    /* nothing scrolls here: no fade on the last link of a row (base.css fades `.nav` under 64rem) */
     -webkit-mask-image: none;
     mask-image: none;
   }

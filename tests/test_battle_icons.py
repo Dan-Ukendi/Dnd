@@ -779,7 +779,7 @@ def test_the_dm_turns_and_mirrors_a_figure(
 
 def test_a_picture_carries_no_letter() -> None:
     """The letter is drawn by CSS: one rule takes it off every token that has a picture."""
-    css = Path("app/static/css/app.css").read_text(encoding="utf-8")
+    css = Path("app/static/css/battle.css").read_text(encoding="utf-8")
     rule = re.search(r"\.battle-token\[data-icon\]\[data-mark\]::before \{([^}]*)\}", css)
     assert rule and rule.group(1).split() == ["content:", "none;"]
     assert not re.search(r'data-icon-shape="figure"\][^,{]*::before \{[^}]*content: attr', css)

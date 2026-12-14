@@ -1083,7 +1083,7 @@ function setTokenCell(token, cell) {
 }
 
 // The picture of a token's kind (`data-icon`), given to the CSS as `--token-icon`: the block
-// « Token icon style » of app.css decides how it is drawn.
+// « Token icon style » of battle.css decides how it is drawn.
 const TOKEN_ICON = /^\/(mj|joueur)\/combat\/icones\/\d+\?v=[0-9a-f]{6,64}$/;
 
 function applyTokenIcon(element) {

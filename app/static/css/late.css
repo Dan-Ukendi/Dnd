@@ -1,0 +1,259 @@
+/* Rules that must come after all the files above: DM character page, DM header on a laptop,
+   People by Connection, sideways scrollers, hub cards. */
+/* DM character page: shared articles */
+
+.shared-groups {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+}
+
+.shared-groups--main {
+  margin-top: 1rem;
+}
+
+.shared-groups__row {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.shared-groups__row dt {
+  color: var(--parchment-faint);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.shared-groups__row dd {
+  margin: 0;
+}
+
+.share-toolbar {
+  margin-bottom: 1rem;
+}
+
+.share-toolbar__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.share-toolbar__check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  color: var(--parchment);
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+
+.share-toolbar__check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--gold);
+}
+
+.share-group {
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+}
+
+.share-group + .share-group {
+  margin-top: 0.75rem;
+}
+
+.share-group[open] {
+  border-color: var(--gold-line);
+}
+
+.share-group__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: 3rem;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+}
+
+.share-group__summary:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.share-group__title {
+  color: var(--parchment);
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  letter-spacing: var(--tracking-display);
+}
+
+.share-group__count {
+  color: var(--parchment-faint);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: 0.06em;
+}
+
+.share-group > .ledger-list {
+  padding: 0.25rem 1rem 1rem;
+}
+
+.ledger-list > li.candidate--shared .ledger-list__title {
+  color: var(--gold-bright);
+}
+
+@media (max-width: 40rem) {
+  .ledger-list > li.candidate form,
+  .ledger-list > li.candidate form .btn {
+    width: 100%;
+  }
+}
+
+/* DM header on a laptop (1366 wide): the whole nav on one line, nothing clipped. */
+@media (min-width: 64rem) and (max-width: 99.99rem) {
+  body:not(.player) .site-header__inner {
+    flex-wrap: nowrap;
+    gap: 0.5rem 0.75rem;
+  }
+
+  body:not(.player) .nav {
+    gap: 0;
+    font-size: 0.85rem;
+  }
+
+  body:not(.player) .nav a,
+  body:not(.player) .nav button {
+    padding: 0 0.5rem;
+    letter-spacing: 0;
+  }
+}
+
+@media (min-width: 64rem) and (max-width: 99.99rem) {
+  body:not(.player) .site-header__inner {
+    max-width: 92rem;
+  }
+
+  body:not(.player) .nav {
+    flex: none;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+/* ===== People by Connection (people groups, DM only; team 3 PEOPLE) ===== */
+.people-groups {
+  margin-top: 2.5rem;
+}
+
+.people-groups__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  margin-bottom: 0.8rem;
+}
+
+.people-groups__title {
+  margin: 0;
+  font-family: var(--font-display);
+  letter-spacing: var(--tracking-display);
+  color: var(--parchment);
+}
+
+.people-groups__head .structure-toolbar {
+  margin-left: auto;
+}
+
+.people-groups__heading {
+  margin: 1.4rem 0 0.5rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.people-groups__list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.people-group {
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-1);
+}
+
+.people-group__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.9rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--parchment);
+}
+
+.people-group__summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.people-group[open] > .people-group__summary {
+  border-bottom: 1px solid var(--gold-hair);
+}
+
+.people-group__inside {
+  padding: 0.8rem 0.9rem 1rem;
+}
+
+.people-group__lead {
+  margin: 0 0 0.8rem;
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+}
+
+.people-group__inside > .card-grid {
+  margin: 0;
+}
+
+.people-group__note {
+  margin: 0.35rem 0.2rem 0;
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+}
+/* ===== end People by Connection ===== */
+
+/* Sideways scrollers without a scrollbar, at every width: the right edge fades so it shows there
+   is more, and the room after the last item keeps it clear of the fade once scrolled to the end
+   (or when everything fits). */
+.tabs--ready .tabs__list,
+.chrono-tabs {
+  padding-right: 2rem;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+}
+
+/* Two hub cards side by side on a tablet: a long section name (« Organizations ») fits its card. */
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  .hub-card {
+    gap: 0.5rem 0.9rem;
+    padding: 1.25rem;
+  }
+
+  .hub-card__icon {
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .hub-card__title {
+    font-size: 1.2rem;
+  }
+}

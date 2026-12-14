@@ -9,7 +9,7 @@ A picture is a FIGURE (the whole creature cut out, standing on its square) or a 
 portrait: the first pictures, and any picture whose background cannot be removed).
 
 THE STYLE lives in three places only: the prompt constants below (« Style 1 of 3 »), `encode_icon`
-(« Style 2 of 3 ») and the block « Token icon style (3 of 3) » of `app.css`.
+(« Style 2 of 3 ») and the block « Token icon style (3 of 3) » of `battle.css`.
 """
 
 import hashlib
