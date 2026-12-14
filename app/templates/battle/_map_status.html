@@ -15,7 +15,9 @@
         <button type="button" class="btn" data-obstacle-tool="squares" aria-pressed="true">Squares</button>
         <button type="button" class="btn" data-obstacle-tool="walls" aria-pressed="false">Thin Walls</button>
         <button type="button" class="btn" data-obstacle-tool="move" aria-pressed="false">Move View</button>
+        <button type="button" class="btn obstacle-bar__low" data-obstacle-low aria-pressed="false" title="What is drawn next stops feet, not eyes">Low (see over)</button>
       </div>
+      <p class="obstacle-bar__legend"><span class="obstacle-bar__key"></span> Red stops feet and eyes. <span class="obstacle-bar__key obstacle-bar__key--low"></span> Amber stops feet only.</p>
       <p class="obstacle-bar__hint" data-obstacle-hint aria-live="polite"></p>
       <div class="obstacle-bar__row">
         <button type="button" class="btn" data-obstacle-zoom="-1" aria-label="Zoom out">−</button>
@@ -30,7 +32,7 @@
     <div class="battle-map">
       <img src="/mj/combat/cartes/{{ map.id }}/image?v={{ map.image_sha256[:12] }}" alt="Battle map: {{ map.name }}" draggable="false">
       <div class="battle-grid" data-battle-grid data-cols="{{ map.cols }}" data-rows="{{ map.rows }}"{% if map.grid_overlay %} data-grid-overlay{% endif %}{% if obstacles.blocked %} data-blocked="{{ obstacles.blocked }}"{% endif %}{% if obstacles.walls %} data-walls="{{ obstacles.walls }}"{% endif %} data-obstacle-grid>
-        <svg class="battle-obstacles" data-obstacle-layer aria-hidden="true" hidden><path class="battle-obstacles__squares"/><path class="battle-obstacles__walls"/></svg>
+        {% include "battle/_obstacle_layer.html" %}
       </div>
     </div>
     </div>

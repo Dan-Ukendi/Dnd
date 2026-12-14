@@ -43,6 +43,7 @@
 {% elif selected.character_id is not none %}
   <h2 class="battle-panel__title" data-panel-heading tabindex="-1">{{ selected.label }}</h2>
   {% if selected.character %}<p class="battle-panel__meta">Played by {{ selected.character.player.display_name }} · <a href="/mj/personnages/{{ selected.character_id }}">Character page</a></p>{% endif %}
+  <p class="battle-panel__buttons"><a class="btn btn--small" href="/mj/combat/{{ battle.id }}/pions/{{ selected.id }}/vue">See as {{ selected.label }}</a></p>
   {% include "battle/_icon_block.html" %}
   {% include "battle/_move_controls.html" %}
 {% elif not row %}

@@ -5,12 +5,13 @@ import json
 import random
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from app.services.battle.battle_paths import Cell, Terrain, flood, squares_at
-from app.services.battle.obstacles import marks_of, parse, wall_lines
+from app.services.battle.obstacles import marks_of, parse
 
 APP_JS = Path(__file__).resolve().parent.parent / "app" / "static" / "js" / "battle.js"
 
@@ -92,14 +93,21 @@ def test_what_it_stands_on_never_holds_it() -> None:
     assert cost(area, (1, 0), (0, 0)) is None
 
 
-def test_a_window_keeps_only_what_it_shows() -> None:
-    area = terrain("#....  .#...  ....#  .....", "v 1 0-3", "v 2 0-3", "h 2 0-4")
-    seen = area.crop(1, 1, 3, 2)
-    assert (seen.cols, seen.rows) == (3, 2)
-    assert seen.blocked == {(0, 0)}
-    # column line 1 is the window's own edge: not there
-    assert wall_lines(seen) == ["h 1 0-2", "v 1 0-1"]
-    assert marks_of(seen).blocked == "#....." and marks_of(seen).walls == "h 1 0-2;v 1 0-1"
+def test_closed_outside_what_is_seen() -> None:
+    area = terrain("#....  .#...  ....#", "v 1 0-2")
+    seen = frozenset({(0, 0), (1, 0), (2, 0), (2, 1)})
+    closed = area.closed_outside(seen)
+    assert closed.walls == area.walls
+    free = {(c, r) for c in range(5) for r in range(3)} - closed.blocked
+    assert free == {(1, 0), (2, 0), (2, 1)}
+    assert cost(area, (1, 0), (4, 0)) == 3 and cost(closed, (1, 0), (4, 0)) is None
+
+
+def test_low_obstacles_stop_a_move_like_tall_ones() -> None:
+    tall = terrain(".....  .#...  .....", "v 3 0-2")
+    low = terrain(".....  .o...  .....", "v 3 0-2 low")
+    assert low.low == {(1, 1)} and len(low.low_walls) == 3
+    assert flood(tall, (0, 1)) == flood(low, (0, 1))
 
 
 def _random_case(rng: random.Random) -> dict[str, object]:
@@ -122,12 +130,23 @@ def _random_case(rng: random.Random) -> dict[str, object]:
     held = frozenset(cell for cell in free if rng.random() < 0.06)
     slow = frozenset(cell for cell in free if rng.random() < 0.06 and cell not in held)
     double = rng.random() < 0.2
-    found = flood(area, start, side, held=held, slow=slow, double=double)
+    # Low or tall, and a few squares out of the player's sight: the same for a route.
+    area = replace(
+        area,
+        low=frozenset(cell for cell in area.blocked if rng.random() < 0.4),
+        low_walls=frozenset(wall for wall in area.walls if rng.random() < 0.4),
+    )
+    dark = [row * cols + col for col, row in free if rng.random() < 0.05]
     marks = marks_of(area)
+    squares = marks.blocked or "." * (cols * rows)
+    squares = "".join("?" if index in dark else square for index, square in enumerate(squares))
+    seen = frozenset(cell for cell in cells if cell[1] * cols + cell[0] not in dark)
+    found = flood(area.closed_outside(seen), start, side, held=held, slow=slow, double=double)
     return {
         "cols": cols,
         "rows": rows,
-        "blocked": marks.blocked,
+        "blocked": squares,
+        "unseen": dark,
         "walls": marks.walls,
         "start": start,
         "side": side,
@@ -147,6 +166,7 @@ cases.forEach((c, n) => {
   const terrain = parseTerrain(c.cols, c.rows, c.blocked, c.walls);
   const start = { col: c.start[0], row: c.start[1] };
   const creatures = { held: mask(size, c.held), slow: mask(size, c.slow), double: c.double };
+  if (c.unseen.some((i) => terrain.blocked[i] !== UNSEEN)) throw new Error(`case ${n}: dark`);
   const routes = findRoutes(terrain, start, c.side, creatures);
   for (let i = 0; i < size; i += 1) {
     const cell = { col: i % c.cols, row: Math.floor(i / c.cols) };

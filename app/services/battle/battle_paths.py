@@ -8,7 +8,7 @@ here goes there too.
 """
 
 import heapq
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 Cell = tuple[int, int]  # column, row
 Wall = tuple[str, int, int]  # ("v", line, row) or ("h", line, column), one square long
@@ -19,28 +19,26 @@ STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 @dataclass(frozen=True)
 class Terrain:
     """Blocked squares and thin walls. `("v", 5, 2)` stands between columns 4 and 5 on row 2;
-    `("h", 3, 0)` between rows 2 and 3 on column 0."""
+    `("h", 3, 0)` between rows 2 and 3 on column 0. `low` and `low_walls` are the ones one sees
+    over (`services/battle/sight.py`): they are in `blocked` and `walls` too, a move ignores the
+    difference."""
 
     cols: int
     rows: int
     blocked: frozenset[Cell] = frozenset()
     walls: frozenset[Wall] = frozenset()
+    low: frozenset[Cell] = frozenset()
+    low_walls: frozenset[Wall] = frozenset()
 
-    def crop(self, col: int, row: int, cols: int, rows: int) -> "Terrain":
-        """The same terrain seen through a window, in the window's own squares. Nothing of what
-        lies outside is left, not even a wall on the window's edge."""
-        blocked = {
-            (c - col, r - row)
-            for c, r in self.blocked
-            if col <= c < col + cols and row <= r < row + rows
+    def closed_outside(self, seen: frozenset[Cell]) -> "Terrain":
+        """The same terrain with every other square blocked: a player walks where he sees."""
+        dark = {
+            cell
+            for col in range(self.cols)
+            for row in range(self.rows)
+            if (cell := (col, row)) not in seen
         }
-        walls: set[Wall] = set()
-        for kind, line, at in self.walls:
-            across, along = (line - col, at - row) if kind == "v" else (line - row, at - col)
-            width, length = (cols, rows) if kind == "v" else (rows, cols)
-            if 0 < across < width and 0 <= along < length:
-                walls.add((kind, across, along))
-        return Terrain(cols, rows, frozenset(blocked), frozenset(walls))
+        return replace(self, blocked=self.blocked | dark)
 
 
 def squares_at(anchor: Cell, side: int) -> set[Cell]:

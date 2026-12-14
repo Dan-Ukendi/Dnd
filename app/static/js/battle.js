@@ -55,13 +55,11 @@ function copyTokenIcon(element, state) {
 const tokenStood = new Map();
 
 // A figure: a lower row passes in front, and it hops when it lands on another square (`data-side`,
-// from the server, mirrors it). The squares are those of the whole map, so a player's window that
-// follows him moves nobody.
+// from the server, mirrors it).
 function poseToken(grid, token, cell) {
   const id = token.dataset.battleToken;
   token.style.setProperty("--z", String(10 + cell.row + tokenSquares(token)));
-  const [left = 0, top = 0] = (grid.closest("[data-window]")?.dataset.window || "").split("-").map(Number);
-  const stands = `${left + cell.col},${top + cell.row}`;
+  const stands = `${cell.col},${cell.row}`;
   if (tokenStood.has(id) && tokenStood.get(id) !== stands && token.dataset.iconShape === "figure") {
     token.classList.add("is-stepping");
     token.addEventListener("animationend", () => token.classList.remove("is-stepping"), { once: true });
@@ -164,8 +162,15 @@ function straightSquares(from, to) {
 
 // --- Routes: the twin of `app/services/battle/battle_paths.py` (tests/test_battle_paths.py runs both) ---
 
+// What stands on a square or between two: nothing (0), or one of these. All of them stop a move.
+// LOW is told apart on the DM's pages only; UNSEEN (« ? ») is a square out of the player's sight.
+const TALL = 1;
+const LOW = 2;
+const UNSEEN = 3;
+const SQUARE_MARKS = { ".": 0, "#": TALL, o: LOW, "?": UNSEEN };
+
 // What the map blocks: `blocked` per square, `right` / `below` = a thin wall on that side of the
-// square. `walls` is written « v 5 2-6;h 3 0-9 » (the form of `services/battle/obstacles.py`).
+// square. `walls` is written « v 5 2-6;h 3 0-9 low » (the form of `services/battle/obstacles.py`).
 function parseTerrain(cols, rows, blockedText, wallsText) {
   const size = cols * rows;
   const terrain = {
@@ -177,15 +182,15 @@ function parseTerrain(cols, rows, blockedText, wallsText) {
   };
   if (blockedText.length === size) {
     for (let index = 0; index < size; index += 1) {
-      terrain.blocked[index] = blockedText[index] === "#" ? 1 : 0;
+      terrain.blocked[index] = SQUARE_MARKS[blockedText[index]] ?? TALL;
     }
   }
-  for (const [, kind, line, first, last] of wallsText.matchAll(/([vh]) (\d+) (\d+)-(\d+)/g)) {
+  for (const [, kind, line, first, last, low] of wallsText.matchAll(/([vh]) (\d+) (\d+)-(\d+)( low)?/g)) {
     for (let at = Number(first); at <= Number(last); at += 1) {
       if (kind === "v") {
-        terrain.right[at * cols + Number(line) - 1] = 1;
+        terrain.right[at * cols + Number(line) - 1] = low ? LOW : TALL;
       } else {
-        terrain.below[(Number(line) - 1) * cols + at] = 1;
+        terrain.below[(Number(line) - 1) * cols + at] = low ? LOW : TALL;
       }
     }
   }
@@ -397,21 +402,26 @@ function drawRoute(grid, cells, side = 1, bad = false) {
 function drawObstacles(grid, terrain) {
   const layer = grid.querySelector("[data-obstacle-layer]");
   const { cols, rows, blocked, right, below } = terrain;
-  let squares = "";
-  let walls = "";
+  const heights = { [TALL]: { squares: "", walls: "" }, [LOW]: { squares: "", walls: "" } };
+  const add = (value, kind, path) => {
+    if (value) {
+      heights[value][kind] += path;
+    }
+  };
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < cols; col += 1) {
       const index = row * cols + col;
-      squares += blocked[index] ? `M${col} ${row}h1v1h-1z` : "";
-      walls += right[index] ? `M${col + 1} ${row}v1` : "";
-      walls += below[index] ? `M${col} ${row + 1}h1` : "";
+      add(blocked[index], "squares", `M${col} ${row}h1v1h-1z`);
+      add(right[index], "walls", `M${col + 1} ${row}v1`);
+      add(below[index], "walls", `M${col} ${row + 1}h1`);
     }
   }
   layer.setAttribute("viewBox", `0 0 ${cols} ${rows}`);
   layer.setAttribute("preserveAspectRatio", "none");
-  const [squaresPath, wallsPath] = layer.querySelectorAll("path");
-  squaresPath.setAttribute("d", squares);
-  wallsPath.setAttribute("d", walls);
+  [["tall", TALL], ["low", LOW]].forEach(([name, value]) => {
+    layer.querySelector(`[data-obstacle-squares="${name}"]`).setAttribute("d", heights[value].squares);
+    layer.querySelector(`[data-obstacle-walls="${name}"]`).setAttribute("d", heights[value].walls);
+  });
 }
 
 // The DM's board: drag a token, or select it (tap) then tap a square. Nothing is ever refused.
@@ -817,7 +827,7 @@ function applyBattleSync() {
   }
   const states = new Map();
   sync.querySelectorAll("[data-token-state]").forEach((state) => states.set(state.dataset.tokenState, state));
-  let outOfStep = ["round", "paused", "obstacles"].some((key) => sync.dataset[key] !== board.dataset[key]);
+  let outOfStep = ["round", "paused", "sight", "obstacles"].some((key) => sync.dataset[key] !== board.dataset[key]);
   grid.querySelectorAll("[data-battle-token]").forEach((token) => {
     const state = states.get(token.dataset.battleToken);
     if (token !== dmBoard.dragging && (!state || !tokenCell(state))) {
@@ -890,13 +900,13 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 });
 
 // The player's own move (`[data-battle-player]`): Move, then a tap on any square drops a ghost and
-// shows the route or why not, Move Here sends it. Never a drag: the page keeps scrolling under the thumb. The server
-// decides (`movement.player_move`); this only guides the thumb, from the data of the own token, the
-// tokens and the obstacles already in view.
+// shows the route or why not, Move Here sends it. Never a drag: a drag moves the map
+// (battle-stage.js, which also says what is a tap). The server decides (`movement.player_move`);
+// this only guides the thumb, from the data of the own token, the tokens and the squares in sight.
 const playerMove = { on: false, cell: null, stamp: "" };
 
 function playerBoard() {
-  const view = document.querySelector("[data-battle-player][data-window]");
+  const view = document.querySelector("[data-battle-player][data-vision]");
   const bar = document.querySelector("[data-battle-move-bar]");
   const grid = view ? view.querySelector("[data-battle-grid]") : null;
   const own = grid ? grid.querySelector("[data-self]") : null;
@@ -911,7 +921,7 @@ function playerBoard() {
 
 function playerStamp(board) {
   const data = board.view.dataset;
-  return [data.window, data.selfCol, data.selfRow, board.left, board.counted].join("|");
+  return [data.vision, data.selfCol, data.selfRow, board.left, board.counted].join("|");
 }
 
 function squareIsTaken(board, cell) {
@@ -921,23 +931,24 @@ function squareIsTaken(board, cell) {
   });
 }
 
-function rangeIsCut(board, reach) {
-  const cols = Number.parseInt(board.grid.dataset.cols, 10);
-  const rows = Number.parseInt(board.grid.dataset.rows, 10);
-  const edges = board.view.dataset.mapEdge || "";
-  const { col, row } = board.from;
-  return (
-    (row - reach < 0 && !edges.includes("n")) ||
-    (col + reach >= cols && !edges.includes("e")) ||
-    (row + reach >= rows && !edges.includes("s")) ||
-    (col - reach < 0 && !edges.includes("w"))
-  );
+function squareIsDark(terrain, cell, side) {
+  for (let row = cell.row; row < cell.row + side; row += 1) {
+    for (let col = cell.col; col < cell.col + side; col += 1) {
+      if (terrain.blocked[row * terrain.cols + col] === UNSEEN) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // The line of the move bar for a tapped square, the route to draw and whether it can be made.
 function plannedMove(board, cell) {
   const { view, left, counted } = board;
   const refused = (text) => ({ text, path: null, legal: false });
+  if (squareIsDark(gridTerrain(board.grid), cell, tokenSquares(board.own))) {
+    return refused("You cannot see that square: get closer first.");
+  }
   if (squareIsTaken(board, cell)) {
     return refused("That square is occupied.");
   }
@@ -977,11 +988,10 @@ function renderPlayerMove() {
   if (!board) {
     return;
   }
-  const { view, grid, own, from, left, counted, double } = board;
+  const { view, grid, own, from, counted } = board;
   const { on, cell } = playerMove;
   const ghost = grid.querySelector("[data-battle-ghost]");
-  const cut = view.querySelector("[data-move-cut]");
-  const toggle = view.querySelector("[data-move-toggle]");
+  const toggle = document.querySelector("[data-move-toggle]");
   if (toggle) {
     toggle.textContent = on ? "Done" : "Move";
     toggle.setAttribute("aria-pressed", String(on));
@@ -990,11 +1000,8 @@ function renderPlayerMove() {
   ghost.hidden = !cell;
   if (!on) {
     drawRoute(grid, null);
-    cut.hidden = true;
     return;
   }
-  const reach = double ? Math.floor(left / 2) : left;
-  cut.hidden = !rangeIsCut(board, reach);
   bar.querySelector("[data-move-double-row]").hidden = !counted;
   bar.hidden = false;
   const text = bar.querySelector("[data-move-text]");
@@ -1014,7 +1021,7 @@ function renderPlayerMove() {
   ghost.style.setProperty("--squares", String(tokenSquares(own)));
   ghost.classList.toggle("is-illegal", !legal);
   confirm.disabled = !legal;
-  const fields = { col: cell.col, row: cell.row, de_col: from.col, de_row: from.row, fenetre: view.dataset.window };
+  const fields = { col: cell.col, row: cell.row, de_col: from.col, de_row: from.row, vision: view.dataset.vision };
   Object.entries(fields).forEach(([name, value]) => {
     bar.elements.namedItem(name).value = String(value);
   });
@@ -1053,22 +1060,27 @@ document.addEventListener("click", (event) => {
     renderPlayerMove();
     return;
   }
-  if (target.closest("[data-battle-grid]") !== board.grid) {
+});
+
+// A tap on the player's map, told by battle-stage.js (`element` = what the finger touched first).
+function tapPlayerMap(element, x, y) {
+  const board = playerBoard();
+  if (!board) {
     return;
   }
   if (!playerMove.on) {
-    if (target.closest("[data-self]")) {
+    if (element.closest("[data-self]") || isOnToken(board.grid, board.own, { x, y })) {
       playerMove.on = true;
       renderPlayerMove();
     }
     return;
   }
-  const cell = battleCell(board.grid, event.clientX, event.clientY, tokenSquares(board.own));
+  const cell = battleCell(board.grid, x, y, tokenSquares(board.own));
   if (cell && straightSquares(board.from, cell) > 0) {
     playerMove.cell = cell;
     renderPlayerMove();
   }
-});
+}
 
 document.addEventListener("change", (event) => {
   if (event.target instanceof Element && event.target.matches("[data-move-double]")) {

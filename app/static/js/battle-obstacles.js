@@ -3,7 +3,8 @@
 // --- Obstacle editor (the DM's map page) -----------------------------------------------------------
 // `[data-obstacle-bar]` is the toolbar and the form, `[data-obstacle-grid]` the squares. Squares: the
 // first square touched says whether the stroke blocks or frees. Thin Walls: the nearest side of the
-// touched square, then along that line. Save sends the whole drawing (`dm_map_obstacles`).
+// touched square, then along that line. « Low » changes what both draw: an obstacle one sees over
+// (`LOW` of battle.js). Save sends the whole drawing (`dm_map_obstacles`).
 
 const OBSTACLE_HINTS = {
   squares: "Tap a square to block it or free it, or drag over several.",
@@ -11,7 +12,7 @@ const OBSTACLE_HINTS = {
   move: "Drag to move the view.",
 };
 const OBSTACLE_ZOOMS = [1, 1.5, 2, 3, 4, 5];
-const obstacleEditor = { terrain: null, tool: "squares", zoom: 0, undo: [], stroke: null, dirty: false };
+const obstacleEditor = { terrain: null, tool: "squares", low: false, zoom: 0, undo: [], stroke: null, dirty: false };
 
 function obstacleParts() {
   const bar = document.querySelector("[data-obstacle-bar]");
@@ -26,10 +27,11 @@ function copyTerrain(terrain) {
 
 function renderObstacleEditor() {
   const { bar, grid } = obstacleParts();
-  const { terrain, tool, undo, zoom } = obstacleEditor;
+  const { terrain, tool, low, undo, zoom } = obstacleEditor;
   bar.querySelectorAll("[data-obstacle-tool]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.obstacleTool === tool));
   });
+  bar.querySelector("[data-obstacle-low]").setAttribute("aria-pressed", String(low));
   bar.querySelector("[data-obstacle-hint]").textContent = OBSTACLE_HINTS[tool];
   bar.querySelector("[data-obstacle-undo]").disabled = undo.length === 0;
   bar.querySelector('[data-obstacle-zoom="-1"]').disabled = zoom === 0;
@@ -53,7 +55,7 @@ function zoomObstacles(level) {
 
 function openObstacleEditor() {
   const { bar, grid, view } = obstacleParts();
-  Object.assign(obstacleEditor, { terrain: gridTerrain(grid), tool: "squares", undo: [], stroke: null, dirty: false });
+  Object.assign(obstacleEditor, { terrain: gridTerrain(grid), tool: "squares", low: false, undo: [], stroke: null, dirty: false });
   bar.hidden = false;
   view.classList.add("is-editing");
   grid.querySelector("[data-obstacle-layer]").removeAttribute("hidden");
@@ -91,6 +93,15 @@ function wallUnder(grid, event, stroke) {
   return found ? { kind: upright ? "v" : "h", line, at } : null;
 }
 
+// What a stroke that begins on `value` draws: with « Low », low obstacles (a tall one becomes low) or
+// nothing over a low one; without it, tall ones or nothing over any.
+function strokeValue(value) {
+  if (obstacleEditor.low) {
+    return value === LOW ? 0 : LOW;
+  }
+  return value ? 0 : TALL;
+}
+
 function paintWalls(grid, event) {
   const { terrain, stroke } = obstacleEditor;
   const wall = wallUnder(grid, event, stroke);
@@ -100,7 +111,7 @@ function paintWalls(grid, event) {
   const { kind, line } = wall;
   const mask = kind === "v" ? terrain.right : terrain.below;
   const index = (at) => (kind === "v" ? at * terrain.cols + line - 1 : (line - 1) * terrain.cols + at);
-  const { at, value } = stroke || { at: wall.at, value: mask[index(wall.at)] ? 0 : 1 };
+  const { at, value } = stroke || { at: wall.at, value: strokeValue(mask[index(wall.at)]) };
   for (let step = Math.min(at, wall.at); step <= Math.max(at, wall.at); step += 1) {
     mask[index(step)] = value;
   }
@@ -114,7 +125,7 @@ function paintSquares(grid, event) {
     return;
   }
   const index = (col, row) => row * terrain.cols + col;
-  const { cell: last, value } = stroke || { cell, value: terrain.blocked[index(cell.col, cell.row)] ? 0 : 1 };
+  const { cell: last, value } = stroke || { cell, value: strokeValue(terrain.blocked[index(cell.col, cell.row)]) };
   // Every square between two events: a fast finger skips none.
   const steps = Math.max(Math.abs(cell.col - last.col), Math.abs(cell.row - last.row), 1);
   for (let step = 0; step <= steps; step += 1) {
@@ -138,15 +149,16 @@ function paintObstacles(grid, event) {
 function writeObstacles({ cols, rows, blocked, right, below }) {
   const lines = [];
   const walls = [];
+  const height = (value) => (value === LOW ? " low" : "");
   for (let row = 0; row < rows; row += 1) {
     const squares = blocked.subarray(row * cols, (row + 1) * cols);
-    lines.push(Array.from(squares, (value) => (value ? "#" : ".")).join(""));
+    lines.push(Array.from(squares, (value) => ".#o"[value]).join(""));
     for (let col = 0; col < cols; col += 1) {
       if (right[row * cols + col]) {
-        walls.push(`v ${col + 1} ${row}`);
+        walls.push(`v ${col + 1} ${row}${height(right[row * cols + col])}`);
       }
       if (below[row * cols + col]) {
-        walls.push(`h ${row + 1} ${col}`);
+        walls.push(`h ${row + 1} ${col}${height(below[row * cols + col])}`);
       }
     }
   }
@@ -214,6 +226,8 @@ document.addEventListener("click", (event) => {
   }
   if (obstacleTool) {
     obstacleEditor.tool = obstacleTool;
+  } else if (button.matches("[data-obstacle-low]")) {
+    obstacleEditor.low = !obstacleEditor.low;
   } else if (obstacleZoom) {
     const level = obstacleEditor.zoom + Number(obstacleZoom);
     zoomObstacles(Math.max(0, Math.min(OBSTACLE_ZOOMS.length - 1, level)));

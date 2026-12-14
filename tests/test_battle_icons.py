@@ -880,6 +880,9 @@ def test_players_get_the_picture_never_the_name(
     (mites,) = _add(db, fight, library["swarm-of-pebble-mites"])
     cells = {"Zilvra": (3, 3), "Khaetar": (30, 22), near.label: (5, 5), far.label: (29, 21)}
     place(db, fight, {**cells, mites.label: (6, 3)})
+    assert fight.map is not None
+    wall = f"v 16 0-{fight.map.rows - 1}"
+    fight.map.obstacles = {"grid": ["." * fight.map.cols] * fight.map.rows, "walls": [wall]}
     elsewhere = create_battle(db, fight.map, "Elsewhere", [])
     (other,) = _add(db, elsewhere, lurker)
     elsewhere.ended_at = utcnow()
@@ -923,8 +926,8 @@ def test_players_get_the_picture_never_the_name(
 def _step(client: TestClient, db: Session, fight: Battle, col: int) -> str:
     """Zilvra goes to that column of her row: the toast of the answer (empty = moved)."""
     view = client.get("/joueur/combat/vue").text
-    window = re.search(r'data-window="([^"]+)"', view)
-    assert window is not None
+    vision = re.search(r'data-vision="([^"]+)"', view)
+    assert vision is not None
     own = tokens(db, fight)["Zilvra"]
     db.refresh(own)
     answer = client.post(
@@ -934,7 +937,7 @@ def _step(client: TestClient, db: Session, fight: Battle, col: int) -> str:
             "row": str(own.row),
             "de_col": str(own.col),
             "de_row": str(own.row),
-            "fenetre": window.group(1),
+            "vision": vision.group(1),
         },
         headers={"X-CSRF-Token": csrf_token(client, "/joueur")},
     )
@@ -973,15 +976,15 @@ def test_a_hidden_token_leaves_no_trace(
     after = client.get("/joueur/combat/vue").text
     assert f'data-battle-token="{hidden.id}"' in after and "Murkfen" not in after
     assert client.get(url).status_code == 200
-    window = re.search(r'data-window="([^"]+)"', after)
-    assert window is not None
+    vision = re.search(r'data-vision="([^"]+)"', after)
+    assert vision is not None
     with pytest.raises(MoveError) as refused:  # visible again: it blocks (two squares a side)
         movement.player_move(
             db,
             zilvra.character.player,
             col=5,
             row=4,
-            window_key=window.group(1),
+            vision=vision.group(1),
             from_col=4,
             from_row=3,
             double=False,

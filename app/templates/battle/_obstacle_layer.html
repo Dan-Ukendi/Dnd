@@ -1,0 +1,9 @@
+{# The obstacles over a map, for the DM only: tall ones red, low ones (one sees over them) amber and
+   hatched. battle.js `drawObstacles` fills the four paths. #}
+<svg class="battle-obstacles" data-obstacle-layer aria-hidden="true" hidden>
+  <defs><pattern id="obstacle-hatch" width="0.3" height="0.3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="battle-obstacles__wash" width="0.3" height="0.3"/><rect class="battle-obstacles__hatch" width="0.1" height="0.3"/></pattern></defs>
+  <path class="battle-obstacles__squares" data-obstacle-squares="tall"/>
+  <path class="battle-obstacles__squares battle-obstacles__squares--low" data-obstacle-squares="low"/>
+  <path class="battle-obstacles__walls" data-obstacle-walls="tall"/>
+  <path class="battle-obstacles__walls battle-obstacles__walls--low" data-obstacle-walls="low"/>
+</svg>

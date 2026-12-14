@@ -1367,9 +1367,16 @@ class BattleMap(Base):
     )
 
 
+# What the players of a battle see: what is in their character's line of sight, or the whole map.
+SIGHT_MODES = ("line", "all")
+
+
 class Battle(Base):
     __tablename__ = "battles"
-    __table_args__ = (CheckConstraint("round_number >= 0", name="ck_battles_round_number"),)
+    __table_args__ = (
+        CheckConstraint("round_number >= 0", name="ck_battles_round_number"),
+        CheckConstraint("sight IN ('line', 'all')", name="ck_battles_sight"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True)
@@ -1383,6 +1390,8 @@ class Battle(Base):
     # 0056 (`services/battle/movement.py`): 0 = free movement, 1 and more = rounds.
     round_number: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     moves_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # 0062 (`battles.player_sight`): one of `SIGHT_MODES`.
+    sight: Mapped[str] = mapped_column(String(10), default="line", server_default="line")
     # 0057: the encounter this battle OWNS (`services/battle/battle_monsters.py`): its instances
     # are the enemies with a stat block, one token each.
     encounter_id: Mapped[int | None] = mapped_column(

@@ -1,0 +1,22 @@
+{% from "components/ui.html" import empty_state %}
+{# Under the player's map: what is left of the movement, and the buttons. Not polled itself: it comes
+   out of band (`oob`) with every answer that brings a new `#battle-view` (`_player_update.html`). #}
+<div id="battle-status" data-battle-status{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if token is none %}
+  {{ empty_state("No Battle", "No battle is running for your character.", "map") }}
+  {% elif not sight %}
+  {{ empty_state("Waiting", "Your character is not on the map yet.", "map") }}
+  {% else %}
+  <div class="battle-move-status">
+    {% if move.summary %}<p class="battle-move-status__line">{{ move.summary }}{% if move.round_label %} · {{ move.round_label }}{% endif %}</p>{% endif %}
+    {% if move.reason %}<p class="battle-move-status__line battle-move-status__reason">{{ move.reason }}</p>{% endif %}
+    {% if move.can_move %}<button type="button" class="btn btn--primary battle-move-btn" data-move-toggle aria-pressed="false">Move</button>{% endif %}
+    {% if move.can_dash %}<button type="button" class="btn" hx-post="/joueur/combat/foncer" hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">{{ move.dash_label }}</button>{% endif %}
+    {% if move.can_cancel_dash %}<button type="button" class="btn" hx-post="/joueur/combat/foncer" hx-vals='{"annuler": "1"}' hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">Cancel Dash</button>{% endif %}
+    {% if move.can_undo %}<button type="button" class="btn" hx-post="/joueur/combat/deplacement/annuler" hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">Undo Last Move</button>{% endif %}
+    {% for value, label in move.mode_choices %}
+    <button type="button" class="btn" aria-pressed="{{ "true" if value == move.mode else "false" }}" hx-post="/joueur/combat/vitesse" hx-vals='{"mode": "{{ value }}"}' hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">{{ label }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

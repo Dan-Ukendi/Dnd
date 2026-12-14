@@ -1,39 +1,18 @@
-{% from "components/ui.html" import empty_state %}
-{# Polled every 3 s with the key of what it shows (`?vue=`): 204 while nothing moved. The
-   picture carries width and height (squares of the window), so its box keeps its height while
-   a new window loads. The data-* attributes describe the player's OWN token and the obstacles
-   of the squares in view only: battle.js finds the route from them (`[data-battle-player]`), the server
-   decides every move. `tokens` = `visible_tokens`: a hidden token is not here at all, and an
-   enemy's picture is named by its token id only. No form, field or fold
-   in here: the move bar is outside (`_move_bar.html`). #}
-<div id="battle-view" class="battle-view" data-battle-player{% if window %} data-window="{{ window.key }}" data-self-col="{{ token.col - window.col }}" data-self-row="{{ token.row - window.row }}" data-square-m="{{ square_m }}" data-map-edge="{{ map_edges }}"{% if move.can_move %} data-move-left="{{ move.left_squares }}"{% endif %}{% if move.counted %} data-move-counted{% endif %}{% endif %} hx-get="/joueur/combat/vue?vue={{ view_key }}" hx-trigger="every 3s" hx-swap="outerHTML">
-  {% if token is none %}
-  {{ empty_state("No Battle", "No battle is running for your character.", "map") }}
-  {% elif window is none %}
-  {{ empty_state("Waiting", "Your character is not on the map yet.", "map") }}
-  {% else %}
-  <div class="battle-map battle-map--player">
-    <img src="/joueur/combat/carte?fenetre={{ window.key }}&amp;v={{ battle.map.image_sha256[:12] }}" alt="Your character's surroundings" width="{{ window.cols * 64 }}" height="{{ window.rows * 64 }}">
-    <div class="battle-grid" data-battle-grid data-cols="{{ window.cols }}" data-rows="{{ window.rows }}"{% if battle.map.grid_overlay %} data-grid-overlay{% endif %}{% if obstacles.blocked %} data-blocked="{{ obstacles.blocked }}"{% endif %}{% if obstacles.walls %} data-walls="{{ obstacles.walls }}"{% endif %}>
-      <svg class="battle-route" data-battle-route aria-hidden="true" hidden><polyline class="battle-route__under"/><polyline class="battle-route__line"/></svg>
-      {% for other in tokens %}
-      {% set label = other.label if other.character_id else "Enemy" %}
-      <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}"{% if other.id == token.id %} data-self{% endif %} data-squares="{{ squares_of(other.size) }}" data-size="{{ other.size }}"{% if not other.character_id %} data-enemy{% endif %} data-color="{{ other.color }}" data-mark="{{ player_mark(other) }}" data-ink="{{ token_ink(other.color) }}" data-col="{{ other.col - window.col }}" data-row="{{ other.row - window.row }}" data-side="{{ sides[other.id] }}"{% if icons.get(other.id) %} data-icon="/joueur/combat/icones/{{ other.id }}?v={{ icons[other.id].version }}" data-icon-shape="{{ icons[other.id].shape }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"><span class="battle-token__figure" aria-hidden="true"></span></span>
-      {% endfor %}
-      <span class="battle-ghost" data-battle-ghost hidden></span>
-    </div>
-  </div>
-  <div class="battle-move-status">
-    {% if move.summary %}<p class="battle-move-status__line">{{ move.summary }}{% if move.round_label %} · {{ move.round_label }}{% endif %}</p>{% endif %}
-    {% if move.reason %}<p class="battle-move-status__line battle-move-status__reason">{{ move.reason }}</p>{% endif %}
-    <p class="battle-move-hint" data-move-cut hidden>You can go past this view: move, then go on.</p>
-    {% if move.can_move %}<button type="button" class="btn btn--primary battle-move-btn" data-move-toggle aria-pressed="false">Move</button>{% endif %}
-    {% if move.can_dash %}<button type="button" class="btn" hx-post="/joueur/combat/foncer" hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">{{ move.dash_label }}</button>{% endif %}
-    {% if move.can_cancel_dash %}<button type="button" class="btn" hx-post="/joueur/combat/foncer" hx-vals='{"annuler": "1"}' hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">Cancel Dash</button>{% endif %}
-    {% if move.can_undo %}<button type="button" class="btn" hx-post="/joueur/combat/deplacement/annuler" hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">Undo Last Move</button>{% endif %}
-    {% for value, label in move.mode_choices %}
-    <button type="button" class="btn" aria-pressed="{{ "true" if value == move.mode else "false" }}" hx-post="/joueur/combat/vitesse" hx-vals='{"mode": "{{ value }}"}' hx-target="#battle-view" hx-swap="outerHTML" hx-sync="#battle-view:replace" hx-disabled-elt="this">{{ label }}</button>
+{# The token layer of one player's map: the ONLY polled element (every 3 s, with the key of what it
+   shows: 204 while nothing in sight changed). It lies over the picture, inside the canvas of
+   `_stage.html`, which no poll replaces. Everything here comes from the sight of `token`
+   (`battles.player_sight`): `tokens` = `visible_tokens`, `obstacles` = `player_marks` (« ? » = out
+   of sight), the rest is about the player's own token. No picture, form, field, button or fold.
+   `preview` = the DM looks through a character's eyes (`battle/preview.html`): no timer. #}
+<div id="battle-view" class="battle-view" data-battle-player{% if sight %} data-vision="{{ sight.key }}" data-picture="{{ picture_url }}" data-ground="{{ battle.id }}-{{ battle.map.image_sha256[:12] }}" data-self-col="{{ token.col }}" data-self-row="{{ token.row }}" data-square-m="{{ square_m }}"{% if move.can_move and not preview %} data-move-left="{{ move.left_squares }}"{% endif %}{% if move.counted %} data-move-counted{% endif %}{% endif %}{% if not preview %} hx-get="/joueur/combat/vue?vue={{ view_key }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  {% if sight %}
+  <div class="battle-grid" data-battle-grid data-cols="{{ battle.cols }}" data-rows="{{ battle.rows }}"{% if battle.map.grid_overlay %} data-grid-overlay{% endif %}{% if obstacles.blocked %} data-blocked="{{ obstacles.blocked }}"{% endif %}{% if obstacles.walls %} data-walls="{{ obstacles.walls }}"{% endif %}>
+    <svg class="battle-route" data-battle-route aria-hidden="true" hidden><polyline class="battle-route__under"/><polyline class="battle-route__line"/></svg>
+    {% for other in tokens %}
+    {% set label = other.label if other.character_id else "Enemy" %}
+    <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}"{% if other.id == token.id %} data-self{% endif %} data-squares="{{ squares_of(other.size) }}" data-size="{{ other.size }}"{% if not other.character_id %} data-enemy{% endif %} data-color="{{ other.color }}" data-mark="{{ player_mark(other) }}" data-ink="{{ token_ink(other.color) }}" data-col="{{ other.col }}" data-row="{{ other.row }}" data-side="{{ sides[other.id] }}"{% if icons.get(other.id) %} data-icon="{{ icons[other.id][0] }}" data-icon-shape="{{ icons[other.id][1] }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"><span class="battle-token__figure" aria-hidden="true"></span></span>
     {% endfor %}
+    <span class="battle-ghost" data-battle-ghost hidden></span>
   </div>
   {% endif %}
 </div>

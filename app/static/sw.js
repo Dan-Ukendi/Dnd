@@ -28,6 +28,7 @@ const PRECACHE = [
   "/static/js/dice.js?v=__ASSET_VERSION__",
   "/static/js/battle.js?v=__ASSET_VERSION__",
   "/static/js/battle-obstacles.js?v=__ASSET_VERSION__",
+  "/static/js/battle-stage.js?v=__ASSET_VERSION__",
   "/static/js/session.js?v=__ASSET_VERSION__",
   "/static/js/shop.js?v=__ASSET_VERSION__",
   "/static/js/scenes.js?v=__ASSET_VERSION__",

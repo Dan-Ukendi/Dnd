@@ -574,12 +574,6 @@
   user-select: none; /* no clipping: a figure of the first row rises over the frame */
 }
 
-/* A player's window cuts what stands half outside it, except heads above its first row. */
-.battle-map--player {
-  overflow-x: clip;
-  clip-path: inset(-6rem 0 0);
-}
-
 .battle-map > img {
   display: block;
   border-radius: 5px;
@@ -1339,8 +1333,7 @@
 }
 
 /* A tap on a square is immediate (no double-tap zoom) and the page still scrolls and pinches. */
-[data-battle-dm] .battle-grid,
-[data-battle-player] .battle-grid {
+[data-battle-dm] .battle-grid {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1391,6 +1384,45 @@
   stroke-width: 4px;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
+}
+
+/* Low obstacles, seen over: amber, hatched squares and dashed walls. */
+.battle-obstacles__squares--low {
+  fill: url(#obstacle-hatch);
+}
+
+.battle-obstacles__wash {
+  fill: rgba(255, 176, 32, 0.28);
+}
+
+.battle-obstacles__hatch {
+  fill: rgba(255, 176, 32, 0.75);
+}
+
+.battle-obstacles__walls--low {
+  stroke: #ffb020;
+  stroke-dasharray: 8 7;
+}
+
+.obstacle-bar__legend {
+  margin: 0;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.obstacle-bar__key {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 2px;
+  background: rgba(200, 30, 40, 0.85);
+  vertical-align: -0.05em;
+}
+
+.obstacle-bar__key--low {
+  margin-left: 0.6em;
+  background: #ffb020;
 }
 
 /* The obstacle editor of the map page. */
@@ -1533,7 +1565,135 @@
   transform: translate(-50%, -50%);
 }
 
-.battle-view {
+/* --- The player's map (battle-stage.js) ---------------------------------------------------------
+   A fixed box; the canvas inside it is moved and scaled (`transform`, `--stage-zoom`). On a phone
+   the box is about as tall as wide, so that the page can still be scrolled beside it. */
+.battle-stage {
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+.battle-stage__box {
+  position: relative;
+  aspect-ratio: 1;
+  max-height: 62svh;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--gold-line);
+  border-radius: 6px;
+  background: var(--ebony-0);
+  touch-action: none;
+  overscroll-behavior: contain;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.battle-stage__box:active {
+  cursor: grabbing;
+}
+
+.battle-stage__box:has(.battle-view.is-moving) {
+  cursor: pointer;
+}
+
+@media (min-width: 48rem) {
+  .battle-stage__box {
+    aspect-ratio: var(--stage-ratio, 1.5);
+    max-height: 74svh;
+  }
+}
+
+.battle-stage__canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  transform-origin: 0 0;
+}
+
+.battle-stage__canvas.is-gliding {
+  transition: transform 200ms ease-out;
+}
+
+.battle-stage__canvas > img {
+  border-radius: 0;
+}
+
+/* Until the first picture is there: the dark, and the own token alone on it. */
+.battle-stage.is-dark .battle-stage__canvas > img {
+  visibility: hidden;
+}
+
+.battle-stage__wait {
+  display: none;
+  position: absolute;
+  inset: auto 0 0.75rem;
+  margin: 0;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  text-align: center;
+  pointer-events: none;
+}
+
+.battle-stage.is-dark .battle-stage__wait {
+  display: block;
+}
+
+.battle-stage .battle-token {
+  transition: opacity 150ms ease-out;
+}
+
+.battle-stage .battle-token.is-arriving {
+  opacity: 0;
+}
+
+/* Lines keep their width whatever the zoom. */
+.battle-stage .battle-token--self {
+  outline-width: calc(3px / var(--stage-zoom, 1));
+  outline-offset: calc(2px / var(--stage-zoom, 1));
+}
+
+.battle-stage .battle-ghost {
+  border-width: calc(1.5px / var(--stage-zoom, 1));
+}
+
+.battle-stage .battle-route polyline {
+  stroke-width: calc(3px / var(--stage-zoom, 1));
+  stroke-dasharray: calc(0.1px / var(--stage-zoom, 1)) calc(7px / var(--stage-zoom, 1));
+}
+
+.battle-stage .battle-route .battle-route__under {
+  stroke-width: calc(4.5px / var(--stage-zoom, 1));
+}
+
+.battle-stage__tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.battle-stage__tools .btn {
+  min-width: 2.9rem;
+  min-height: 2.75rem;
+  padding-inline: 0.7rem; /* the four in one line on a phone */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battle-stage__canvas.is-gliding,
+  .battle-stage .battle-token {
+    transition: none;
+  }
+}
+
+#battle-status {
   max-width: 32rem;
   margin-inline: auto;
 }
@@ -1555,8 +1715,7 @@
   line-height: 1.5;
 }
 
-.battle-move-status .battle-move-status__reason,
-.battle-move-status .battle-move-hint {
+.battle-move-status .battle-move-status__reason {
   color: var(--parchment-dim);
   font-size: var(--text-ui);
 }
@@ -1614,7 +1773,7 @@
 }
 
 /* While the bar shows, the page can scroll its last line above it and the toast sits on top. */
-body:has(.battle-move-bar:not([hidden])) .battle-view {
+body:has(.battle-move-bar:not([hidden])) #battle-status {
   padding-bottom: 11rem;
 }
 
@@ -1628,6 +1787,17 @@ body:has(.battle-move-bar:not([hidden])) .toast {
   align-items: center;
   gap: 0.6rem;
   margin-bottom: 1rem;
+}
+
+.battle-sight {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.battle-sight__label {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
 }
 
 .battle-library {

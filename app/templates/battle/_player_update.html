@@ -1,0 +1,4 @@
+{# Every answer of the player's map (poll, move, Dash, undo, speed): the token layer, then the status
+   out of band. #}
+{% include "battle/_player_view.html" %}
+{% with oob = true %}{% include "battle/_player_status.html" %}{% endwith %}

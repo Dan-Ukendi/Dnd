@@ -419,7 +419,7 @@ def test_players_only_get_the_letter(
     assert first.count('data-mark="A"') == 2 and 'data-mark="A1"' not in first
     main = first.split("<main", 1)[1]
     assert not [secret for secret in SECRETS if secret in main]
-    key = re.search(r"vue=([0-9a-f]+)", first).group(1)
+    key = re.search(r"combat/vue\?vue=([0-9a-f]+)", first).group(1)
     # A change of the creature that a player cannot see changes nothing in his poll.
     monsters.take_damage(_instance(db, token), 10)
     enemies.rename(db, token, "Old Fang")

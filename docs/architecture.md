@@ -39,7 +39,7 @@ Services are under `app/services/`, templates under `app/templates/`, styles and
 
 | Feature | Routes | Services | Templates | Style and script | Tests |
 | --- | --- | --- | --- | --- | --- |
-| Battles: board, tokens, movement, obstacles, maps | `battles.py` | `battle/` | `battle/` | `battle.css`, `battle.js`, `battle-obstacles.js` | `test_battle*`, `test_map_obstacles` |
+| Battles: board, tokens, movement, obstacles, maps | `battles.py` | `battle/` | `battle/` | `battle.css`, `battle.js`, `battle-stage.js`, `battle-obstacles.js` | `test_battle*`, `test_map_obstacles` |
 | The player's character: rolls, actions, sheet, profile | `player.py`, `play.py` | `characters/`, `dice.py`, `units.py` | `player/`, `components/play_panel.html` | `session.css`, `sheet.css`, `dice.css`, `session.js`, `dice.js` | `test_player_session`, `test_play`, `test_rolls`, `test_guests` |
 | Character dossiers and journals | `dm.py`, `player.py` | `characters/dossiers.py` | `dm/`, `player/`, `journal/`, `components/` | `dossier.css` | `test_dossier*`, `test_journal`, `test_character_events` |
 | Places, NPCs, roles, organisations | `fiches.py`, `structures.py` | `places/` | `fiches/`, `components/territory.html` | `structure.css`, `fiches.css` | `test_fiches`, `test_structures`, `test_organisations`, `test_place_*` |
@@ -100,7 +100,7 @@ Each rule has one owner. Change it there, never only in a template.
 | Articles | `access.accessible_article_ids`, `worldanvil/visibility.py` |
 | Places, NPCs, roles, organisations | `places/structures.py` (`_World`), `places/fiches.py` (`FicheBuilder`) |
 | Dossiers | `characters/dossiers.py` (`build_dossier(dm=False)`) |
-| Tokens of a battle, names of creatures | `battle/battles.py` (`visible_tokens`, `player_mark`) |
+| What a character sees on the battle map: ground, tokens, obstacles | `battle/battles.py` (`player_sight`, `visible_tokens`, `player_mark`), `battle/obstacles.py` (`player_marks`) |
 | City Maps | `maps/place_maps.py`, `maps/tier_maps.py` (`player_can_open`) |
 | Lore and chronology | `lore/lore.py` (`Scope`), `lore/chronology.py` (`visible_query`) |
 | Hosted files | `media.asset_for_user` |

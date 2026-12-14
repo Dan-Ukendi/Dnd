@@ -48,7 +48,7 @@ from app.models import (
     utcnow,
 )
 from app.services.battle import battle_monsters
-from app.services.battle.battles import player_token, player_window, visible_tokens
+from app.services.battle.battles import player_sight, player_token, visible_tokens
 from app.services.media_processing import (
     MAX_IMAGE_PIXELS,
     MAX_UPLOAD_BYTES,
@@ -526,12 +526,12 @@ def player_icons(db: Session, battle: Battle, tokens: list[BattleToken]) -> dict
 
 def player_icon_bytes(db: Session, player: User, token_id: int) -> tuple[bytes, str] | None:
     """The picture of a token this player sees now, and its hash. None for every other id: out of
-    view, hidden, without picture, of another battle, or unknown look the same."""
+    sight, hidden, without picture, of another battle, or unknown look the same."""
     own = player_token(db, player)
-    window = player_window(own.battle, own) if own is not None else None
-    if own is None or window is None:
+    sight = player_sight(own.battle, own) if own is not None else None
+    if own is None or sight is None:
         return None
-    seen = [token for token in visible_tokens(own.battle, window) if token.id == token_id]
+    seen = [token for token in visible_tokens(own.battle, sight, own) if token.id == token_id]
     if token_id not in player_icons(db, own.battle, seen):
         return None
     subject = subject_of(db, seen[0])

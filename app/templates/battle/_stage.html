@@ -1,0 +1,18 @@
+{# The map of one player in a fixed box, moved and zoomed by battle-stage.js. Only `#battle-view` inside
+   it is ever replaced: never the box, the canvas or the picture, so a gesture is never cut.
+   `is-dark` until the first picture is in: the page shows the dark, never the bare map. #}
+<div class="battle-stage is-dark" data-battle-stage{% if not sight %} hidden{% endif %}>
+  <div class="battle-stage__box" data-stage-box>
+    <div class="battle-map battle-stage__canvas" data-stage-canvas>
+      <img data-battle-picture{% if sight %} src="{{ picture_url }}" width="{{ battle.cols * 64 }}" height="{{ battle.rows * 64 }}"{% endif %} alt="Battle map, as far as {{ "this character" if preview else "you" }} can see" draggable="false">
+      {% include "battle/_player_view.html" %}
+    </div>
+    <p class="battle-stage__wait" aria-hidden="true">Looking around…</p>
+  </div>
+  <div class="battle-stage__tools" role="group" aria-label="Map view">
+    <button type="button" class="btn" data-stage-zoom="-1" aria-label="Zoom out">−</button>
+    <button type="button" class="btn" data-stage-zoom="1" aria-label="Zoom in">+</button>
+    <button type="button" class="btn" data-stage-whole aria-pressed="false">Whole Map</button>
+    <button type="button" class="btn" data-stage-find>{{ "Find " ~ token.label if preview else "Find Me" }}</button>
+  </div>
+</div>

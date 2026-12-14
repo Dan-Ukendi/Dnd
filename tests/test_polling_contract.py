@@ -223,7 +223,7 @@ def test_pending_battle_map_polls_a_small_box_only(db: Session, client: TestClie
     assert pending.id
 
 
-def test_player_map_has_dimensions_and_answers_204(
+def test_player_map_polls_its_tokens_only(
     client: TestClient,
     db: Session,
     battle: Battle,  # noqa: F811
@@ -232,17 +232,23 @@ def test_player_map_has_dimensions_and_answers_204(
     place(db, battle, {"Zilvra": (10, 10), "Troll": (12, 13)})
     login(client, "alice")
     page = client.get("/joueur/combat").text
-    image = re.search(r'<img src="/joueur/combat/carte[^>]*>', page).group(0)
-    assert 'width="' in image and 'height="' in image
-    width = int(re.search(r'width="(\d+)"', image).group(1))
-    height = int(re.search(r'height="(\d+)"', image).group(1))
-    assert (width, height) == (16 * 64, 12 * 64)  # the window's squares
+    # The picture keeps its size while another one loads, and no poll replaces it.
+    image = re.search(r"<img data-battle-picture[^>]*>", page).group(0)
+    assert 'src="/joueur/combat/carte?vue=' in image
+    assert f'width="{32 * 64}" height="{24 * 64}"' in image
+    polls = _polls(page)
+    assert len(polls) == 1 and polls[0]["attrs"]["id"] == "battle-view"
+    unswappable = {"img", "button", "form", "input", "select", "textarea", "details"}
+    assert not unswappable & {tag for tag, _ in polls[0]["inside"]}
+    assert "hx-swap-oob" not in page and page.count('id="battle-status"') == 1
     url = _poll_url(page, "battle-view")
     assert "vue=" in url
     assert client.get(url, headers={"HX-Request": "true"}).status_code == 204
     place(db, battle, {"Troll": (13, 13)})
     moved = client.get(url, headers={"HX-Request": "true"})
     assert moved.status_code == 200 and "<html" not in moved.text
+    assert "<img" not in moved.text and "data-stage-box" not in moved.text
+    assert '<div id="battle-status" data-battle-status hx-swap-oob="true">' in moved.text
 
 
 def test_dm_board_polls_only_the_hidden_sync(

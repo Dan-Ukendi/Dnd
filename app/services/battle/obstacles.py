@@ -1,8 +1,9 @@
 """Obstacles of a battle map (`battle_maps.obstacles`, 0059): blocked squares and thin walls.
 
-One written form everywhere (files, database, editor): `grid` = one line per row, « . » free
-and « # » blocked; `walls` = « v 5 2-6 » (the line between columns 4 and 5, rows 2 to 6) and
-« h 3 0-9 » (between rows 2 and 3, columns 0 to 9). Files:
+One written form everywhere (files, database, editor): `grid` = one line per row, « . » free,
+« # » blocked and tall (it stops feet and eyes), « o » blocked and low (it stops feet only);
+`walls` = « v 5 2-6 » (the line between columns 4 and 5, rows 2 to 6) and « h 3 0-9 » (between
+rows 2 and 3, columns 0 to 9), with « low » after it for a wall one sees over. Files:
 `source/battle-obstacles/*.toml`, read by `import-map-obstacles`. A map the DM edited in the app
 carries `edited`: no import replaces it unless told to. NULL, or a grid that is not the map's size,
 = nothing is blocked.
@@ -20,13 +21,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import BattleMap
-from app.services.battle.battle_paths import Terrain, Wall
+from app.services.battle.battle_paths import Cell, Terrain, Wall
+from app.services.battle.sight import Sight
 from app.services.imports import ImportLine
 from app.text import suggest
 
-FREE, BLOCKED = ".", "#"
+FREE, BLOCKED, LOW, UNSEEN = ".", "#", "o", "?"
 FILE_KEYS = ("name", "source_sha256", "image_sha256", "cols", "rows", "grid", "walls", "notes")
-WALL_RE = re.compile(r"([vh])\s+(\d{1,3})\s+(\d{1,3})(?:\s*-\s*(\d{1,3}))?", re.ASCII)
+WALL_RE = re.compile(r"([vh])\s+(\d{1,3})\s+(\d{1,3})(?:\s*-\s*(\d{1,3}))?(\s+low)?", re.ASCII)
 
 
 class ObstacleError(ValueError):
@@ -47,21 +49,30 @@ class ObstacleFile:
 
 
 def grid_lines(terrain: Terrain) -> list[str]:
+    def square(cell: Cell) -> str:
+        if cell in terrain.low:
+            return LOW
+        return BLOCKED if cell in terrain.blocked else FREE
+
     return [
-        "".join(BLOCKED if (col, row) in terrain.blocked else FREE for col in range(terrain.cols))
-        for row in range(terrain.rows)
+        "".join(square((col, row)) for col in range(terrain.cols)) for row in range(terrain.rows)
     ]
 
 
 def wall_lines(terrain: Terrain) -> list[str]:
-    """The walls as the files write them, neighbours joined: « v 5 2-6 »."""
-    runs: list[list[Any]] = []  # kind, line, first, last
-    for kind, line, at in sorted(terrain.walls):
-        if runs and runs[-1][:2] == [kind, line] and runs[-1][3] == at - 1:
-            runs[-1][3] = at
+    """The walls as the files write them, neighbours of the same height joined: « v 5 2-6 »."""
+    runs: list[list[Any]] = []  # kind, line, low, first, last
+    for wall in sorted(terrain.walls):
+        kind, line, at = wall
+        low = wall in terrain.low_walls
+        if runs and runs[-1][:3] == [kind, line, low] and runs[-1][4] == at - 1:
+            runs[-1][4] = at
         else:
-            runs.append([kind, line, at, at])
-    return [f"{kind} {line} {first}-{last}" for kind, line, first, last in runs]
+            runs.append([kind, line, low, at, at])
+    return [
+        f"{kind} {line} {first}-{last}{' low' if low else ''}"
+        for kind, line, low, first, last in runs
+    ]
 
 
 def parse(
@@ -75,13 +86,13 @@ def parse(
     for number, line in enumerate(grid, 1):
         if len(line) != cols:
             problems.append(f"grid line {number} has {len(line)} squares, {cols} expected")
-        if set(line) - {FREE, BLOCKED}:
-            problems.append(f"grid line {number} holds something else than '.' and '#'")
-    segments: set[Wall] = set()
+        if set(line) - {FREE, BLOCKED, LOW}:
+            problems.append(f"grid line {number} holds something else than '.', '#' and 'o'")
+    segments: dict[bool, set[Wall]] = {False: set(), True: set()}  # low or not
     for wall in walls:
         match = WALL_RE.fullmatch(wall.strip()) if isinstance(wall, str) else None
         if match is None:
-            problems.append(f"wall {wall!r} is not written like 'v 5 2-6' or 'h 3 0-9'")
+            problems.append(f"wall {wall!r} is not written like 'v 5 2-6' or 'h 3 0-9 low'")
             continue
         kind, line = match[1], int(match[2])
         first, last = int(match[3]), int(match[4] or match[3])
@@ -89,14 +100,17 @@ def parse(
         if line > width or not first <= last < length:
             problems.append(f"wall {wall!r} is outside the map ({cols} x {rows}) or reversed")
         elif 0 < line < width:  # a wall on the map's edge changes nothing
-            segments |= {(kind, line, at) for at in range(first, last + 1)}
-    blocked = frozenset(
-        (col, row)
-        for row, line in enumerate(grid)
-        for col, square in enumerate(line)
-        if square == BLOCKED
+            segments[match[5] is not None] |= {(kind, line, at) for at in range(first, last + 1)}
+    marks = {(col, row): square for row, line in enumerate(grid) for col, square in enumerate(line)}
+    terrain = Terrain(
+        cols,
+        rows,
+        blocked=frozenset(cell for cell, square in marks.items() if square in (BLOCKED, LOW)),
+        walls=frozenset(segments[False] | segments[True]),
+        low=frozenset(cell for cell, square in marks.items() if square == LOW),
+        low_walls=frozenset(segments[True] - segments[False]),
     )
-    return Terrain(cols, rows, blocked, frozenset(segments)), problems
+    return terrain, problems
 
 
 def terrain_of(battle_map: BattleMap | None) -> Terrain:
@@ -128,6 +142,30 @@ class ObstacleMarks:
 def marks_of(terrain: Terrain) -> ObstacleMarks:
     blocked = "".join(grid_lines(terrain)) if terrain.blocked else ""
     return ObstacleMarks(blocked, ";".join(wall_lines(terrain)))
+
+
+def player_marks(terrain: Terrain, sight: Sight) -> ObstacleMarks:
+    """THE OWNER of what a player's page holds of the obstacles: one character per square of the
+    map, « ? » for every square out of sight, and the thin walls beside a square he sees. Low or
+    tall is not said. A map all seen without obstacle gives nothing, as `marks_of`."""
+
+    def square(cell: Cell) -> str:
+        if cell not in sight.lit:
+            return UNSEEN
+        return BLOCKED if cell in terrain.blocked else FREE
+
+    squares = "".join(
+        square((col, row)) for row in range(terrain.rows) for col in range(terrain.cols)
+    )
+    walls = frozenset(
+        (kind, line, at)
+        for kind, line, at in terrain.walls
+        if not sight.seen.isdisjoint(
+            ((line - 1, at), (line, at)) if kind == "v" else ((at, line - 1), (at, line))
+        )
+    )
+    shown = Terrain(terrain.cols, terrain.rows, walls=walls)
+    return ObstacleMarks(squares if squares.strip(FREE) else "", ";".join(wall_lines(shown)))
 
 
 def is_edited(battle_map: BattleMap) -> bool:
@@ -276,7 +314,10 @@ def import_obstacles(
             continue
         terrain, before = document.terrain, battle_map.obstacles or {}
         same = bool(before) and terrain_of(battle_map) == terrain
-        detail = f"({len(terrain.blocked)} blocked squares, {len(wall_lines(terrain))} walls)"
+        detail = (
+            f"({len(terrain.blocked)} blocked squares, {len(terrain.low)} of them low, "
+            f"{len(wall_lines(terrain))} walls)"
+        )
         if is_edited(battle_map) and not replace_edited:
             status = "unchanged" if same else "kept"
             if not same:

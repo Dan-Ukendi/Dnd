@@ -38,6 +38,12 @@
     <input type="hidden" name="valeur" value="{{ "0" if battle.moves_paused else "1" }}">
     <button type="submit" class="btn">{{ "Resume Player Moves" if battle.moves_paused else "Pause Player Moves" }}</button>
   </form>
+  <form method="post" action="/mj/combat/{{ battle.id }}/vision" class="inline-form battle-sight" role="group" aria-label="What players see">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <span class="battle-sight__label">Players see</span>
+    <button type="submit" class="btn" name="valeur" value="line" aria-pressed="{{ "true" if battle.sight == "line" else "false" }}" title="Each player sees what their character sees; the rest is dark">Line of Sight</button>
+    <button type="submit" class="btn" name="valeur" value="all" aria-pressed="{{ "true" if battle.sight == "all" else "false" }}" title="No dark: the whole map and everyone who is not hidden">Whole Map</button>
+  </form>
   <label class="battle-free" title="My moves are not counted against the token's movement"><input type="checkbox" data-battle-free autocomplete="off"> Free Move</label>
   {% endif %}
   {% if battle.ended_at %}
@@ -72,13 +78,13 @@
   </form>
   {% endfor %}
 </div>
-<div class="battle-dm" data-battle-dm data-move-url="/mj/combat/{{ battle.id }}/pions/" data-panel-url="/mj/combat/{{ battle.id }}/pions/" data-adder-url="/mj/combat/{{ battle.id }}/ennemis" data-square-m="{{ square_m }}" data-round="{{ battle.round_number }}" data-paused="{{ "1" if battle.moves_paused else "0" }}" data-obstacles="{{ obstacles.key }}">
+<div class="battle-dm" data-battle-dm data-move-url="/mj/combat/{{ battle.id }}/pions/" data-panel-url="/mj/combat/{{ battle.id }}/pions/" data-adder-url="/mj/combat/{{ battle.id }}/ennemis" data-square-m="{{ square_m }}" data-round="{{ battle.round_number }}" data-paused="{{ "1" if battle.moves_paused else "0" }}" data-sight="{{ battle.sight }}" data-obstacles="{{ obstacles.key }}">
   {% include "battle/_strip.html" %}
   {% if battle.map %}
   <div class="battle-map">
     <img src="/mj/combat/{{ battle.id }}/carte?v={{ battle.map.image_sha256[:12] }}" alt="Battle map" draggable="false">
     <div class="battle-grid" data-battle-grid data-cols="{{ battle.cols }}" data-rows="{{ battle.rows }}"{% if battle.map.grid_overlay %} data-grid-overlay{% endif %}{% if obstacles.blocked %} data-blocked="{{ obstacles.blocked }}"{% endif %}{% if obstacles.walls %} data-walls="{{ obstacles.walls }}"{% endif %}>
-      <svg class="battle-obstacles" data-obstacle-layer aria-hidden="true" hidden><path class="battle-obstacles__squares"/><path class="battle-obstacles__walls"/></svg>
+      {% include "battle/_obstacle_layer.html" %}
       <svg class="battle-route" data-battle-route aria-hidden="true" hidden><polyline class="battle-route__under"/><polyline class="battle-route__line"/></svg>
       {% for token in battle.tokens if token.placed and not token.defeated %}
       {{ tokens.disc(token, True) }}

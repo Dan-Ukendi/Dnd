@@ -1,7 +1,8 @@
 """Battles: the DM's board, tokens, enemies, maps and pictures; the player's map and move.
 
 Thin handlers over `app/services/battle/`. What a player receives is decided there
-(`battles.visible_tokens`, `battles.player_mark`, `battle_icons.player_icons`), never here.
+(`battles.player_sight`, `battles.visible_tokens`, `battles.player_mark`, `obstacles.player_marks`,
+`movement.player_sides`, `battle_icons.player_icons`), never here.
 """
 
 import hashlib
@@ -15,6 +16,7 @@ from sqlalchemy import select
 
 from app.deps import CurrentDm, CurrentPlayer, DbSession
 from app.models import (
+    SIGHT_MODES,
     Battle,
     BattleMap,
     BattleToken,
@@ -27,17 +29,15 @@ from app.models import (
 from app.services.battle import battle_icons as icons
 from app.services.battle import battle_maps as maps
 from app.services.battle import battle_monsters as enemies
-from app.services.battle import movement, obstacles
+from app.services.battle import movement, obstacles, sight_picture
 from app.services.battle.battle_icons import run_icon_job
 from app.services.battle.battle_maps import MapOptions, MapRequest, run_map_job
 from app.services.battle.battles import (
     MAX_ENEMIES_PER_COLOR,
     BattleError,
-    Window,
     active_battle,
     add_guest,
     create_battle,
-    crop_image,
     default_battle_name,
     end_battle,
     enemies_of_types,
@@ -45,8 +45,8 @@ from app.services.battle.battles import (
     list_maps,
     missing_characters,
     player_mark,
+    player_sight,
     player_token,
-    player_window,
     resume_battle,
     visible_tokens,
 )
@@ -84,7 +84,8 @@ MOVE_ERROR_MESSAGES = {
     "occupied": "That square is occupied.",
     "blocked": "That square is blocked.",
     "no_route": "No way there from here, as far as you can see.",
-    "outside": "Pick a square of the map in view.",
+    "outside": "Pick a square of the map.",
+    "unseen": "You cannot see that square: get closer first.",
     "not_placed": "Your character is not on the map.",
     "nothing_to_undo": "Nothing to undo.",
     "not_yours": "The DM moved your character: nothing to undo.",
@@ -651,6 +652,55 @@ def dm_pause_players(
     return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
 
 
+@dm_router.post("/{battle_id}/vision")
+def dm_players_sight(
+    battle_id: int,
+    valeur: Annotated[str, Form(max_length=5)],  # line | all
+    db: DbSession,
+    dm: CurrentDm,
+) -> Response:
+    """What the players of this battle see: their line of sight, or the whole map."""
+    battle = _battle(db, battle_id)
+    if valeur not in SIGHT_MODES:
+        raise HTTPException(status_code=422)
+    movement.set_sight(db, battle, valeur)
+    db.commit()
+    return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
+
+
+def _character_token(db: DbSession, battle_id: int, token_id: int) -> BattleToken:
+    token = _token(db, battle_id, token_id)
+    if token.character_id is None:
+        raise HTTPException(status_code=404)
+    return token
+
+
+@dm_router.get("/{battle_id}/pions/{token_id}/vue")
+def dm_see_as(
+    request: Request, battle_id: int, token_id: int, db: DbSession, dm: CurrentDm
+) -> Response:
+    """« See as »: exactly what that character's player gets, read-only."""
+    token = _character_token(db, battle_id, token_id)
+    context = player_view_of(db, token, base=f"/mj/combat/{battle_id}/pions/{token_id}/vue")
+    if context["sight"] is None:
+        flash(request, f"{token.label} is not on the map yet.", "error")
+        return RedirectResponse(f"/mj/combat/{battle_id}?pion={token_id}", status_code=303)
+    # The same pictures, by the DM's address.
+    shown = {
+        other: (f"/mj/combat/icones/{ref.icon_id}?v={ref.version}", ref.shape)
+        for other, ref in icons.icons_of(db, token.battle).items()
+        if other in context["icons"]
+    }
+    return render(request, "battle/preview.html", {**context, "icons": shown, "preview": True})
+
+
+@dm_router.get("/{battle_id}/pions/{token_id}/vue/carte")
+def dm_see_as_map(
+    request: Request, battle_id: int, token_id: int, db: DbSession, dm: CurrentDm, vue: str = ""
+) -> Response:
+    return _sight_image(request, _character_token(db, battle_id, token_id), vue)
+
+
 @dm_router.get("/{battle_id}/carte")
 def dm_battle_map(request: Request, battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
     battle_map = _battle(db, battle_id).map
@@ -1106,89 +1156,93 @@ def dm_resume_battle(battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
     return RedirectResponse(f"/mj/combat/{battle_id}", status_code=303)
 
 
+# --- The player's map ---------------------------------------------------------------------------
+
+
 def _player_view(db: DbSession, player: User) -> dict[str, object]:
     token = player_token(db, player)
     if token is None:
-        return {"token": None, "view_key": _player_view_key(None, None, None, [], {}, None, {}, "")}
+        return {"token": None, "sight": None, "view_key": _digest("none")}
+    return player_view_of(db, token, base="/joueur/combat")
+
+
+def player_view_of(db: DbSession, token: BattleToken, *, base: str) -> dict[str, object]:
+    """Everything the player of `token` gets of the battle. All of it comes from his sight: what is
+    out of it, or hidden, changes no byte and no key."""
     battle = token.battle
-    window = player_window(battle, token)
-    tokens = visible_tokens(battle, window) if window is not None else []
-    sides = movement.sides_of(battle)
-    pictures = icons.player_icons(db, battle, tokens)
-    move = movement.player_move_view(db, battle, token) if window is not None else None
-    marks = None
-    if window is not None:  # the squares in view and no other
-        terrain = obstacles.terrain_of(battle.map)
-        marks = obstacles.marks_of(terrain.crop(window.col, window.row, window.cols, window.rows))
+    sight = player_sight(battle, token)
+    if sight is None:
+        view_key = _digest((battle.id, token.id))
+        return {"token": token, "battle": battle, "sight": None, "view_key": view_key}
+    tokens = visible_tokens(battle, sight, token)
+    sides = movement.player_sides(token, tokens, sight)
+    pictures = {
+        token_id: (f"/joueur/combat/icones/{token_id}?v={icon.version}", icon.shape)
+        for token_id, icon in icons.player_icons(db, battle, tokens).items()
+    }
+    move = movement.player_move_view(db, battle, token)
+    marks = obstacles.player_marks(obstacles.terrain_of(battle.map), sight)
+    ground = battle.map.image_sha256 if battle.map else ""
+    parts = (
+        battle.id,
+        token.id,
+        sight.key,
+        ground,
+        battle.map.grid_overlay if battle.map else None,
+        tuple(
+            (
+                other.id,
+                player_mark(other),
+                other.label if other.character_id is not None else "",
+                other.character_id,
+                other.color,
+                other.size,
+                other.col,
+                other.row,
+                sides[other.id],
+                other.defeated,
+                pictures.get(other.id),
+            )
+            for other in tokens
+        ),
+        move.key,
+        marks.key,
+    )
     return {
         "token": token,
         "battle": battle,
-        "window": window,
+        "sight": sight,
         "tokens": tokens,
         "icons": pictures,
-        "sides": {other.id: sides[other.id] for other in tokens},
+        "sides": sides,
         "move": move,
         "obstacles": marks,
-        "map_edges": _map_edges(battle, window) if window is not None else "",
+        "picture_url": f"{base}/carte?vue={sight.key}&v={ground[:12]}",
         "square_m": SQUARE_M,
-        "view_key": _player_view_key(
-            battle, token, window, tokens, sides, move, pictures, marks.key if marks else ""
-        ),
+        "view_key": _digest(parts),
     }
 
 
-def _map_edges(battle: Battle, window: Window) -> str:
-    """Which sides of the player's window are the real edge of the map (`n`, `e`, `s`, `w`)."""
-    sides = {
-        "n": window.row == 0,
-        "e": window.col + window.cols == battle.cols,
-        "s": window.row + window.rows == battle.rows,
-        "w": window.col == 0,
-    }
-    return "".join(side for side, at_edge in sides.items() if at_edge)
-
-
-def _player_view_key(
-    battle: Battle | None,
-    token: BattleToken | None,
-    window: Window | None,
-    tokens: list[BattleToken],
-    sides: dict[int, str],
-    move: movement.PlayerMoveView | None,
-    pictures: dict[int, icons.PlayerIcon],
-    obstacles_key: str,
-) -> str:
-    """Digest of everything the player's map shows (window, picture, grid, obstacles and tokens in
-    view with their icons, the movement of the player's own token)."""
-    parts: tuple[object, ...] = ("none",)
-    if battle is not None and token is not None:
-        parts = (
-            battle.id,
-            token.id,
-            window.key if window else None,
-            battle.map.image_sha256 if battle.map else None,
-            battle.map.grid_overlay if battle.map else None,
-            tuple(
-                (
-                    other.id,
-                    player_mark(other),
-                    other.label if other.character_id is not None else "",
-                    other.character_id,
-                    other.color,
-                    other.size,
-                    movement.squares_of(other.size),
-                    other.col,
-                    other.row,
-                    sides[other.id],
-                    other.defeated,
-                    pictures.get(other.id),
-                )
-                for other in tokens
-            ),
-            move.key if move is not None else None,
-            obstacles_key,
-        )
+def _digest(parts: object) -> str:
+    """`parts` holds plain values only."""
     return hashlib.sha256(repr(parts).encode("utf-8")).hexdigest()[:16]
+
+
+def _sight_image(request: Request, token: BattleToken, key: str) -> Response:
+    """The map as the player of `token` sees it NOW: any other sight, even one he had a minute ago,
+    answers 404."""
+    battle = token.battle
+    sight = player_sight(battle, token)
+    if sight is None or sight.key != key or battle.map is None or not maps.is_ready(battle.map):
+        raise HTTPException(status_code=404)
+    etag = f'"{battle.map.image_sha256[:16]}-{sight.key}"'
+    if request.headers.get("if-none-match") == etag:
+        return _image_response(request, b"", sight_picture.MEDIA_TYPE, etag)
+    try:
+        data = sight_picture.player_picture(battle, sight)
+    except BattleError as exc:
+        raise HTTPException(status_code=404) from exc
+    return _image_response(request, data, sight_picture.MEDIA_TYPE, etag)
 
 
 @player_router.get("")
@@ -1208,11 +1262,11 @@ def player_battle(request: Request, db: DbSession, player: CurrentPlayer) -> Res
 def player_battle_view(
     request: Request, db: DbSession, player: CurrentPlayer, vue: str = ""
 ) -> Response:
-    """The map's poll: 204 (nothing swapped) while the window and the tokens are unchanged."""
+    """The map's poll: 204 (nothing swapped) while nothing in sight changed."""
     context = _player_view(db, player)
     if vue and vue == context["view_key"]:
         return Response(status_code=204)
-    return render(request, "battle/_player_view.html", context)
+    return render(request, "battle/_player_update.html", context)
 
 
 def _player_action(
@@ -1228,7 +1282,7 @@ def _player_action(
         db.rollback()
         message = {"text": MOVE_ERROR_MESSAGES[exc.code], "kind": "error"}
         headers["HX-Trigger"] = json.dumps({"play-message": message})
-    return render(request, "battle/_player_view.html", _player_view(db, player), headers=headers)
+    return render(request, "battle/_player_update.html", _player_view(db, player), headers=headers)
 
 
 @player_router.post("/deplacement")
@@ -1240,10 +1294,10 @@ def player_move_token(
     row: Annotated[int, Form()],
     de_col: Annotated[int, Form()],
     de_row: Annotated[int, Form()],
-    fenetre: Annotated[str, Form(max_length=40)],
+    vision: Annotated[str, Form(max_length=40)],
     double: Annotated[str, Form(max_length=5)] = "",
 ) -> Response:
-    """One leg of the player's own token; every cell is relative to the window they see."""
+    """One leg of the player's own token; `vision` = the key of the sight their page shows."""
     return _player_action(
         request,
         db,
@@ -1253,7 +1307,7 @@ def player_move_token(
             player,
             col=col,
             row=row,
-            window_key=fenetre,
+            vision=vision,
             from_col=de_col,
             from_row=de_row,
             double=double == "1",
@@ -1303,13 +1357,9 @@ def player_icon_image(
 
 @player_router.get("/carte")
 def player_battle_map(
-    request: Request, fenetre: str, db: DbSession, player: CurrentPlayer
+    request: Request, db: DbSession, player: CurrentPlayer, vue: str = ""
 ) -> Response:
     token = player_token(db, player)
-    window = player_window(token.battle, token) if token is not None else None
-    if token is None or window is None or window.key != fenetre or token.battle.map is None:
+    if token is None:
         raise HTTPException(status_code=404)
-    etag = f'"{token.battle.map.image_sha256}-{window.key}"'
-    if request.headers.get("if-none-match") == etag:
-        return _image_response(request, b"", "image/webp", etag)
-    return _image_response(request, crop_image(token.battle, window), "image/webp", etag)
+    return _sight_image(request, token, vue)

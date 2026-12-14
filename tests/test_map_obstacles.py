@@ -2,6 +2,7 @@
 editor, what a player receives. Every map, file and creature is invented."""
 
 import re
+from collections.abc import Collection
 from pathlib import Path
 
 import pytest
@@ -27,12 +28,17 @@ TAKEN = "That square is occupied."
 
 
 def _block(
-    db: Session, battle_map: BattleMap, *cells: tuple[int, int], walls: tuple[str, ...] = ()
+    db: Session,
+    battle_map: BattleMap,
+    *cells: tuple[int, int],
+    low: Collection[tuple[int, int]] = (),
+    walls: tuple[str, ...] = (),
 ) -> None:
     terrain, problems = obstacles.parse(["." * COLS] * ROWS, walls, COLS, ROWS)
     assert problems == []
+    squares = Terrain(COLS, ROWS, blocked=frozenset((*cells, *low)), low=frozenset(low))
     battle_map.obstacles = {
-        "grid": obstacles.grid_lines(Terrain(COLS, ROWS, frozenset(cells))),
+        "grid": obstacles.grid_lines(squares),
         "walls": obstacles.wall_lines(terrain),
     }
     db.commit()
@@ -40,7 +46,7 @@ def _block(
 
 @pytest.fixture
 def phone(client: TestClient, db: Session, fight: Battle) -> Phone:
-    """Zilvra at (10, 10), 9 m of movement, round 1; her window is 2-4-16-12."""
+    """Zilvra at (10, 10), 9 m of movement, round 1."""
     place(db, fight, {"Zilvra": (10, 10)})
     _round(db, fight)
     login(client, "alice")
@@ -63,7 +69,7 @@ def test_no_diagonal(db: Session, fight: Battle, phone: Phone) -> None:
 def test_a_cart_makes_the_way_longer(
     db: Session, fight: Battle, battle_map: BattleMap, phone: Phone
 ) -> None:
-    _block(db, battle_map, (11, 9), (11, 10), (12, 9), (12, 10))
+    _block(db, battle_map, low=[(11, 9), (11, 10), (12, 9), (12, 10)])
     phone.open()
     assert phone.step(1, 0) == BLOCKED
     assert phone.step(3, 0) == ""
@@ -74,11 +80,11 @@ def test_a_cart_makes_the_way_longer(
 def test_a_thin_wall_and_its_door(
     db: Session, fight: Battle, battle_map: BattleMap, phone: Phone
 ) -> None:
-    _block(db, battle_map, walls=("v 11 0-11", f"v 11 13-{ROWS - 1}"))
+    _block(db, battle_map, walls=("v 11 0-11 low", f"v 11 13-{ROWS - 1} low"))
     phone.open()
     assert phone.step(1, 0) == ""  # 2 down to the door on row 12, through, 2 up
     assert _spent(db, fight) == 25
-    _block(db, battle_map, walls=(f"v 12 0-{ROWS - 1}",))
+    _block(db, battle_map, walls=(f"v 12 0-{ROWS - 1} low",))
     phone.open()
     assert phone.step(1, 0) == NO_WAY
     movement.dm_give_back(db, _token(db, fight, "Zilvra"))
@@ -148,7 +154,7 @@ def test_hidden_or_unseen_creatures_change_nothing(
     alone = phone.client.get("/joueur/combat/vue").text
     _token(db, fight, "Troll").hidden = True
     db.commit()
-    place(db, fight, {"Troll": (11, 10), "Gobelin 1": (25, 10)})
+    place(db, fight, {"Troll": (11, 10), "Gobelin 1": (25, 2)})
     assert phone.client.get("/joueur/combat/vue").text == alone
     assert phone.step(2, 0) == ""  # through the only gap, where the hidden troll stands
     assert _spent(db, fight) == 10
@@ -169,32 +175,37 @@ def test_the_dm_moving_a_character_past_a_hidden_enemy(db: Session, fight: Battl
     assert _spent(db, fight) == 10
 
 
-def test_the_window_is_all_a_player_gets(
+def test_a_player_gets_the_squares_in_sight_only(
     db: Session, fight: Battle, battle_map: BattleMap, phone: Phone
 ) -> None:
-    """Window 2-4-16-12: columns 2 to 17, rows 4 to 15."""
-    _block(db, battle_map, (2, 4), (17, 15), walls=("v 5 0-20", "h 20 0-9"))
+    """A wall from top to bottom right of column 13."""
+    wall = f"v 14 0-{ROWS - 1}"
+    _block(db, battle_map, (2, 4), walls=(wall, "h 20 0-9"))
     phone.open()
     blocked = re.search(r'data-blocked="([^"]*)"', phone.html).group(1)
-    assert len(blocked) == 16 * 12
-    assert [i for i, square in enumerate(blocked) if square == "#"] == [0, 16 * 12 - 1]
-    assert 'data-walls="v 3 0-11"' in phone.html
+    assert len(blocked) == COLS * ROWS and set(blocked) == {".", "#", "?"}
+    assert blocked[4 * COLS + 2] == "#" and blocked[4 * COLS + 14] == "?"
+    assert f'data-walls="h 20 0-9;v 14 0-{ROWS - 1}"' in phone.html
     poll = re.search(r'hx-get="(/joueur/combat/vue\?vue=[^"]+)"', phone.html).group(1)
     assert phone.client.get(poll, headers=HTMX).status_code == 204
     view = phone.client.get("/joueur/combat/vue").text
-    # what lies outside: not sent, and not even a reason to swap
-    _block(db, battle_map, (2, 4), (17, 15), (30, 2), (18, 10), walls=("v 5 0-20", "v 18 4-15"))
+    # what lies in the dark: not sent, and not even a reason to swap
+    _block(db, battle_map, (2, 4), (30, 2), (18, 10), walls=(wall, "h 20 0-9", "v 20 4-15"))
     assert phone.client.get(poll, headers=HTMX).status_code == 204
     assert phone.client.get("/joueur/combat/vue").text == view
-    _block(db, battle_map, (3, 4))
+    _block(db, battle_map, (3, 4), walls=(wall, "h 20 0-9"))
     assert phone.client.get(poll, headers=HTMX).status_code == 200
 
 
-def test_a_way_round_outside_the_view_is_not_used(
+def test_a_way_through_the_dark_is_not_used(
     db: Session, fight: Battle, battle_map: BattleMap, phone: Phone
 ) -> None:
-    _sheet(db, _token(db, fight, "Zilvra").character_id, "200 ft.")
-    _block(db, battle_map, *[(11, row) for row in range(4, 16)])  # free above and below the view
+    """She sees the other room over a low window; the way round to it is out of sight."""
+    _sheet(db, _token(db, fight, "Zilvra").character_id, "400 ft.")
+    side_wall = [(11, row) for row in range(ROWS) if row not in (10, 22)]
+    _block(db, battle_map, *side_wall, low=[(11, 10)], walls=("h 20 1-10",))
+    zilvra = _token(db, fight, "Zilvra")
+    assert (12, 10) in movement.routes_of(fight, zilvra, []).costs
     phone.open()
     assert phone.step(2, 0) == NO_WAY
 
@@ -204,15 +215,14 @@ def test_a_big_character_needs_its_whole_footprint(
 ) -> None:
     _token(db, fight, "Zilvra").size = "large"
     db.commit()
-    _block(db, battle_map, *[(13, row) for row in range(ROWS) if row != 10])
+    _block(db, battle_map, low=[(13, row) for row in range(ROWS) if row != 10])
     phone.open()
     assert phone.step(2, 0) == BLOCKED
     assert phone.step(4, 0) == NO_WAY  # a gap one square wide
-    _block(db, battle_map, *[(13, row) for row in range(ROWS) if row not in (10, 11)])
+    _block(db, battle_map, low=[(13, row) for row in range(ROWS) if row not in (10, 11)])
     phone.open()
     assert phone.step(4, 0) == "" and _spent(db, fight) == 20
-    assert phone.data("window") == "6-4-16-12"
-    assert phone.step(7, 0) == "Pick a square of the map in view."  # half of it out of view
+    assert phone.step(COLS - 15, 0) == "Pick a square of the map."  # half of it off the map
 
 
 def test_a_map_without_obstacles_or_of_another_size_is_open(
@@ -388,6 +398,48 @@ def test_import_is_idempotent_and_keeps_the_dms_drawing(
     db.expire_all()
     assert obstacles.terrain_of(battle_map).blocked == {(0, 0)}
     assert not obstacles.is_edited(battle_map)
+
+
+def test_low_obstacles_are_written_and_read(
+    db: Session,
+    battle_map: BattleMap,
+    dm: TestClient,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture,
+) -> None:
+    """« o » and « low »: they stop feet, not eyes. From a file and from the editor."""
+    low_wall = "v 5 2-3 low"
+    grid = ["." * COLS for _ in range(ROWS)]
+    grid[1] = "#o" + "." * (COLS - 2)
+    terrain, problems = obstacles.parse(grid, ["h 4 0-2", low_wall, "h 4 1-1 low"], COLS, ROWS)
+    assert problems == []
+    assert terrain.blocked == {(0, 1), (1, 1)} and terrain.low == {(1, 1)}
+    assert terrain.low_walls == {("v", 5, 2), ("v", 5, 3)}  # drawn twice: the tall one wins
+    assert len(terrain.walls) == 5
+    assert obstacles.grid_lines(terrain) == grid
+    assert sorted(obstacles.wall_lines(terrain)) == ["h 4 0-2", low_wall]
+
+    url = f"/mj/combat/cartes/{battle_map.id}"
+    drawing = {"grille": "\n".join(grid), "murs": "h 4 0-2;v 5 2-3 low"}
+    assert post_form(dm, f"{url}/obstacles", drawing).status_code == 303
+    db.expire_all()
+    assert obstacles.terrain_of(battle_map) == terrain
+    page = dm.get(url).text
+    assert "data-obstacle-low" in page and "Low (see over)" in page
+    battle_map.obstacles = None
+    db.commit()
+
+    path = _file(tmp_path, "a.toml")
+    assert _import(tmp_path) == 0
+    text = path.read_text(encoding="utf-8")
+    assert "#" in text
+    path.write_text(text.replace("#", "o", 1), encoding="utf-8")
+    capsys.readouterr()
+    assert _import(tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "1 updated" in out and "1 of them low" in out
+    db.expire_all()
+    assert obstacles.terrain_of(battle_map).low == {(0, 0)}
 
 
 def test_the_map_of_a_file(db: Session, battle_map: BattleMap, tmp_path: Path) -> None:

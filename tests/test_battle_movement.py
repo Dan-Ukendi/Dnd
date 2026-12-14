@@ -6,6 +6,7 @@ Monster Speed lines and names are INVENTED (same shapes as the printed ones).
 import json
 import re
 from dataclasses import dataclass
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -25,7 +26,7 @@ from app.models import (
 )
 from app.services.battle import battle_monsters as enemies
 from app.services.battle import movement
-from app.services.battle.battles import active_battle, create_battle
+from app.services.battle.battles import active_battle, create_battle, player_sight
 from app.services.battle.movement import MoveError, TokenSpeeds
 from tests.factories import bare_numbers, csrf_token, login, make_character, make_user
 from tests.test_battles import COLS, ROWS, battle, battle_map, place, post_form, tokens
@@ -33,6 +34,7 @@ from tests.test_battles import COLS, ROWS, battle, battle_map, place, post_form,
 __all__ = ["battle", "battle_map"]  # fixtures of test_battles
 
 HTMX = {"HX-Request": "true"}
+UNSEEN = "You cannot see that square: get closer first."
 
 
 def _sheet(db: Session, character_id: int, speed: str) -> None:
@@ -71,6 +73,13 @@ def _token(db: Session, fight: Battle, label: str) -> BattleToken:
 def _cell(db: Session, fight: Battle, label: str) -> tuple[int | None, int | None]:
     token = _token(db, fight, label)
     return token.col, token.row
+
+
+def _wall(db: Session, fight: Battle, line: int) -> None:
+    """A tall thin wall from top to bottom, left of that column."""
+    assert fight.map is not None
+    fight.map.obstacles = {"grid": ["." * COLS] * ROWS, "walls": [f"v {line} 0-{ROWS - 1}"]}
+    db.commit()
 
 
 def _round(db: Session, fight: Battle, number: int = 1) -> None:
@@ -225,7 +234,7 @@ class Phone:
         return {
             "de_col": self.data("self-col") or "",
             "de_row": self.data("self-row") or "",
-            "fenetre": self.data("window") or "",
+            "vision": self.data("vision") or "",
         }
 
     def post(self, path: str, **data: str) -> str:
@@ -310,10 +319,10 @@ def test_difficult_terrain_costs_double(db: Session, fight: Battle, phone: Phone
 def test_occupied_own_and_outside_squares(db: Session, fight: Battle, phone: Phone) -> None:
     place(db, fight, {"Troll": (12, 10)})
     phone.open()
-    outside = "Pick a square of the map in view."
+    outside = "Pick a square of the map."
     assert phone.step(2, 0) == "That square is occupied."
     assert phone.step(0, 0) == outside
-    for col, row in ((-1, 0), (16, 0), (0, 12), (99999999999, 0)):
+    for col, row in ((-1, 0), (COLS, 0), (0, ROWS), (99999999999, 0)):
         assert phone.post("deplacement", **phone.view(), col=str(col), row=str(row)) == outside
     assert _cell(db, fight, "Zilvra") == (10, 10)
     bad = phone.client.post(
@@ -337,7 +346,7 @@ def test_a_large_token_blocks_all_its_squares(db: Session, fight: Battle, phone:
 
 def test_a_stale_view_never_moves(db: Session, fight: Battle, phone: Phone) -> None:
     stale = "The map changed. Look again and retry."
-    assert phone.step(1, 0, fenetre="0-0-16-12") == stale
+    assert phone.step(1, 0, vision="0" * 16) == stale
     place(db, fight, {"Zilvra": (12, 10)})  # the DM dragged the token meanwhile
     assert phone.step(1, 0) == stale
     assert _cell(db, fight, "Zilvra") == (12, 10)
@@ -398,9 +407,7 @@ def test_player_chooses_among_several_speeds(db: Session, fight: Battle, phone: 
     assert "up to 18 m per move" in phone.html and phone.data("move-left") == "12"
 
 
-def test_the_window_follows_and_the_poll_says_when_to_swap(
-    db: Session, fight: Battle, phone: Phone
-) -> None:
+def test_the_poll_says_when_to_swap(db: Session, fight: Battle, phone: Phone) -> None:
     def poll() -> int:
         url = re.search(r'hx-get="(/joueur/combat/vue\?vue=[^"]+)"', phone.html).group(1)
         answer = phone.client.get(url, headers=HTMX)
@@ -408,12 +415,10 @@ def test_the_window_follows_and_the_poll_says_when_to_swap(
             phone.html = answer.text
         return answer.status_code
 
-    assert phone.data("window") == "2-4-16-12" and phone.data("map-edge") == ""
     _round(db, fight)
     assert poll() == 200 and poll() == 204
     assert phone.step(5, 0) == ""
-    assert phone.data("window") == "7-4-16-12"
-    assert poll() == 204
+    assert phone.data("self-col") == "15" and poll() == 204
     movement.dm_give_back(db, _token(db, fight, "Zilvra"))
     db.commit()
     assert poll() == 200 and "9 m left of 9 m" in phone.html
@@ -424,7 +429,7 @@ def test_the_window_follows_and_the_poll_says_when_to_swap(
     db.commit()
     assert poll() == 200 and "paused" in phone.html
     place(db, fight, {"Zilvra": (31, 0)})
-    assert poll() == 200 and phone.data("map-edge") == "ne"
+    assert poll() == 200 and phone.data("self-row") == "0"
 
 
 def test_nothing_about_hidden_or_other_tokens_leaks(
@@ -432,6 +437,7 @@ def test_nothing_about_hidden_or_other_tokens_leaks(
 ) -> None:
     found = tokens(db, fight)
     _monster_for(db, found["Troll"], "35 ft., Fly 75 ft.")
+    _wall(db, fight, 22)
     place(db, fight, {"Troll": (12, 10), "Gobelin 1": (25, 22)})
     _round(db, fight)
     movement.dm_move(db, _token(db, fight, "Troll"), 13, 10)
@@ -442,6 +448,7 @@ def test_nothing_about_hidden_or_other_tokens_leaks(
     def check(html: str) -> None:
         assert "Troll" not in html and "Gobelin" not in html and "Bog Stalker" not in html
         assert f'data-battle-token="{hidden}"' not in html
+        assert f"/{hidden}" not in html
         assert "10.5 m" not in html and "22.5 m" not in html
         for tag in re.findall(r"<span[^>]*data-battle-token[^>]*>", html):
             assert "data-move" not in tag and "readout" not in tag
@@ -450,38 +457,34 @@ def test_nothing_about_hidden_or_other_tokens_leaks(
     check(phone.html)
     assert phone.step(3, 0) == "That square is occupied."
     check(phone.html)
-    # A square of the map outside the window is refused like any other, occupied or not.
+    # Every square out of sight is refused with the same words, occupied or not.
     for col, row in ((25, 22), (26, 22)):
-        left, top = (int(part) for part in phone.view()["fenetre"].split("-")[:2])
-        target = {"col": str(col - left), "row": str(row - top)}
-        answer = phone.post("deplacement", **phone.view(), **target)
-        assert answer == "Pick a square of the map in view."
+        answer = phone.post("deplacement", **phone.view(), col=str(col), row=str(row))
+        assert answer == UNSEEN
     check(phone.html)
 
 
-def test_a_big_token_whose_corner_is_out_of_view_never_blocks(
+def test_a_big_token_is_shown_by_any_of_its_squares(
     db: Session, fight: Battle, phone: Phone
 ) -> None:
-    """The player does not see it (its anchor is outside the window): no refusal, no hint."""
-    troll = _token(db, fight, "Troll")
-    troll.size = "large"
-    db.commit()
-    place(db, fight, {"Zilvra": (7, 10), "Troll": (1, 10)})
+    """One square in sight shows the whole creature; none, and it neither shows nor blocks."""
+    _wall(db, fight, 12)
+    _token(db, fight, "Troll").size = "large"
+    place(db, fight, {"Troll": (13, 10)})
     phone.open()
-    assert phone.data("window") == "0-4-16-12" and 'data-squares="2"' in phone.html
-    place(db, fight, {"Zilvra": (10, 10)})
-    _sheet(db, _token(db, fight, "Zilvra").character_id, "40 ft.")
-    db.commit()
+    assert 'data-squares="2"' not in phone.html
+    assert phone.step(3, 0) == UNSEEN
+    place(db, fight, {"Troll": (11, 10)})  # half of it on this side of the wall
     phone.open()
-    assert phone.data("window") == "2-4-16-12" and 'data-squares="2"' not in phone.html
-    assert phone.step(-8, 0) == ""  # square (2, 10), under the big token nobody saw
+    assert 'data-squares="2"' in phone.html
+    assert phone.step(1, 0) == "That square is occupied."
 
 
 def test_player_move_guards(
     client: TestClient, other_client: TestClient, db: Session, fight: Battle, phone: Phone
 ) -> None:
     paths = ["deplacement", "deplacement/annuler", "foncer", "vitesse"]
-    data = {"col": "1", "row": "1", "de_col": "8", "de_row": "6", "fenetre": "2-4-16-12"}
+    data = {"col": "1", "row": "1", "de_col": "8", "de_row": "6", "vision": "0" * 16}
     for path in paths:
         assert client.post(f"/joueur/combat/{path}", data=data).status_code == 403
     visitor = {**data, "csrf_token": csrf_token(other_client, "/connexion/mj")}
@@ -504,11 +507,11 @@ def test_player_without_token_on_the_map(db: Session, fight: Battle, phone: Phon
     db.commit()
     for path in ("deplacement/annuler", "foncer", "vitesse"):
         assert phone.post(path) == "Your character is not on the map."
-    assert "not on the map yet" in phone.html and "data-window" not in phone.html
+    assert "not on the map yet" in phone.html and "data-vision" not in phone.html
     fight.ended_at = fight.started_at
     db.commit()
     assert phone.post("foncer") == "Your character is not on the map."
-    assert "No battle is running" in phone.html
+    assert "No battle is running" in phone.html and "data-picture" not in phone.html
 
 
 def test_player_page_markup(db: Session, fight: Battle, phone: Phone) -> None:
@@ -815,7 +818,7 @@ def test_a_hidden_enemy_never_turns_a_character(
 def test_a_side_that_changes_reaches_both_polls(
     client: TestClient, other_client: TestClient, db: Session, fight: Battle
 ) -> None:
-    """Another token moves outside the player's window: only a side differs."""
+    """A foe far away moves: only a side near the player differs."""
     login(client, "maitre")
     login(other_client, "alice")
     place(db, fight, {"Zilvra": (0, 0)})
@@ -962,7 +965,10 @@ def test_dm_movement_guards(
 def test_a_move_decides_on_the_current_rows(db: Session, fight: Battle) -> None:
     """A session that read the battle earlier sees the other writer's result under the lock."""
     place(db, fight, {"Zilvra": (10, 10)})
-    move = {"col": 9, "row": 6, "window_key": "2-4-16-12", "from_col": 8, "from_row": 6}
+    move: dict[str, Any] = {"col": 11, "row": 10, "vision": "", "from_col": 10, "from_row": 10}
+    sight = player_sight(fight, _token(db, fight, "Zilvra"))
+    assert sight is not None
+    move["vision"] = sight.key
     with get_session_factory()() as late:
         player = late.query(User).filter(User.login == "alice").one()
         seen = active_battle(late)

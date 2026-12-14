@@ -15,9 +15,11 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import Battle, BattleMap, BattleToken, Character, User, utcnow
+from app.services.battle import battle_paths
+from app.services.battle.battle_paths import Cell
+from app.services.battle.obstacles import terrain_of
+from app.services.battle.sight import Sight, everything, sight_from
 
-PLAYER_WINDOW_SHARE = 0.5
-PLAYER_WINDOW_MIN = 5
 MAX_SOURCE_BYTES = 40 * 1024 * 1024
 MAP_LONG_SIDE = 2400
 MAP_QUALITY = 80
@@ -53,7 +55,8 @@ ENEMY_COLOR_BY_KEY = {color.key: color for color in ENEMY_COLORS}
 ENEMY_MARKS = {color.color: color.mark for color in ENEMY_COLORS}
 # Enemy colours of battles created before 2026-12-04 keep a letter too.
 ENEMY_MARKS |= {"#2f9e44": "D", "#7b2cbf": "E", "#e8590c": "G", "#1c7ed6": "B"}
-ENEMY_SIZES = ("tiny", "small", "medium", "large", "huge", "gargantuan")
+SQUARES_BY_SIZE = {"tiny": 1, "small": 1, "medium": 1, "large": 2, "huge": 3, "gargantuan": 4}
+ENEMY_SIZES = tuple(SQUARES_BY_SIZE)
 
 # Fixed colour of a played character, by lower-cased first name: nobody else ever gets it.
 PARTY_COLORS = {"zilvra": "#9a9a9a", "khaetar": "#c0392b", "lilith": "#d0bfff"}
@@ -108,26 +111,6 @@ LIBRARY = (
 
 class BattleError(ValueError):
     pass
-
-
-@dataclass(frozen=True)
-class Window:
-    col: int
-    row: int
-    cols: int
-    rows: int
-
-    @property
-    def key(self) -> str:
-        return f"{self.col}-{self.row}-{self.cols}-{self.rows}"
-
-    def contains(self, token: BattleToken) -> bool:
-        return (
-            token.col is not None
-            and token.row is not None
-            and self.col <= token.col < self.col + self.cols
-            and self.row <= token.row < self.row + self.rows
-        )
 
 
 @dataclass(frozen=True)
@@ -580,41 +563,36 @@ def player_token(db: Session, player: User) -> BattleToken | None:
     )
 
 
-def _window_side(cells: int) -> int:
-    return min(cells, max(PLAYER_WINDOW_MIN, round(cells * PLAYER_WINDOW_SHARE)))
+def squares_of(size: str) -> int:
+    """Squares per side of a token of that size."""
+    return SQUARES_BY_SIZE.get(size, 1)
 
 
-def window_at(battle: Battle, at_col: int, at_row: int) -> Window:
-    """What a player whose token stands on that square sees of the map."""
-    cols = _window_side(battle.cols)
-    rows = _window_side(battle.rows)
-    col = min(max(at_col - cols // 2, 0), battle.cols - cols)
-    row = min(max(at_row - rows // 2, 0), battle.rows - rows)
-    return Window(col, row, cols, rows)
+def footprint(token: BattleToken) -> set[Cell]:
+    """Squares the token occupies, from its `col` / `row` (top-left square); empty off the map."""
+    if token.col is None or token.row is None:
+        return set()
+    return battle_paths.squares_at((token.col, token.row), squares_of(token.size))
 
 
-def player_window(battle: Battle, token: BattleToken) -> Window | None:
-    if token.col is None or token.row is None or battle.map is None:
+def player_sight(battle: Battle, token: BattleToken) -> Sight | None:
+    """THE OWNER of what the player of `token` sees of the map: everything that reaches him comes
+    from it. None when his token is off the map."""
+    if not token.placed or battle.map is None:
         return None
-    return window_at(battle, token.col, token.row)
+    if battle.sight == "all":
+        return everything(battle.cols, battle.rows)
+    return sight_from(terrain_of(battle.map), frozenset(footprint(token)))
 
 
-def visible_tokens(battle: Battle, window: Window) -> list[BattleToken]:
-    """THE OWNER of what a player sees of the tokens, hence of what blocks them: their window,
-    without the tokens the DM hides. The view, its poll key, the occupied squares of a move and
-    the icons players get all come from here."""
-    return [token for token in battle.tokens if window.contains(token) and not token.hidden]
-
-
-def crop_image(battle: Battle, window: Window) -> bytes:
-    if battle.map is None:
-        raise BattleError("no map image")
-    with Image.open(io.BytesIO(battle.map.image)) as image:
-        width, height = image.size
-        box = (
-            round(window.col * width / battle.cols),
-            round(window.row * height / battle.rows),
-            round((window.col + window.cols) * width / battle.cols),
-            round((window.row + window.rows) * height / battle.rows),
-        )
-        return _webp(image.convert("RGB").crop(box), 82)
+def visible_tokens(battle: Battle, sight: Sight, viewer: BattleToken) -> list[BattleToken]:
+    """THE OWNER of what a player sees of the tokens, hence of what blocks them: their own, and
+    every other one, friend or enemy, with a square in sight, unless the DM hides it. The view, its
+    poll key, the sides, the occupied squares of a move and the pictures players get all come from
+    here."""
+    return [
+        token
+        for token in battle.tokens
+        if token.id == viewer.id
+        or (not token.hidden and not sight.seen.isdisjoint(footprint(token)))
+    ]

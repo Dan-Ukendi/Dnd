@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head %}
+{# The DM looks through a character's eyes: the same stage and the same token layer as the player's
+   page, made by the same function (`routes/battles.py::player_view_of`). Nothing can be done here. #}
+{% block title %}What {{ token.label }} sees{% endblock %}
+{% block content %}
+{{ page_head("What " ~ token.label ~ " sees", eyebrow=battle.name, lead="What this player gets of the map right now. Nothing can be moved here.") }}
+<div class="battle-actions">
+  <a class="btn" href="/mj/combat/{{ battle.id }}?pion={{ token.id }}">Back to the Board</a>
+  <a class="btn" href="/mj/combat/{{ battle.id }}/pions/{{ token.id }}/vue">Refresh</a>
+  {% if battle.sight == "all" %}<span class="pill pill--warn">Players see the whole map</span>{% endif %}
+</div>
+{% include "battle/_stage.html" %}
+{% endblock %}

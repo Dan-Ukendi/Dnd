@@ -237,13 +237,13 @@ def test_players_see_the_newest_active_battle(
     place(db, newer, {"Zilvra": (20, 20), "Dragon": (21, 21)})
     login(client, "alice")
     page = client.get("/joueur/combat").text
-    assert "Combat 2" in page and "fenetre=12-12-16-12" in page and "Enemy" in page
+    assert "Combat 2" in page and 'data-self-col="20"' in page and "Enemy" in page
     dm = other_client
     login(dm, "maitre")
     assert post_form(dm, f"/mj/combat/{newer.id}/terminer", {}).status_code == 303
     assert "Visible to Players" in dm.get(f"/mj/combat/{battle.id}").text
     page = client.get("/joueur/combat").text
-    assert "Combat 1" in page and "fenetre=0-0-16-12" in page
+    assert "Combat 1" in page and 'data-self-col="3"' in page
     assert post_form(dm, f"/mj/combat/{newer.id}/reprendre", {}).status_code == 303
     assert "Combat 2" in client.get("/joueur/combat").text
     post_form(dm, f"/mj/combat/{newer.id}/terminer", {})
@@ -333,13 +333,13 @@ def test_players_cannot_reach_the_dm_battle(
     assert troll.col is None
 
 
-def test_player_sees_only_the_cells_around_their_token(
+def test_a_map_without_obstacles_shows_everything(
     client: TestClient, db: Session, battle: Battle
 ) -> None:
     place(
         db,
         battle,
-        {"Zilvra": (10, 10), "Troll": (12, 13), "Gobelin 1": (14, 10), "Khaetar": (0, 0)},
+        {"Zilvra": (10, 10), "Troll": (12, 13), "Gobelin 1": (31, 23), "Khaetar": (0, 0)},
     )
     found = tokens(db, battle)
     login(client, "alice")
@@ -348,28 +348,21 @@ def test_player_sees_only_the_cells_around_their_token(
     assert page.status_code == 200
     assert 'hx-trigger="every 3s"' in page.text
     shown = set(map(int, re.findall(r'data-battle-token="(\d+)"', page.text)))
-    assert shown == {found["Zilvra"].id, found["Troll"].id, found["Gobelin 1"].id}
-    assert "fenetre=2-4-16-12" in page.text
-    assert 'data-col="10" data-row="9"' in page.text
-    assert "Troll" not in page.text and "Khaetar" not in page.text and "Forêt" not in page.text
+    assert shown == {found[label].id for label in ("Zilvra", "Troll", "Gobelin 1", "Khaetar")}
+    assert 'data-col="12" data-row="13"' in page.text
+    assert "Troll" not in page.text and "Forêt" not in page.text
     view = client.get("/joueur/combat/vue")
     assert view.status_code == 200 and "<html" not in view.text
-    image = client.get("/joueur/combat/carte", params={"fenetre": "2-4-16-12"})
-    assert image.status_code == 200 and image.headers["content-type"] == "image/webp"
-    with Image.open(io.BytesIO(image.content)) as cropped:
-        assert cropped.size == (16 * CELL, 12 * CELL)
-    assert client.get("/joueur/combat/carte", params={"fenetre": "0-0-16-12"}).status_code == 404
-
-
-def test_player_window_stays_inside_the_map(
-    client: TestClient, db: Session, battle: Battle
-) -> None:
-    place(db, battle, {"Khaetar": (0, 0), "Zilvra": (31, 23)})
-    login(client, "bob")
-    page = client.get("/joueur/combat").text
-    assert "fenetre=0-0-16-12" in page
-    assert 'data-col="0" data-row="0"' in page
-    assert "Zilvra" not in page
+    address = re.search(r'data-picture="([^"]+)"', view.text).group(1).replace("&amp;", "&")
+    image = client.get(address)
+    assert image.status_code == 200 and image.headers["content-type"] == "image/jpeg"
+    assert image.headers["cache-control"] == "private, max-age=3600"
+    with Image.open(io.BytesIO(image.content)) as picture:
+        assert picture.size == (COLS * CELL, ROWS * CELL)  # smaller than the limit: as stored
+    again = client.get(address, headers={"If-None-Match": image.headers["etag"]})
+    assert again.status_code == 304 and again.content == b""
+    for wrong in ("", "?vue=" + "0" * 16, "?fenetre=0-0-16-12"):
+        assert client.get(f"/joueur/combat/carte{wrong}").status_code == 404
 
 
 def test_unplaced_player_and_player_without_battle(
@@ -378,7 +371,7 @@ def test_unplaced_player_and_player_without_battle(
     login(client, "alice")
     page = client.get("/joueur/combat").text
     assert "not on the map yet" in page and "data-battle-token" not in page
-    assert client.get("/joueur/combat/carte", params={"fenetre": "0-0-16-12"}).status_code == 404
+    assert client.get("/joueur/combat/carte").status_code == 404
     make_user(db, "carl")
     login(other_client, "carl")
     assert "No Battle" in other_client.get("/joueur/combat").text
@@ -397,7 +390,7 @@ def test_player_view_works_in_passwordless_mode(
             "csrf_token": csrf_token(client, "/connexion/mj"),
         },
     )
-    assert "fenetre=0-0-16-12" in client.get("/joueur/combat").text
+    assert 'data-self-col="3"' in client.get("/joueur/combat").text
     assert client.get("/mj/combat").status_code == 404
 
 

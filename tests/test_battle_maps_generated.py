@@ -4,6 +4,7 @@ Never calls Google: fake sources only (and `no_google` in conftest for the real 
 """
 
 import io
+import re
 from datetime import timedelta
 
 import pytest
@@ -812,7 +813,7 @@ def test_library_is_still_reachable_and_has_no_second_grid(db: Session, client: 
     assert not db.get(BattleMap, library.id).grid_overlay
 
 
-def test_player_window_has_no_grid_unless_the_dm_shows_it_and_no_dm_data(
+def test_player_map_has_no_grid_unless_the_dm_shows_it_and_no_dm_data(
     db: Session, client: TestClient, other_client: TestClient
 ) -> None:
     w = _world(db)
@@ -826,13 +827,13 @@ def test_player_window_has_no_grid_unless_the_dm_shows_it_and_no_dm_data(
     login(client, "zilvra")
     for path in ("/joueur/combat", "/joueur/combat/vue"):
         view = client.get(path).text
-        assert 'data-cols="12" data-rows="8">' in view, path
+        assert 'data-cols="24" data-rows="16">' in view, path
         assert NOTE not in view and "Paint one battle map" not in view
         assert "/mj/combat" not in view and "the Grid" not in view
-    crop = client.get("/joueur/combat/carte?fenetre=0-0-12-8")
-    assert crop.status_code == 200 and crop.headers["content-type"] == "image/webp"
-    # the window is cut on whole squares: 12 x 8 squares of 64 px
-    assert _size(crop.content) == (768, 512)
+    address = re.search(r'data-picture="([^"]+)"', view).group(1).replace("&amp;", "&")
+    picture = client.get(address)
+    assert picture.status_code == 200 and picture.headers["content-type"] == "image/jpeg"
+    assert _size(picture.content) == (1536, 1024)  # the whole map, never enlarged
     # shown by the DM: the players see it too
     login(other_client, "maitre")
     _post(other_client, f"/mj/combat/cartes/{battle_map.id}/grille", {"valeur": "1"})
