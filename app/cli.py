@@ -40,6 +40,12 @@ from app.services.imports import (
 )
 from app.services.map_import import MapFileError, import_maps, load_map_file, map_files
 from app.services.monsters import import_monsters, monster_files
+from app.services.obstacles import (
+    ObstacleError,
+    import_obstacles,
+    load_obstacle_files,
+    obstacle_files,
+)
 from app.services.scene_import import SceneError, import_scenes, load_scene_file, scene_files
 from app.services.shops import ShopError, import_shops, load_shop_file, shop_files
 from app.services.structure_import import (
@@ -340,6 +346,13 @@ def _step_maps(db: Session, files: list[Path]) -> list[ImportLine]:
         raise _StepError(str(exc)) from exc
 
 
+def _step_obstacles(db: Session, files: list[Path]) -> list[ImportLine]:
+    try:
+        return import_obstacles(db, load_obstacle_files(files), dry_run=False)
+    except ObstacleError as exc:
+        raise _StepError(str(exc)) from exc
+
+
 def _step_shops(db: Session, files: list[Path]) -> list[ImportLine]:
     try:
         documents = [shop for path in files for shop in load_shop_file(path)]
@@ -369,6 +382,7 @@ IMPORT_ALL_STEPS: tuple[_Step, ...] = (
     _Step("lore", ("lore",), _step_lore),
     _Step("groups", ("people",), _step_groups),
     _Step("maps", ("maps",), _step_maps),
+    _Step("obstacles", ("battle-obstacles",), _step_obstacles),
     _Step("shops", ("shops",), _step_shops),
     _Step("dossiers", ("dossiers",), _step_dossiers, default=False),
     _Step("episodes", ("episodes",), _step_episodes),
@@ -486,6 +500,26 @@ def cmd_import_maps(args: argparse.Namespace) -> int:
     except MapFileError as exc:
         logger.error("%s", exc)
         return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
+def cmd_import_map_obstacles(args: argparse.Namespace) -> int:
+    files = obstacle_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .toml obstacle file found in %s", ", ".join(args.paths))
+        return 1
+    try:
+        documents = load_obstacle_files(files)
+        with get_session_factory()() as db:
+            lines = import_obstacles(
+                db, documents, dry_run=args.dry_run, replace_edited=args.replace_edited
+            )
+    except ObstacleError as exc:
+        logger.error("%s", exc)
+        return 1
+    status = _print_report(lines)
     if args.dry_run:
         print("Dry run: nothing was written")
     return status
@@ -725,6 +759,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     maps.set_defaults(handler=cmd_import_maps)
+
+    obstacles = commands.add_parser(
+        "import-map-obstacles", help="Import the obstacles of the battle maps (TOML files)"
+    )
+    obstacles.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    obstacles.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    obstacles.add_argument(
+        "--replace-edited",
+        action="store_true",
+        help="Also replace the obstacles the DM edited in the app",
+    )
+    obstacles.set_defaults(handler=cmd_import_map_obstacles)
 
     coverage = commands.add_parser(
         "scene-coverage", help="List the places, characters and occupants without scene data"

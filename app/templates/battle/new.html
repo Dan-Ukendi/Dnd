@@ -125,6 +125,7 @@
       <span class="battle-library__name">{{ item.name }}</span>
       <span class="muted">{{ item.cols }} × {{ item.rows }} squares</span>
     </a>
+    <a class="battle-library__more" href="/mj/combat/cartes/{{ item.id }}?obstacles=1" aria-label="{{ "Edit" if item.obstacles else "Add" }} obstacles: {{ item.name }}">{{ "Edit Obstacles" if item.obstacles else "Add Obstacles" }}</a>
   </li>
   {% endfor %}
 </ul>

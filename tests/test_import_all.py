@@ -168,6 +168,7 @@ def test_step_order_is_written_once() -> None:
         "lore",
         "groups",
         "maps",
+        "obstacles",
         "shops",
         "dossiers",
         "episodes",

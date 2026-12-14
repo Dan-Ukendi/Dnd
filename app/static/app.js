@@ -1176,35 +1176,247 @@ function metres(squares, root) {
   return `${Math.round(value * 10) / 10} m`;
 }
 
-function squaresBetween(from, to) {
-  return Math.max(Math.abs(to.col - from.col), Math.abs(to.row - from.row));
+// Side by side with nothing in the way: the DM's count when there is no route.
+function straightSquares(from, to) {
+  return Math.abs(to.col - from.col) + Math.abs(to.row - from.row);
 }
 
-// The reach of a token `squares` away from its cell: one rectangle (a diagonal costs the same as
-// a straight step), cut by the edges of the grid.
-function drawRange(grid, cell, squares) {
-  const range = grid.querySelector("[data-battle-range]");
-  if (!range) {
+// --- Routes: the twin of `app/services/battle_paths.py` (tests/test_battle_paths.py runs both) ---
+
+// What the map blocks: `blocked` per square, `right` / `below` = a thin wall on that side of the
+// square. `walls` is written « v 5 2-6;h 3 0-9 » (the form of `services/obstacles.py`).
+function parseTerrain(cols, rows, blockedText, wallsText) {
+  const size = cols * rows;
+  const terrain = {
+    cols,
+    rows,
+    blocked: new Uint8Array(size),
+    right: new Uint8Array(size),
+    below: new Uint8Array(size),
+  };
+  if (blockedText.length === size) {
+    for (let index = 0; index < size; index += 1) {
+      terrain.blocked[index] = blockedText[index] === "#" ? 1 : 0;
+    }
+  }
+  for (const [, kind, line, first, last] of wallsText.matchAll(/([vh]) (\d+) (\d+)-(\d+)/g)) {
+    for (let at = Number(first); at <= Number(last); at += 1) {
+      if (kind === "v") {
+        terrain.right[at * cols + Number(line) - 1] = 1;
+      } else {
+        terrain.below[(Number(line) - 1) * cols + at] = 1;
+      }
+    }
+  }
+  return terrain;
+}
+
+// Every route of a creature `side` squares wide from `start`. `held` / `slow` = a byte per square:
+// creatures that stop it, creatures it crosses as Difficult Terrain; `double` = all of it is.
+// `cost(cell)` in squares (null = no route), `fits(cell)` = the terrain lets it stand there,
+// `path(cell)` = the squares of the route, both ends included.
+function findRoutes(terrain, start, side, { held = null, slow = null, double = false } = {}) {
+  const { cols, rows } = terrain;
+  const blocked = terrain.blocked.slice();
+  const right = terrain.right.slice();
+  const below = terrain.below.slice();
+  for (let dr = 0; dr < side; dr += 1) {
+    for (let dc = 0; dc < side; dc += 1) {
+      const index = (start.row + dr) * cols + start.col + dc;
+      blocked[index] = 0; // what it already stands on never holds it back
+      if (dc < side - 1) {
+        right[index] = 0;
+      }
+      if (dr < side - 1) {
+        below[index] = 0;
+      }
+    }
+  }
+  const touches = (mask, col, row) => {
+    for (let dr = 0; dr < side; dr += 1) {
+      for (let dc = 0; dc < side; dc += 1) {
+        if (mask[(row + dr) * cols + col + dc]) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const inside = (col, row) => col >= 0 && row >= 0 && col + side <= cols && row + side <= rows;
+  const stands = (col, row) => {
+    if (!inside(col, row) || touches(blocked, col, row)) {
+      return false;
+    }
+    for (let line = 0; line < side - 1; line += 1) {
+      for (let at = 0; at < side; at += 1) {
+        if (right[(row + at) * cols + col + line] || below[(row + line) * cols + col + at]) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  const walled = (col, row, dc, dr) => {
+    for (let at = 0; at < side; at += 1) {
+      const wall = dc
+        ? right[(row + at) * cols + (dc > 0 ? col + side - 1 : col - 1)]
+        : below[(dr > 0 ? row + side - 1 : row - 1) * cols + col + at];
+      if (wall) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const price = (col, row) => (double || (slow !== null && touches(slow, col, row)) ? 2 : 1);
+  const steps = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const home = start.row * cols + start.col;
+  const stops = (index, col, row) => index !== home && held !== null && touches(held, col, row);
+  const costs = new Int32Array(cols * rows).fill(-1);
+  costs[home] = 0;
+  const waves = [[home]]; // the squares at each cost: a step costs 1 or 2
+  for (let cost = 0; cost < waves.length; cost += 1) {
+    for (const index of waves[cost] || []) {
+      const col = index % cols;
+      const row = (index - col) / cols;
+      if (costs[index] !== cost || stops(index, col, row)) {
+        continue;
+      }
+      for (const [dc, dr] of steps) {
+        if (!stands(col + dc, row + dr) || walled(col, row, dc, dr)) {
+          continue;
+        }
+        const target = (row + dr) * cols + col + dc;
+        const total = cost + price(col + dc, row + dr);
+        if (costs[target] < 0 || total < costs[target]) {
+          costs[target] = total;
+          waves[total] = waves[total] || [];
+          waves[total].push(target);
+        }
+      }
+    }
+  }
+  const cost = ({ col, row }) => {
+    const found = inside(col, row) ? costs[row * cols + col] : -1;
+    return found < 0 ? null : found;
+  };
+  // Backwards from the end, straight on whenever that is as short: the fewest bends to read.
+  const path = (cell) => {
+    if (cost(cell) === null) {
+      return null;
+    }
+    const cells = [cell];
+    let heading = null;
+    while (cells[0].col !== start.col || cells[0].row !== start.row) {
+      const { col, row } = cells[0];
+      const before = costs[row * cols + col] - price(col, row);
+      heading = (heading ? [heading, ...steps] : steps).find(([dc, dr]) => {
+        const index = (row - dr) * cols + col - dc;
+        return (
+          inside(col - dc, row - dr) &&
+          costs[index] === before &&
+          !stops(index, col - dc, row - dr) &&
+          !walled(col - dc, row - dr, dc, dr)
+        );
+      });
+      if (!heading) {
+        return null;
+      }
+      cells.unshift({ col: col - heading[0], row: row - heading[1] });
+    }
+    return cells;
+  };
+  return { cost, fits: ({ col, row }) => stands(col, row), path };
+}
+
+// --- End of the routes ---
+
+function gridTerrain(grid) {
+  const { cols, rows, blocked = "", walls = "" } = grid.dataset;
+  return parseTerrain(Number(cols), Number(rows), blocked, walls);
+}
+
+const TOKEN_SIZES = ["tiny", "small", "medium", "large", "huge", "gargantuan"];
+
+// `movement.crosses`: a creature of one's own side or a Tiny one never stops a move, one two sizes
+// apart is crossed as Difficult Terrain, any other one stops it.
+function tokenCrossing(mover, other) {
+  const sameSide = mover.hasAttribute("data-enemy") === other.hasAttribute("data-enemy");
+  if (sameSide || other.dataset.size === "tiny") {
+    return "free";
+  }
+  const [own, its] = [mover, other].map((token) => TOKEN_SIZES.indexOf(token.dataset.size));
+  return Math.abs(own - its) >= 2 ? "slow" : "held";
+}
+
+function tokensOverlap(cell, size, other, otherSize) {
+  return (
+    cell.col < other.col + otherSize &&
+    other.col < cell.col + size &&
+    cell.row < other.row + otherSize &&
+    other.row < cell.row + size
+  );
+}
+
+// The routes of a token among the tokens of its grid (`movement.routes_of`). A hidden enemy never
+// changes a character's route.
+function tokenRoutes(grid, token, double = false) {
+  const terrain = gridTerrain(grid);
+  const { cols, rows } = terrain;
+  const start = tokenCell(token);
+  const side = tokenSquares(token);
+  const masks = { held: new Uint8Array(cols * rows), slow: new Uint8Array(cols * rows) };
+  grid.querySelectorAll("[data-battle-token]").forEach((other) => {
+    const cell = other === token ? null : tokenCell(other);
+    const size = tokenSquares(other);
+    const unseen = other.hasAttribute("data-hidden") && !token.hasAttribute("data-enemy");
+    if (!cell || unseen || tokensOverlap(start, side, cell, size)) {
+      return;
+    }
+    const mask = masks[tokenCrossing(token, other)];
+    for (let row = cell.row; mask && row < Math.min(cell.row + size, rows); row += 1) {
+      mask.fill(1, row * cols + cell.col, row * cols + Math.min(cell.col + size, cols));
+    }
+  });
+  return findRoutes(terrain, start, side, { ...masks, double });
+}
+
+// The route as a thin dotted line from centre to centre; null = none.
+function drawRoute(grid, cells, side = 1, bad = false) {
+  const layer = grid.querySelector("[data-battle-route]");
+  if (!layer) {
     return;
   }
-  const cols = Number.parseInt(grid.dataset.cols, 10);
-  const rows = Number.parseInt(grid.dataset.rows, 10);
-  const left = Math.max(0, cell.col - squares);
-  const top = Math.max(0, cell.row - squares);
-  const right = Math.min(cols, cell.col + squares + 1);
-  const bottom = Math.min(rows, cell.row + squares + 1);
-  range.style.left = `${(left / cols) * 100}%`;
-  range.style.top = `${(top / rows) * 100}%`;
-  range.style.width = `${((right - left) / cols) * 100}%`;
-  range.style.height = `${((bottom - top) / rows) * 100}%`;
-  range.hidden = false;
+  const shown = cells !== null && cells.length > 1;
+  layer.toggleAttribute("hidden", !shown);
+  if (!shown) {
+    return;
+  }
+  layer.setAttribute("viewBox", `0 0 ${grid.dataset.cols} ${grid.dataset.rows}`);
+  layer.setAttribute("preserveAspectRatio", "none");
+  layer.classList.toggle("is-illegal", bad);
+  const points = cells.map(({ col, row }) => `${col + side / 2},${row + side / 2}`).join(" ");
+  layer.querySelectorAll("polyline").forEach((line) => line.setAttribute("points", points));
 }
 
-function hideRange(grid) {
-  const range = grid ? grid.querySelector("[data-battle-range]") : null;
-  if (range) {
-    range.hidden = true;
+// Blocked squares and thin walls over the map: the editor, and the board's « Show Obstacles ».
+function drawObstacles(grid, terrain) {
+  const layer = grid.querySelector("[data-obstacle-layer]");
+  const { cols, rows, blocked, right, below } = terrain;
+  let squares = "";
+  let walls = "";
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const index = row * cols + col;
+      squares += blocked[index] ? `M${col} ${row}h1v1h-1z` : "";
+      walls += right[index] ? `M${col + 1} ${row}v1` : "";
+      walls += below[index] ? `M${col} ${row + 1}h1` : "";
+    }
   }
+  layer.setAttribute("viewBox", `0 0 ${cols} ${rows}`);
+  layer.setAttribute("preserveAspectRatio", "none");
+  const [squaresPath, wallsPath] = layer.querySelectorAll("path");
+  squaresPath.setAttribute("d", squares);
+  wallsPath.setAttribute("d", walls);
 }
 
 // The DM's board: drag a token, or select it (tap) then tap a square. Nothing is ever refused.
@@ -1273,7 +1485,6 @@ async function moveBattleToken(board, grid, token, cell) {
   }
   setTokenCell(token, cell);
   placeBattleTokens(board);
-  drawSelectedRange();
   const values = { col: String(cell.col), row: String(cell.row) };
   if (isFreeMove()) {
     values.libre = "1";
@@ -1287,27 +1498,31 @@ async function moveBattleToken(board, grid, token, cell) {
       home.insertBefore(token, next);
     }
     placeBattleTokens(board);
-    drawSelectedRange();
   }
   requestBattleSync();
 }
 
-// « 6 m · 3 m left » beside the pointer while a placed token is dragged.
-function showDistance(board, grid, token, from, x, y) {
+// « 6 m · 3 m left » beside the pointer while a placed token is dragged, with its route drawn.
+// `routes` = what it could reach when the drag began. Without a route the squares are counted
+// straight, side by side: the DM moves where he wants.
+function showDistance(board, grid, token, from, routes, x, y) {
   const label = grid.querySelector("[data-battle-distance]");
   if (!label) {
     return;
   }
-  const cell = battleCell(grid, x, y, tokenSquares(token));
+  const side = tokenSquares(token);
+  const cell = battleCell(grid, x, y, side);
   if (!cell) {
     label.hidden = true;
+    drawRoute(grid, null);
     return;
   }
-  const distance = squaresBetween(from, cell);
+  const route = routes.cost(cell);
+  const distance = route ?? straightSquares(from, cell);
   const left = Number.parseInt(token.dataset.moveLeft ?? "", 10);
   const counted = token.hasAttribute("data-move-counted") && Number.isFinite(left) && !isFreeMove();
   const over = counted && distance > left;
-  let text = metres(distance, board);
+  let text = route === null ? `No route · ${metres(distance, board)} straight` : metres(distance, board);
   if (over) {
     text += ` · ${metres(distance - left, board)} over`;
   } else if (counted) {
@@ -1315,38 +1530,15 @@ function showDistance(board, grid, token, from, x, y) {
   }
   label.textContent = text;
   label.classList.toggle("is-over", over);
-  label.style.left = `${x}px`;
-  label.style.top = `${y}px`;
   label.hidden = false;
-}
-
-function showTokenRange(grid, token) {
-  const cell = tokenCell(token);
-  const left = Number.parseInt(token.dataset.moveLeft ?? "", 10);
-  if (cell && token.parentElement === grid && Number.isFinite(left)) {
-    drawRange(grid, cell, left);
-  } else {
-    hideRange(grid);
-  }
-}
-
-function drawSelectedRange() {
-  const board = battleBoard();
-  const grid = board ? board.querySelector("[data-battle-grid]") : null;
-  if (!grid || dmBoard.dragging) {
-    return;
-  }
-  const token = boardToken(board, selectedTokenId());
-  if (token) {
-    showTokenRange(grid, token);
-  } else {
-    hideRange(grid);
-  }
+  const half = label.offsetWidth / 2 + 4; // whole on a narrow screen too
+  label.style.left = `${Math.max(half, Math.min(window.innerWidth - half, x))}px`;
+  label.style.top = `${y}px`;
+  drawRoute(grid, routes.path(cell), side, over);
 }
 
 // One selection: `#battle-panel[data-selected-token]` says which token (empty: the panel is the
-// « Add Enemies » picker); this marks it on the map, in the strip and in the roster and draws its
-// reach.
+// « Add Enemies » picker); this marks it on the map, in the strip and in the roster.
 function markSelectedToken() {
   const board = battleBoard();
   if (!board) {
@@ -1363,7 +1555,6 @@ function markSelectedToken() {
   board.querySelectorAll("[data-token-row]").forEach((row) => {
     row.classList.toggle("is-selected", Boolean(id) && row.dataset.tokenRow === id);
   });
-  drawSelectedRange();
 }
 
 function setSelectionUrl(id) {
@@ -1432,9 +1623,7 @@ document.addEventListener("pointerdown", (event) => {
   token.style.top = `${start.y}px`;
   token.classList.add("is-dragging");
   dmBoard.dragging = token;
-  if (from) {
-    showTokenRange(grid, token);
-  }
+  let routes = null; // found at the first real move, once for the whole drag
   const follow = (moveEvent) => {
     pointer.x = moveEvent.clientX;
     pointer.y = moveEvent.clientY;
@@ -1444,7 +1633,8 @@ document.addEventListener("pointerdown", (event) => {
       pointer.frame = window.requestAnimationFrame(() => {
         pointer.frame = 0;
         if (dmBoard.dragging === token) {
-          showDistance(board, grid, token, from, pointer.x, pointer.y);
+          routes ??= tokenRoutes(grid, token);
+          showDistance(board, grid, token, from, routes, pointer.x, pointer.y);
         }
       });
     }
@@ -1461,8 +1651,8 @@ document.addEventListener("pointerdown", (event) => {
     if (label) {
       label.hidden = true;
     }
+    drawRoute(grid, null);
     placeBattleTokens(board);
-    drawSelectedRange();
     if (endEvent.type === "pointercancel") {
       return;
     }
@@ -1503,6 +1693,16 @@ document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   const board = target ? battleBoard() : null;
   if (!board) {
+    return;
+  }
+  const obstacles = target.closest("[data-obstacles-toggle]");
+  if (obstacles) {
+    const grid = board.querySelector("[data-battle-grid]");
+    const shown = obstacles.getAttribute("aria-pressed") !== "true";
+    obstacles.setAttribute("aria-pressed", String(shown));
+    document.querySelector("[data-obstacles-edit]").hidden = !shown;
+    drawObstacles(grid, gridTerrain(grid));
+    grid.querySelector("[data-obstacle-layer]").toggleAttribute("hidden", !shown);
     return;
   }
   const name = target.closest("[data-token-select]"); // the roster, or « Add Enemies » (empty id)
@@ -1558,6 +1758,7 @@ function copyTokenLook(token, state) {
   token.dataset.mark = mark;
   token.toggleAttribute("data-mark-long", mark.length > 1);
   token.dataset.squares = squares;
+  token.dataset.size = size;
   const hidden = state.hasAttribute("data-hidden");
   token.toggleAttribute("data-hidden", hidden);
   token.title = hidden ? `${label} (hidden)` : label;
@@ -1581,7 +1782,7 @@ function applyBattleSync() {
   }
   const states = new Map();
   sync.querySelectorAll("[data-token-state]").forEach((state) => states.set(state.dataset.tokenState, state));
-  let outOfStep = sync.dataset.round !== board.dataset.round || sync.dataset.paused !== board.dataset.paused;
+  let outOfStep = ["round", "paused", "obstacles"].some((key) => sync.dataset[key] !== board.dataset[key]);
   grid.querySelectorAll("[data-battle-token]").forEach((token) => {
     const state = states.get(token.dataset.battleToken);
     if (token !== dmBoard.dragging && (!state || !tokenCell(state))) {
@@ -1621,14 +1822,13 @@ function applyBattleSync() {
       delete token.dataset.facing;
     }
   });
-  // Another screen added, removed, defeated or reset something, or changed the round: start again
+  // Another screen added, removed, defeated or reset something, changed the round or the obstacles: start again
   // from the page, but never under the DM's hand (the next sync tries again).
   if (outOfStep && !dmBoard.dragging && !hasFocusedField(document)) {
     window.location.reload();
     return;
   }
   placeBattleTokens(board);
-  drawSelectedRange();
   const controls = document.getElementById("battle-move-controls");
   const state = controls ? states.get(controls.dataset.token) : null;
   if (state && window.htmx && state.dataset.moveKey !== controls.dataset.moveKey && !hasFocusedField(controls)) {
@@ -1657,10 +1857,10 @@ document.addEventListener("htmx:beforeSwap", (event) => {
   }
 });
 
-// The player's own move (`[data-battle-player]`): Move tints the reach, a tap on a square drops a
-// ghost, Move Here sends it. Never a drag: the page keeps scrolling under the thumb. The server
-// decides (`movement.player_move`); this only guides the thumb, from the data of the own token and
-// the tokens already in view.
+// The player's own move (`[data-battle-player]`): Move, then a tap on any square drops a ghost and
+// shows the route or why not, Move Here sends it. Never a drag: the page keeps scrolling under the thumb. The server
+// decides (`movement.player_move`); this only guides the thumb, from the data of the own token, the
+// tokens and the obstacles already in view.
 const playerMove = { on: false, cell: null, stamp: "" };
 
 function playerBoard() {
@@ -1683,17 +1883,9 @@ function playerStamp(board) {
 }
 
 function squareIsTaken(board, cell) {
-  const size = tokenSquares(board.own);
   return Array.from(board.grid.querySelectorAll("[data-battle-token]")).some((token) => {
     const other = token === board.own ? null : tokenCell(token);
-    const otherSize = tokenSquares(token);
-    return (
-      other !== null &&
-      cell.col < other.col + otherSize &&
-      other.col < cell.col + size &&
-      cell.row < other.row + otherSize &&
-      other.row < cell.row + size
-    );
+    return other !== null && tokensOverlap(cell, tokenSquares(board.own), other, tokenSquares(token));
   });
 }
 
@@ -1710,19 +1902,31 @@ function rangeIsCut(board, reach) {
   );
 }
 
-function moveText(board, squares, cost, taken) {
-  const { view, left, counted, double } = board;
-  if (taken) {
-    return "That square is occupied.";
+// The line of the move bar for a tapped square, the route to draw and whether it can be made.
+function plannedMove(board, cell) {
+  const { view, left, counted } = board;
+  const refused = (text) => ({ text, path: null, legal: false });
+  if (squareIsTaken(board, cell)) {
+    return refused("That square is occupied.");
   }
+  const routes = tokenRoutes(board.grid, board.own, board.double);
+  if (!routes.fits(cell)) {
+    return refused("That square is blocked.");
+  }
+  const path = routes.path(cell);
+  if (!path) {
+    return refused("No way there from here, as far as you can see.");
+  }
+  const cost = routes.cost(cell);
+  const squares = path.length - 1;
+  const length = metres(squares, view);
+  const costs = cost > squares ? ` (costs ${metres(cost, view)})` : "";
   if (cost > left) {
-    return counted
-      ? `Too far: ${metres(cost, view)}, you have ${metres(left, view)} left.`
-      : `Too far: ${metres(cost, view)}, at most ${metres(left, view)} per move.`;
+    const limit = counted ? `you have ${metres(left, view)} left` : `at most ${metres(left, view)} per move`;
+    return { text: `Too far: the way there is ${length}${costs}, ${limit}.`, path, legal: false };
   }
-  const costs = double ? ` (costs ${metres(cost, view)})` : "";
   const after = counted ? ` · ${metres(left - cost, view)} left after` : "";
-  return `Move ${metres(squares, view)}${costs}${after}`;
+  return { text: `Move ${length}${costs}${after}`, path, legal: true };
 }
 
 function renderPlayerMove() {
@@ -1753,27 +1957,25 @@ function renderPlayerMove() {
   view.classList.toggle("is-moving", on);
   ghost.hidden = !cell;
   if (!on) {
-    hideRange(grid);
+    drawRoute(grid, null);
     cut.hidden = true;
     return;
   }
   const reach = double ? Math.floor(left / 2) : left;
-  drawRange(grid, from, reach);
   cut.hidden = !rangeIsCut(board, reach);
   bar.querySelector("[data-move-double-row]").hidden = !counted;
   bar.hidden = false;
   const text = bar.querySelector("[data-move-text]");
   const confirm = bar.querySelector("[data-move-confirm]");
   if (!cell) {
-    text.textContent = "Tap a highlighted square.";
+    text.textContent = "Tap the square you want to reach.";
     confirm.disabled = true;
+    drawRoute(grid, null);
     return;
   }
-  const squares = squaresBetween(from, cell);
-  const cost = squares * (double ? 2 : 1);
-  const taken = squareIsTaken(board, cell);
-  const legal = cost <= left && !taken;
-  text.textContent = moveText(board, squares, cost, taken);
+  const { text: message, path, legal } = plannedMove(board, cell);
+  text.textContent = message;
+  drawRoute(grid, path, tokenSquares(own), !legal);
   const half = tokenSquares(own) / 2;
   ghost.style.left = `${((cell.col + half) / Number(grid.dataset.cols)) * 100}%`;
   ghost.style.top = `${((cell.row + half) / Number(grid.dataset.rows)) * 100}%`;
@@ -1830,7 +2032,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   const cell = battleCell(board.grid, event.clientX, event.clientY, tokenSquares(board.own));
-  if (cell && squaresBetween(board.from, cell) > 0) {
+  if (cell && straightSquares(board.from, cell) > 0) {
     playerMove.cell = cell;
     renderPlayerMove();
   }
@@ -1866,6 +2068,255 @@ document.addEventListener("load", (event) => {
     placeBattleTokens();
   }
 }, true);
+
+// --- Obstacle editor (the DM's map page) -----------------------------------------------------------
+// `[data-obstacle-bar]` is the toolbar and the form, `[data-obstacle-grid]` the squares. Squares: the
+// first square touched says whether the stroke blocks or frees. Thin Walls: the nearest side of the
+// touched square, then along that line. Save sends the whole drawing (`dm_map_obstacles`).
+
+const OBSTACLE_HINTS = {
+  squares: "Tap a square to block it or free it, or drag over several.",
+  walls: "Tap the line between two squares to add or remove a thin wall, or drag along it.",
+  move: "Drag to move the view.",
+};
+const OBSTACLE_ZOOMS = [1, 1.5, 2, 3, 4, 5];
+const obstacleEditor = { terrain: null, tool: "squares", zoom: 0, undo: [], stroke: null, dirty: false };
+
+function obstacleParts() {
+  const bar = document.querySelector("[data-obstacle-bar]");
+  const grid = document.querySelector("[data-obstacle-grid]");
+  return bar && grid ? { bar, grid, view: grid.closest("[data-obstacle-view]") } : null;
+}
+
+function copyTerrain(terrain) {
+  const { blocked, right, below } = terrain;
+  return { ...terrain, blocked: blocked.slice(), right: right.slice(), below: below.slice() };
+}
+
+function renderObstacleEditor() {
+  const { bar, grid } = obstacleParts();
+  const { terrain, tool, undo, zoom } = obstacleEditor;
+  bar.querySelectorAll("[data-obstacle-tool]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.obstacleTool === tool));
+  });
+  bar.querySelector("[data-obstacle-hint]").textContent = OBSTACLE_HINTS[tool];
+  bar.querySelector("[data-obstacle-undo]").disabled = undo.length === 0;
+  bar.querySelector('[data-obstacle-zoom="-1"]').disabled = zoom === 0;
+  bar.querySelector('[data-obstacle-zoom="1"]').disabled = zoom === OBSTACLE_ZOOMS.length - 1;
+  grid.dataset.tool = tool;
+  drawObstacles(grid, terrain);
+}
+
+// The middle of the view stays in the middle.
+function zoomObstacles(level) {
+  const { view } = obstacleParts();
+  const x = view.scrollLeft + view.clientWidth / 2;
+  const y = view.scrollTop + view.clientHeight / 2;
+  const ratio = OBSTACLE_ZOOMS[level] / OBSTACLE_ZOOMS[obstacleEditor.zoom];
+  obstacleEditor.zoom = level;
+  view.style.setProperty("--zoom", String(OBSTACLE_ZOOMS[level]));
+  view.scrollLeft = x * ratio - view.clientWidth / 2;
+  view.scrollTop = y * ratio - view.clientHeight / 2;
+  placeBattleTokens(view);
+}
+
+function openObstacleEditor() {
+  const { bar, grid, view } = obstacleParts();
+  Object.assign(obstacleEditor, { terrain: gridTerrain(grid), tool: "squares", undo: [], stroke: null, dirty: false });
+  bar.hidden = false;
+  view.classList.add("is-editing");
+  grid.querySelector("[data-obstacle-layer]").removeAttribute("hidden");
+  // Squares large enough for a finger from the start, from the top-left corner.
+  const wanted = 24 / (grid.clientWidth / Number(grid.dataset.cols));
+  const level = OBSTACLE_ZOOMS.findIndex((zoom) => zoom >= wanted);
+  zoomObstacles(level < 0 ? OBSTACLE_ZOOMS.length - 1 : level);
+  view.scrollTo(0, 0);
+  renderObstacleEditor();
+  bar.scrollIntoView({ block: "start" });
+}
+
+function closeObstacleEditor() {
+  const { bar, grid, view } = obstacleParts();
+  zoomObstacles(0);
+  obstacleEditor.terrain = null;
+  obstacleEditor.dirty = false;
+  bar.hidden = true;
+  view.classList.remove("is-editing");
+  delete grid.dataset.tool;
+  grid.querySelector("[data-obstacle-layer]").setAttribute("hidden", "");
+}
+
+// The thin wall nearest to the pointer; inside a stroke, the one of its line beside the pointer.
+function wallUnder(grid, event, stroke) {
+  const rect = grid.getBoundingClientRect();
+  const { cols, rows } = obstacleEditor.terrain;
+  const x = ((event.clientX - rect.left) / rect.width) * cols;
+  const y = ((event.clientY - rect.top) / rect.height) * rows;
+  const upright = stroke ? stroke.kind === "v" : Math.abs(x - Math.round(x)) <= Math.abs(y - Math.round(y));
+  const line = stroke ? stroke.line : Math.round(upright ? x : y);
+  const at = Math.floor(upright ? y : x);
+  const [width, length] = upright ? [cols, rows] : [rows, cols];
+  const found = line > 0 && line < width && at >= 0 && at < length;
+  return found ? { kind: upright ? "v" : "h", line, at } : null;
+}
+
+function paintWalls(grid, event) {
+  const { terrain, stroke } = obstacleEditor;
+  const wall = wallUnder(grid, event, stroke);
+  if (!wall) {
+    return;
+  }
+  const { kind, line } = wall;
+  const mask = kind === "v" ? terrain.right : terrain.below;
+  const index = (at) => (kind === "v" ? at * terrain.cols + line - 1 : (line - 1) * terrain.cols + at);
+  const { at, value } = stroke || { at: wall.at, value: mask[index(wall.at)] ? 0 : 1 };
+  for (let step = Math.min(at, wall.at); step <= Math.max(at, wall.at); step += 1) {
+    mask[index(step)] = value;
+  }
+  obstacleEditor.stroke = { ...wall, value };
+}
+
+function paintSquares(grid, event) {
+  const { terrain, stroke } = obstacleEditor;
+  const cell = battleCell(grid, event.clientX, event.clientY);
+  if (!cell) {
+    return;
+  }
+  const index = (col, row) => row * terrain.cols + col;
+  const { cell: last, value } = stroke || { cell, value: terrain.blocked[index(cell.col, cell.row)] ? 0 : 1 };
+  // Every square between two events: a fast finger skips none.
+  const steps = Math.max(Math.abs(cell.col - last.col), Math.abs(cell.row - last.row), 1);
+  for (let step = 0; step <= steps; step += 1) {
+    const col = Math.round(last.col + ((cell.col - last.col) * step) / steps);
+    const row = Math.round(last.row + ((cell.row - last.row) * step) / steps);
+    terrain.blocked[index(col, row)] = value;
+  }
+  obstacleEditor.stroke = { cell, value };
+}
+
+function paintObstacles(grid, event) {
+  if (obstacleEditor.tool === "walls") {
+    paintWalls(grid, event);
+  } else {
+    paintSquares(grid, event);
+  }
+  drawObstacles(grid, obstacleEditor.terrain);
+}
+
+// The written form of `services/obstacles.py`.
+function writeObstacles({ cols, rows, blocked, right, below }) {
+  const lines = [];
+  const walls = [];
+  for (let row = 0; row < rows; row += 1) {
+    const squares = blocked.subarray(row * cols, (row + 1) * cols);
+    lines.push(Array.from(squares, (value) => (value ? "#" : ".")).join(""));
+    for (let col = 0; col < cols; col += 1) {
+      if (right[row * cols + col]) {
+        walls.push(`v ${col + 1} ${row}`);
+      }
+      if (below[row * cols + col]) {
+        walls.push(`h ${row + 1} ${col}`);
+      }
+    }
+  }
+  return { grid: lines.join(" "), walls: walls.join(";") };
+}
+
+document.addEventListener("pointerdown", (event) => {
+  const grid = event.target instanceof Element ? event.target.closest("[data-obstacle-grid]") : null;
+  if (!grid || !obstacleEditor.terrain || event.button !== 0 || !event.isPrimary) {
+    return;
+  }
+  const { view } = obstacleParts();
+  const pan = obstacleEditor.tool === "move";
+  if (pan && event.pointerType !== "mouse") {
+    return; // a finger scrolls the view by itself
+  }
+  event.preventDefault();
+  const before = copyTerrain(obstacleEditor.terrain);
+  let last = { x: event.clientX, y: event.clientY };
+  const draw = (moveEvent) => {
+    if (pan) {
+      view.scrollBy(last.x - moveEvent.clientX, last.y - moveEvent.clientY);
+      last = { x: moveEvent.clientX, y: moveEvent.clientY };
+    } else {
+      paintObstacles(grid, moveEvent);
+    }
+  };
+  const finish = (endEvent) => {
+    grid.removeEventListener("pointermove", draw);
+    grid.removeEventListener("pointerup", finish);
+    grid.removeEventListener("pointercancel", finish);
+    if (endEvent.type === "pointercancel") {
+      obstacleEditor.terrain = before;
+    } else if (obstacleEditor.stroke) {
+      obstacleEditor.undo.push(before);
+      obstacleEditor.dirty = true;
+    }
+    obstacleEditor.stroke = null;
+    renderObstacleEditor();
+  };
+  grid.setPointerCapture(event.pointerId);
+  grid.addEventListener("pointermove", draw);
+  grid.addEventListener("pointerup", finish);
+  grid.addEventListener("pointercancel", finish);
+  if (!pan) {
+    paintObstacles(grid, event);
+  }
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target instanceof Element ? event.target.closest("button") : null;
+  if (!button || !obstacleParts()) {
+    return;
+  }
+  if (!obstacleEditor.terrain) {
+    if (button.matches("[data-obstacle-open]")) {
+      openObstacleEditor();
+    }
+    return;
+  }
+  const { obstacleTool, obstacleZoom } = button.dataset;
+  if (button.matches("[data-obstacle-cancel]")) {
+    closeObstacleEditor();
+    return;
+  }
+  if (obstacleTool) {
+    obstacleEditor.tool = obstacleTool;
+  } else if (obstacleZoom) {
+    const level = obstacleEditor.zoom + Number(obstacleZoom);
+    zoomObstacles(Math.max(0, Math.min(OBSTACLE_ZOOMS.length - 1, level)));
+  } else if (button.matches("[data-obstacle-undo]")) {
+    obstacleEditor.terrain = obstacleEditor.undo.pop() || obstacleEditor.terrain;
+  } else if (button.matches("[data-obstacle-clear]")) {
+    obstacleEditor.undo.push(copyTerrain(obstacleEditor.terrain));
+    ["blocked", "right", "below"].forEach((mask) => obstacleEditor.terrain[mask].fill(0));
+    obstacleEditor.dirty = true;
+  } else {
+    return;
+  }
+  renderObstacleEditor();
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (form instanceof HTMLFormElement && form.matches("[data-obstacle-bar]") && obstacleEditor.terrain) {
+    const written = writeObstacles(obstacleEditor.terrain);
+    form.elements.namedItem("grille").value = written.grid;
+    form.elements.namedItem("murs").value = written.walls;
+    obstacleEditor.dirty = false;
+  }
+});
+
+window.addEventListener("beforeunload", (event) => {
+  if (obstacleEditor.dirty) {
+    event.preventDefault();
+  }
+});
+
+if (obstacleParts() && new URLSearchParams(window.location.search).has("obstacles")) {
+  openObstacleEditor();
+}
 
 // Exclusive accordions (Jets tab): opening one ability closes the others, also on browsers that
 // ignore the `name` attribute of <details>.

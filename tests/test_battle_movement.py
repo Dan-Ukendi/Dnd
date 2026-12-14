@@ -110,10 +110,9 @@ def test_parse_speed_line(
 def test_squares_distance_cost_and_facing() -> None:
     sizes = ["tiny", "small", "medium", "large", "huge", "gargantuan", "colossal"]
     assert [movement.squares_of(size) for size in sizes] == [1, 1, 1, 2, 3, 4, 1]
-    assert movement.distance_squares(3, 3, 3, 8) == 5
-    assert movement.distance_squares(3, 3, 6, 6) == 3  # a diagonal costs a straight step
-    assert movement.distance_squares(3, 3, 1, 8) == 5
-    assert movement.leg_cost_ft(3) == 15 and movement.leg_cost_ft(3, double=True) == 30
+    assert movement.straight_squares(3, 3, 3, 8) == 5
+    assert movement.straight_squares(3, 3, 6, 6) == 6  # side by side, never diagonal
+    assert movement.straight_squares(3, 3, 1, 8) == 7
     directions = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)]
     assert [movement.facing_of(*step) for step in directions] == list(range(8))
     assert movement.facing_of(0, 0) is None
@@ -277,13 +276,13 @@ def test_rounds_count_every_leg(db: Session, fight: Battle, phone: Phone) -> Non
     _round(db, fight)
     phone.open()
     assert "Movement: 9 m left of 9 m · Round 1" in phone.html
-    assert phone.step(3, 3) == ""
+    assert phone.step(3, 0) == ""
     assert "Movement: 4.5 m left of 9 m" in phone.html and phone.data("move-left") == "3"
-    assert phone.step(0, -3) == ""
+    assert phone.step(0, 3) == ""
     assert "No movement left this round." in phone.html
     assert phone.data("move-left") is None and "data-move-toggle" not in phone.html
     assert phone.step(1, 0) == "No movement left this round."
-    assert _cell(db, fight, "Zilvra") == (13, 10)
+    assert _cell(db, fight, "Zilvra") == (13, 13)
     # Dash: one more Speed, twice at most
     assert phone.post("foncer") == ""
     assert "Movement: 9 m left of 18 m" in phone.html

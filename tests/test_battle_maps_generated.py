@@ -408,6 +408,7 @@ def _routes(map_id: int) -> list[tuple[str, str, dict]]:
         ("GET", f"/mj/combat/cartes/{map_id}/image", {}),
         ("GET", f"/mj/combat/cartes/{map_id}/apercu", {}),
         ("POST", f"/mj/combat/cartes/{map_id}/grille", {"valeur": "0"}),
+        ("POST", f"/mj/combat/cartes/{map_id}/obstacles", {"grille": "."}),
         ("POST", f"/mj/combat/cartes/{map_id}/regenerer", {}),
         ("POST", f"/mj/combat/cartes/{map_id}/supprimer", {}),
     ]
@@ -450,7 +451,7 @@ def test_dm_reaches_every_page(db: Session, client: TestClient, jobs: list[int])
     assert client.get("/mj/combat/nouveau?lieu=nowhere").status_code == 404
     assert client.get("/mj/combat/cartes/999").status_code == 404
     library, _ = import_map(db, "Forêt", png(size=(320, 240)), "foret-32x24.png")
-    assert client.get(f"/mj/combat/cartes/{library.id}").status_code == 404
+    assert client.get(f"/mj/combat/cartes/{library.id}").status_code == 200
     assert _post(client, f"/mj/combat/cartes/{library.id}/regenerer").status_code == 404
     assert _post(client, f"/mj/combat/cartes/{library.id}/supprimer").status_code == 404
     assert _post(client, "/mj/combat/cartes", {"lieu": "nowhere"}).status_code == 404

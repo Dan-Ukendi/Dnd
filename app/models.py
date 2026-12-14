@@ -1306,6 +1306,8 @@ class BattleMap(Base):
     prompt: Mapped[str] = mapped_column(Text, default="", server_default="")
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     options: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # 0059 (`services/obstacles.py`): blocked squares and thin walls; NULL = the map is open.
+    obstacles: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )

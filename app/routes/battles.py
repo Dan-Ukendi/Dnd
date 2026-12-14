@@ -21,7 +21,7 @@ from app.models import (
 from app.services import battle_icons as icons
 from app.services import battle_maps as maps
 from app.services import battle_monsters as enemies
-from app.services import movement
+from app.services import movement, obstacles
 from app.services import scene_images as scenes
 from app.services.battle_icons import run_icon_job
 from app.services.battle_maps import MapOptions, MapRequest, run_map_job
@@ -66,6 +66,7 @@ RESULTS_TARGET = "battle-adder-results"
 PENDING_TARGET = "battle-map-pending"
 STALE_MESSAGE = "This map took too long and was abandoned."
 Key = Annotated[str, Form(max_length=200)]
+OBSTACLES_LIMIT = 40_000  # characters: the largest grid (120 x 120) and its walls fit
 SQUARE_M = f"{feet_to_metres(movement.SQUARE_FT):g}"
 # About the player's own token only: nothing here may hint at what the player cannot see.
 MOVE_ERROR_MESSAGES = {
@@ -75,6 +76,8 @@ MOVE_ERROR_MESSAGES = {
     "no_movement": "No movement left this round.",
     "too_far": "Too far for the movement you have left.",
     "occupied": "That square is occupied.",
+    "blocked": "That square is blocked.",
+    "no_route": "No way there from here, as far as you can see.",
     "outside": "Pick a square of the map in view.",
     "not_placed": "Your character is not on the map.",
     "nothing_to_undo": "Nothing to undo.",
@@ -141,6 +144,7 @@ def _sync(db: DbSession, battle: Battle) -> dict[str, object]:
         "states": states,
         "state_of": {state.id: state for state in states},
         "sync_key": movement.dm_sync_key(battle, states),
+        "obstacles": obstacles.marks_of(obstacles.terrain_of(battle.map)),
     }
 
 
@@ -403,6 +407,8 @@ def _generated_map(db: DbSession, map_id: int) -> BattleMap:
 
 def _map_home(db: DbSession, battle_map: BattleMap) -> str:
     """Where the maps of the same place are listed."""
+    if not battle_map.generated:
+        return f"{WIZARD}?bibliotheque=1"
     place = db.get(Place, battle_map.place_id) if battle_map.place_id is not None else None
     return f"{WIZARD}?lieu={place.key}" if place is not None else WIZARD
 
@@ -439,7 +445,10 @@ def dm_generate_map(
 
 @dm_router.get("/cartes/{map_id}")
 def dm_map_page(request: Request, map_id: int, db: DbSession, dm: CurrentDm) -> Response:
-    battle_map = _generated_map(db, map_id)
+    """A generated map, or a map of the library: its picture and its obstacles."""
+    battle_map = db.get(BattleMap, map_id)
+    if battle_map is None:
+        raise HTTPException(status_code=404)
     card = _map_card(battle_map)
     place = db.get(Place, battle_map.place_id) if battle_map.place_id is not None else None
     context = {
@@ -448,6 +457,8 @@ def dm_map_page(request: Request, map_id: int, db: DbSession, dm: CurrentDm) -> 
         "home": _map_home(db, battle_map),
         "option_labels": MapOptions.parse(battle_map.options).labels(),
         "used": maps.battles_using(db, battle_map),
+        "obstacles": obstacles.marks_of(obstacles.terrain_of(battle_map)),
+        "obstacles_edited": obstacles.is_edited(battle_map),
         **_map_forms(),
     }
     target = request.headers.get("hx-target") if is_htmx(request) else None
@@ -527,8 +538,30 @@ def dm_map_grid(
     maps.set_grid_overlay(db, battle_map, valeur == "1")
     if retour.isdigit():
         return RedirectResponse(f"/mj/combat/{int(retour)}", status_code=303)
-    target = f"/mj/combat/cartes/{map_id}" if battle_map.generated else WIZARD
-    return RedirectResponse(target, status_code=303)
+    return RedirectResponse(f"/mj/combat/cartes/{map_id}", status_code=303)
+
+
+@dm_router.post("/cartes/{map_id}/obstacles")
+def dm_map_obstacles(
+    request: Request,
+    map_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    grille: Annotated[str, Form(max_length=OBSTACLES_LIMIT)] = "",
+    murs: Annotated[str, Form(max_length=OBSTACLES_LIMIT)] = "",
+) -> Response:
+    """Save what the DM drew on the map page. From then on imports keep this map as it is."""
+    battle_map = db.get(BattleMap, map_id)
+    if battle_map is None or not maps.is_ready(battle_map):
+        raise HTTPException(status_code=404)
+    try:
+        obstacles.save_edit(battle_map, grille, murs)
+    except obstacles.ObstacleError:
+        flash(request, "These obstacles do not fit the map: nothing was saved.", "error")
+    else:
+        db.commit()
+        flash(request, "Obstacles saved.")
+    return RedirectResponse(f"/mj/combat/cartes/{map_id}", status_code=303)
 
 
 @dm_router.get("/cartes/{map_id}/apercu")
@@ -1049,12 +1082,16 @@ def dm_resume_battle(battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
 def _player_view(db: DbSession, player: User) -> dict[str, object]:
     token = player_token(db, player)
     if token is None:
-        return {"token": None, "view_key": _player_view_key(None, None, None, [], None, {})}
+        return {"token": None, "view_key": _player_view_key(None, None, None, [], None, {}, "")}
     battle = token.battle
     window = player_window(battle, token)
     tokens = visible_tokens(battle, window) if window is not None else []
     versions = icons.player_icons(db, battle, tokens)
     move = movement.player_move_view(db, battle, token) if window is not None else None
+    marks = None
+    if window is not None:  # the squares in view and no other
+        terrain = obstacles.terrain_of(battle.map)
+        marks = obstacles.marks_of(terrain.crop(window.col, window.row, window.cols, window.rows))
     return {
         "token": token,
         "battle": battle,
@@ -1062,9 +1099,12 @@ def _player_view(db: DbSession, player: User) -> dict[str, object]:
         "tokens": tokens,
         "icons": versions,
         "move": move,
+        "obstacles": marks,
         "map_edges": _map_edges(battle, window) if window is not None else "",
         "square_m": SQUARE_M,
-        "view_key": _player_view_key(battle, token, window, tokens, move, versions),
+        "view_key": _player_view_key(
+            battle, token, window, tokens, move, versions, marks.key if marks else ""
+        ),
     }
 
 
@@ -1086,9 +1126,10 @@ def _player_view_key(
     tokens: list[BattleToken],
     move: movement.PlayerMoveView | None,
     versions: dict[int, str],
+    obstacles_key: str,
 ) -> str:
-    """Digest of everything the player's map shows (window, picture, grid, tokens in view and their
-    icons, the movement of the player's own token)."""
+    """Digest of everything the player's map shows (window, picture, grid, obstacles and tokens in
+    view with their icons, the movement of the player's own token)."""
     parts: tuple[object, ...] = ("none",)
     if battle is not None and token is not None:
         parts = (
@@ -1115,6 +1156,7 @@ def _player_view_key(
                 for other in tokens
             ),
             move.key if move is not None else None,
+            obstacles_key,
         )
     return hashlib.sha256(repr(parts).encode("utf-8")).hexdigest()[:16]
 

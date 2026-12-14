@@ -1,10 +1,11 @@
 """Movement on the battle board: speeds, ranges, rounds, the players' and the DM's moves.
 
 Distances are stored and computed in feet, one square = `SQUARE_FT`; every shown distance is in
-metres (`feet_label`). A diagonal step costs the same as a straight one (PHB 2024 grid rule), so a
-reach is a rectangle. All of a turn's movement is the `trail` of the token. `player_move` is the
-only place that decides whether a player may move; the DM is never refused. No function here
-commits: the route does.
+metres (`feet_label`). A distance is the length of the shortest route of side-by-side squares,
+never diagonal (house rule), around the map's obstacles and the creatures that stop the mover
+(`services/battle_paths.py`). All of a turn's movement is the `trail` of the token. `player_move`
+is the only place that decides whether a player may move; the DM is never refused. No function
+here commits: the route does.
 """
 
 import hashlib
@@ -26,7 +27,10 @@ from app.models import (
     StatBlock,
     User,
 )
+from app.services import battle_paths
+from app.services.battle_paths import Cell
 from app.services.battles import (
+    ENEMY_SIZES,
     BattleError,
     Window,
     player_token,
@@ -36,6 +40,7 @@ from app.services.battles import (
     window_at,
 )
 from app.services.monster_rules import SPEED_MODES
+from app.services.obstacles import marks_of, terrain_of
 from app.services.units import metric
 
 SQUARE_FT = 5
@@ -61,8 +66,8 @@ NO_MOVEMENT = "No movement left this round."
 
 
 class MoveError(ValueError):
-    """`code` in: stale, paused, no_speed, no_movement, too_far, occupied, outside, not_placed,
-    nothing_to_undo, not_yours, dash_limit, dash_spent, bad_value."""
+    """`code` in: stale, paused, no_speed, no_movement, too_far, occupied, blocked, no_route,
+    outside, not_placed, nothing_to_undo, not_yours, dash_limit, dash_spent, bad_value."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
@@ -169,15 +174,11 @@ def squares_of(size: str) -> int:
     return SQUARES_BY_SIZE.get(size, 1)
 
 
-def _squares_at(col: int, row: int, side: int) -> set[tuple[int, int]]:
-    return {(col + dc, row + dr) for dc in range(side) for dr in range(side)}
-
-
-def footprint(token: BattleToken) -> set[tuple[int, int]]:
+def footprint(token: BattleToken) -> set[Cell]:
     """Squares the token occupies, from its `col` / `row` (top-left square); empty off the map."""
     if token.col is None or token.row is None:
         return set()
-    return _squares_at(token.col, token.row, squares_of(token.size))
+    return battle_paths.squares_at((token.col, token.row), squares_of(token.size))
 
 
 def clamp_anchor(battle: Battle, token: BattleToken, col: int, row: int) -> tuple[int, int]:
@@ -186,12 +187,45 @@ def clamp_anchor(battle: Battle, token: BattleToken, col: int, row: int) -> tupl
     return max(min(col, battle.cols - side), 0), max(min(row, battle.rows - side), 0)
 
 
-def distance_squares(col: int, row: int, to_col: int, to_row: int) -> int:
-    return max(abs(to_col - col), abs(to_row - row))
+def straight_squares(col: int, row: int, to_col: int, to_row: int) -> int:
+    """Squares counted side by side with nothing in the way: the DM's count without a route."""
+    return abs(to_col - col) + abs(to_row - row)
 
 
-def leg_cost_ft(squares: int, *, double: bool = False) -> int:
-    return squares * SQUARE_FT * (2 if double else 1)
+def crosses(mover: BattleToken, other: BattleToken) -> str:
+    """What the space of `other` is for `mover` (PHB 2024, « Moving around Other Creatures »):
+    `free` (its own side, or a Tiny creature), `slow` (two sizes of difference: Difficult Terrain)
+    or `held` (it stops the mover). The two sides are the characters and the others."""
+    if (mover.character_id is None) == (other.character_id is None) or other.size == "tiny":
+        return "free"
+    ranks = [ENEMY_SIZES.index(token.size) for token in (mover, other)]
+    return "slow" if abs(ranks[0] - ranks[1]) >= 2 else "held"
+
+
+def routes_of(
+    battle: Battle,
+    token: BattleToken,
+    window: Window,
+    others: Collection[BattleToken],
+    *,
+    double: bool = False,
+) -> battle_paths.Flood:
+    """Every route of a token on the map, inside `window` and in its squares. `others` = the
+    creatures that count; one that already shares the token's space does not."""
+    own = footprint(token)
+    spaces: dict[str, set[Cell]] = {"free": set(), "slow": set(), "held": set()}
+    for other in others:
+        space = footprint(other)
+        if other.id != token.id and not space & own:
+            spaces[crosses(token, other)] |= {(c - window.col, r - window.row) for c, r in space}
+    return battle_paths.flood(
+        terrain_of(battle.map).crop(window.col, window.row, window.cols, window.rows),
+        ((token.col or 0) - window.col, (token.row or 0) - window.row),
+        squares_of(token.size),
+        held=frozenset(spaces["held"]),
+        slow=frozenset(spaces["slow"]),
+        double=double,
+    )
 
 
 def facing_of(dc: int, dr: int) -> int | None:
@@ -375,9 +409,7 @@ def _undo_leg(token: BattleToken) -> None:
     token.facing = last["f"]
 
 
-def _occupied(
-    battle: Battle, window: Window, token: BattleToken, squares: set[tuple[int, int]]
-) -> bool:
+def _occupied(battle: Battle, window: Window, token: BattleToken, squares: set[Cell]) -> bool:
     """Is one of the squares held by a token THE PLAYER SEES? A token outside the window never
     blocks: a refusal would tell the player it is there."""
     return any(
@@ -410,7 +442,9 @@ def player_move(
     from_row: int,
     double: bool,
 ) -> BattleToken:
-    """One leg of the player's own token. Every cell is relative to the player's window."""
+    """One leg of the player's own token. Every cell is relative to the player's window. The route
+    stays inside that window and knows only what the player sees there: what lies outside, or is
+    hidden, neither blocks nor lengthens it."""
     battle, token = _own_token(db, player)
     window = player_window(battle, token)
     if window is None or token.col is None or token.row is None:
@@ -420,24 +454,28 @@ def player_move(
         raise MoveError("stale")
     if battle.moves_paused:
         raise MoveError("paused")
-    target = (window.col + col, window.row + row)
-    if (
-        not (0 <= col < window.cols and 0 <= row < window.rows)
-        or (col, row) == origin
-        or clamp_anchor(battle, token, *target) != target
+    side = squares_of(token.size)
+    if not (0 <= col <= window.cols - side and 0 <= row <= window.rows - side) or (
+        (col, row) == origin
     ):
         raise MoveError("outside")
+    target = (window.col + col, window.row + row)
     state = move_state(battle, token, token_speeds(db, token))
     if state.left_ft is None:
         raise MoveError("no_speed")
     if state.left_ft == 0:
         raise MoveError("no_movement")
-    squares = distance_squares(token.col, token.row, *target)
-    cost = leg_cost_ft(squares, double=double and state.counted)
+    if _occupied(battle, window, token, battle_paths.squares_at(target, side)):
+        raise MoveError("occupied")
+    seen = visible_tokens(battle, window)
+    routes = routes_of(battle, token, window, seen, double=double and state.counted)
+    if (col, row) not in routes.open:
+        raise MoveError("blocked")
+    if (col, row) not in routes.costs:
+        raise MoveError("no_route")
+    cost = routes.costs[col, row] * SQUARE_FT
     if cost > state.left_ft:
         raise MoveError("too_far")
-    if _occupied(battle, window, token, _squares_at(*target, squares_of(token.size))):
-        raise MoveError("occupied")
     _add_leg(token, *target, feet=cost if state.counted else 0, by="p")
     return token
 
@@ -452,7 +490,7 @@ def player_undo(db: Session, player: User) -> BattleToken:
     last = token.trail[-1]
     if last["by"] != "p":
         raise MoveError("not_yours")
-    back = _squares_at(last["c"], last["r"], squares_of(token.size))
+    back = battle_paths.squares_at((last["c"], last["r"]), squares_of(token.size))
     if _occupied(battle, window_at(battle, last["c"], last["r"]), token, back):
         raise MoveError("occupied")
     _undo_leg(token)
@@ -497,9 +535,18 @@ def player_set_mode(db: Session, player: User, mode: str) -> BattleToken:
     return token
 
 
+def _dm_squares(battle: Battle, token: BattleToken, col: int, row: int) -> int:
+    """What a move of the DM costs: the route, or the straight count when there is none. A hidden
+    enemy never lengthens a character's route: the player reads what was spent."""
+    others = [other for other in battle.tokens if token.character_id is None or not other.hidden]
+    routes = routes_of(battle, token, Window(0, 0, battle.cols, battle.rows), others)
+    straight = straight_squares(token.col or 0, token.row or 0, col, row)
+    return routes.costs.get((col, row), straight)
+
+
 def dm_move(db: Session, token: BattleToken, col: int, row: int, *, free: bool = False) -> None:
-    """The DM's move: never refused for distance or occupancy. In rounds it is counted unless
-    `free`. A token that was off the map is placed, with a fresh trail."""
+    """The DM's move: never refused for distance, obstacles or occupancy. In rounds it is counted
+    unless `free`. A token that was off the map is placed, with a fresh trail."""
     battle = token.battle
     _lock(db, battle)
     if token.defeated:
@@ -511,11 +558,11 @@ def dm_move(db: Session, token: BattleToken, col: int, row: int, *, free: bool =
         token.trail = []
         token.col, token.row = col, row
         return
-    squares = distance_squares(token.col, token.row, col, row)
-    if squares == 0:
+    if (token.col, token.row) == (col, row):
         return
     counted = battle.round_number >= 1 and not free
-    _add_leg(token, col, row, feet=leg_cost_ft(squares) if counted else 0, by="d")
+    squares = _dm_squares(battle, token, col, row) if counted else 0
+    _add_leg(token, col, row, feet=squares * SQUARE_FT, by="d")
 
 
 def dm_undo(db: Session, token: BattleToken) -> None:
@@ -727,4 +774,5 @@ def dm_states(
 
 
 def dm_sync_key(battle: Battle, states: list[DmTokenState]) -> str:
-    return _digest((battle.id, battle.round_number, battle.moves_paused, states))
+    obstacles = marks_of(terrain_of(battle.map)).key
+    return _digest((battle.id, battle.round_number, battle.moves_paused, obstacles, states))
