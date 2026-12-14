@@ -25,10 +25,6 @@ class SectionText:
     status: TextStatus
     html: Markup
 
-    @property
-    def is_live(self) -> bool:
-        return self.status == TextStatus.LIVE
-
 
 def _article(entry: LoreEntry) -> WaArticle | None:
     article = entry.source

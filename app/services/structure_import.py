@@ -32,7 +32,6 @@ from app.services.structure_excerpts import AnchorStatus, find_excerpt
 from app.text import closest, suggest
 
 DOCUMENT_SECTIONS = ("statblocks", "organisations", "places", "npcs", "roles", "positions")
-NPC_SECTIONS = frozenset({"statblocks", "npcs", "roles"})
 SECTION_KEYS = frozenset({"title", "text", "visibility", "tab"})
 RELATION_KEYS = frozenset({"npc", "article", "article_id", "label", "reverse_label", "visibility"})
 SECRET_TITLES = frozenset({"secret", "secrets", "secret (mj)", "accroches"})

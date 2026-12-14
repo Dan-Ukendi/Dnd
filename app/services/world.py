@@ -29,7 +29,6 @@ CATEGORY_LABELS = {COUNTRY: "Country", CITY: "City", BUILDING: "Building"}
 TILE_LABELS = {COUNTRY: "Countries", CITY: "Cities", BUILDING: "Buildings", PLACES: "Places"}
 SLUGS = {COUNTRY: "pays", CITY: "villes", BUILDING: "batiments", PLACES: "lieux"}
 CATEGORY_BY_SLUG = {slug: category for category, slug in SLUGS.items()}
-TILE_ORDER = (*WORLD_CATEGORIES, PLACES)
 DESCRIPTIONS = {
     COUNTRY: "The nations and states of the world.",
     CITY: "The cities, towns and settlements.",
@@ -181,9 +180,6 @@ class PlaceEntry:
     depth: int = 0
     ancestor_keys: tuple[str, ...] = ()  # nearest first
     position: int = 0
-
-
-PlaceCity = PlaceEntry  # the former name (app-only cities), kept for callers
 
 
 @dataclass(frozen=True)
@@ -514,15 +510,6 @@ def place_entries(db: Session, viewer: Viewer) -> list[PlaceEntry]:
     return sorted(found, key=lambda entry: natural_title_key(entry.name))
 
 
-def place_cities(db: Session, viewer: Viewer) -> list[PlaceEntry]:
-    """Cities kept only as app places (kind `ville`, no World Anvil article of their own)."""
-    return [
-        entry
-        for entry in place_entries(db, viewer)
-        if entry.kind == TILE_KINDS[CITY] and entry.wa_id is None
-    ]
-
-
 def tile_places(
     entries: Iterable[PlaceEntry], category: str, articles: Iterable[WaArticle]
 ) -> list[PlaceEntry]:
@@ -587,11 +574,10 @@ def tiles(
     base: str,
     *,
     player_mode: bool,
-    cities: Iterable[PlaceEntry] = (),
     places: Iterable[PlaceEntry] | None = None,
 ) -> list[Tile]:
     """The four tiles. `places` = every app place the viewer may reach (`place_entries`);
-    without it only `cities` (the former app-only cities) are counted, and no Places tile."""
+    without it only the articles are counted, and no Places tile."""
     places = list(places) if places is not None else None
     result = []
     for category in WORLD_CATEGORIES:
@@ -599,10 +585,7 @@ def tiles(
         images = [
             image for image in (article_image(article, player_mode) for article in members) if image
         ]
-        if places is not None:
-            extra = tile_places(places, category, articles)
-        else:
-            extra = list(cities) if category == CITY else []
+        extra = tile_places(places or [], category, articles)
         images += [entry.image for entry in extra if entry.image]
         result.append(
             Tile(

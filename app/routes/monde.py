@@ -29,20 +29,17 @@ def page_context(
     *,
     dm: bool,
     places: list[service.PlaceEntry] | None = None,
-    cities: list[service.PlaceEntry] | None = None,
 ) -> dict[str, Any]:
     """`places` = every app place the viewer may reach (`service.place_entries`).
 
     Without a category, a query searches the whole section: countries, cities and buildings by
     title, and every place by name, key or ancestor (`service.search_place_entries`). The Places
     tile (`lieux`) is the dropdown tree, or the matching places when a query is typed.
-    `cities` is the former argument (app-only cities only), kept for older callers.
     """
     if slug and slug not in service.CATEGORY_BY_SLUG:
         raise HTTPException(status_code=404)
     category = service.CATEGORY_BY_SLUG.get(slug)
-    legacy_cities = (cities or []) if places is None else []
-    tiles = service.tiles(articles, base, player_mode=not dm, cities=legacy_cities, places=places)
+    tiles = service.tiles(articles, base, player_mode=not dm, places=places)
     context: dict[str, Any] = {
         "dm": dm,
         "base": base,
@@ -65,11 +62,7 @@ def page_context(
             context["tree"] = service.place_tree(everything)
         return context
     if category is not None:
-        extra = (
-            service.tile_places(places, category, articles)
-            if places is not None
-            else (legacy_cities if category == service.CITY else [])
-        )
+        extra = service.tile_places(places or [], category, articles)
         members = service.merged(
             [
                 service.Relation(article, f"{base}/articles/{article.wa_id}")

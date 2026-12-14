@@ -793,11 +793,6 @@ def source_of(instance: MonsterInstance) -> Source:
     return monster_source(instance.monster)
 
 
-def speed_line(instance: MonsterInstance) -> str:
-    """The printed Speed line (the battle board reads it through `movement`)."""
-    return str(source_of(instance).data.get("speed") or "")
-
-
 @dataclass(frozen=True)
 class AbilityView:
     key: str

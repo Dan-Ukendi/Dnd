@@ -141,10 +141,6 @@ class WaArticle(Base):
     building_type_row: Mapped["BuildingType | None"] = relationship(lazy="selectin", viewonly=True)
 
     @property
-    def is_available(self) -> bool:
-        return self.removed_at is None
-
-    @property
     def world_category(self) -> str | None:
         row = self.world_category_row
         return row.category if row is not None else None

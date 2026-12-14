@@ -449,10 +449,6 @@ def build_index(db: Session) -> LinkIndex:
     )
 
 
-def build_matcher(db: Session) -> Matcher:
-    return build_index(db).matcher
-
-
 def link_index(db: Session) -> LinkIndex:
     global _cache
     fingerprint = _fingerprint(db)

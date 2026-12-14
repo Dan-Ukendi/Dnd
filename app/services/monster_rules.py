@@ -240,12 +240,6 @@ class Limit:
             return self.lair_uses
         return self.uses
 
-    @property
-    def recharge_range(self) -> str:
-        if self.recharge_min is None:
-            return ""
-        return "6" if self.recharge_min == 6 else f"{self.recharge_min}-6"
-
 
 def parse_limit(text: str) -> Limit | None:
     value = " ".join(normalize(text).split())

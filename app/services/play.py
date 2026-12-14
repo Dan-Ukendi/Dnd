@@ -12,7 +12,6 @@ from app.services import dice
 CANTRIP = "Cantrip"
 SPELL_LEVEL = "Level {level} Spell"
 RITUAL = "Ritual"
-RITUAL_ONLY = "Ritual Only"
 AT_WILL = "At Will"
 SHORT_REST = "Short Rest"
 LONG_REST = "Long Rest"

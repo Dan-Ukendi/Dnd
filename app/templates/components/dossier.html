@@ -271,14 +271,6 @@
 </dl>
 {% endmacro %}
 
-{% macro roll_row(roll, show_level=True) %}
-<li class="jet-roll">
-  <span class="jet-roll__label">{{ roll.label }}</span>
-  {% if show_level %}<span class="pill jet-roll__level jet-roll__level--{{ roll.level }}">{{ roll.level_label }}</span>{% endif %}
-  <span class="jet-roll__value">{{ roll_button(roll.modifier, roll.modifier, roll.kind, roll.label) }}</span>
-</li>
-{% endmacro %}
-
 {% macro action_groups_block() %}
   {% if dossier.action_groups %}
   {% set actions_id = prefix ~ "-action-groups" %}

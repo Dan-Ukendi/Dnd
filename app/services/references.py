@@ -66,10 +66,6 @@ class RefGroup:
         return len(self.links)
 
 
-def link_count(groups: list[RefGroup] | None) -> int:
-    return sum(group.count for group in groups or [])
-
-
 def references_to(db: Session, world: _World, target: Place | Npc | Organisation) -> list[RefGroup]:
     """The groups of links pointing at `target`, empty groups left out (DM only)."""
     if not world.viewer.dm:

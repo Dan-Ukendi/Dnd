@@ -39,7 +39,6 @@ VISIBILITY_LABELS = {
     EventVisibility.DM: "DM Only",
     EventVisibility.PLAYERS: "Revealed to Players",
 }
-IMPORTANCE_SIGNIFICANCE = {Importance.MAJOR: 5, Importance.NOTABLE: 3, Importance.MINOR: 1}
 
 
 @dataclass(frozen=True)

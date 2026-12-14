@@ -8,8 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -20,11 +18,9 @@ from app.models import (
     CharacterArticle,
     CharacterEvent,
     CharacterEventPerson,
-    CharacterProfile,
     Npc,
     Role,
     WaArticle,
-    utcnow,
 )
 from app.services.access import dm_render_context
 from app.services.dossiers import (
@@ -39,7 +35,6 @@ SOURCES = Path(__file__).resolve().parent.parent / "source" / "dossiers"
 PRESENT = 829
 DM_REQUESTED = {"Le troll de la route secrète"}
 ZILVRA_BIRTH = 729
-ZILVRA_BIRTH_0023 = 808
 
 ACTIONS: dict[str, Any] = {
     "character": "Khaetar Voss",
@@ -265,30 +260,6 @@ def test_import_is_idempotent(db: Session, table: Table) -> None:
 # Migration 0023
 
 
-@pytest.fixture
-def alembic_config(db: Session) -> Iterator[Config]:
-    config = Config("alembic.ini")
-    config.attributes["configure_logger"] = False
-    yield config
-    db.rollback()
-    command.upgrade(config, "head")
-
-
-KHAETAR_SESSION = (
-    "Dispute pour l'amulette au marché noir",
-    "Refuge au Troll qui Rit",
-    "Licence de rang B et contrat de Sophie",
-    "À la Lux Victrix d'Arès",
-    "Bob chassé de la taverne",
-)
-ZILVRA_SESSION = (
-    "L'amulette disputée au marché noir",
-    "L'accord au Troll qui Rit",
-    "La bourse volée par Bob, puis reprise",
-    "La licence de rang B",
-    "Le coffre de Sophie",
-    "Le contrat signé « Maelys »",
-)
 ZILVRA_BACKSTORY = (
     "Naissance dans la Maison Veldrynn",
     "Le cercle de fidèles",
@@ -297,91 +268,6 @@ ZILVRA_BACKSTORY = (
     "Le départ du couvent et de la baronnie",
     "La remontée à la surface",
 )
-
-
-def _events(db: Session, character_id: int) -> dict[str, tuple[int | None, int | None, bool]]:
-    db.expire_all()
-    rows = db.scalars(select(CharacterEvent).where(CharacterEvent.character_id == character_id))
-    return {row.title: (row.world_year, row.age, row.date_approximate) for row in rows}
-
-
-@pytest.mark.skip(
-    reason="Tests data migration 0023 (applied in production) through today's ORM models, which"
-    " no longer match that old revision (characters.is_guest...); rewrite in raw SQL to revive"
-)
-def test_migration_drops_session_events_and_dates_zilvra(
-    db: Session, table: Table, alembic_config: Config
-) -> None:
-    db.rollback()
-    command.downgrade(alembic_config, "0022")
-    edited = utcnow()
-    db.add(CharacterProfile(character_id=table.zilvra.id, events_edited_at=edited))
-    rows: list[CharacterEvent] = [
-        CharacterEvent(character_id=table.keator.id, position=0, title="Naissance", world_year=798),
-        CharacterEvent(
-            character_id=table.keator.id,
-            position=1,
-            title="Une séance marquante",
-            session="Séance 2",
-            world_year=829,
-        ),
-    ]
-    for offset, title in enumerate(KHAETAR_SESSION, start=2):
-        event = CharacterEvent(
-            character_id=table.keator.id,
-            position=offset,
-            title=title,
-            session="Séance 1, jour 1",
-            world_year=829,
-        )
-        event.people = [CharacterEventPerson(position=0, name="Zilvra", role="Alliée")]
-        rows.append(event)
-    for position, title in enumerate(ZILVRA_BACKSTORY):
-        year = 815 if title == "Le cercle de fidèles" else None
-        rows.append(
-            CharacterEvent(
-                character_id=table.zilvra.id, position=position, title=title, world_year=year
-            )
-        )
-    for offset, title in enumerate(ZILVRA_SESSION, start=len(ZILVRA_BACKSTORY)):
-        rows.append(
-            CharacterEvent(
-                character_id=table.zilvra.id,
-                position=offset,
-                title=title,
-                session="Séance 1, jour 2",
-                world_year=829,
-            )
-        )
-    db.add_all(rows)
-    db.commit()
-
-    command.upgrade(alembic_config, "0023")
-    assert set(_events(db, table.keator.id)) == {"Naissance", "Une séance marquante"}
-    assert db.scalar(select(func.count()).select_from(CharacterEventPerson)) == 0
-    zilvra = _events(db, table.zilvra.id)
-    assert zilvra == {
-        "Naissance dans la Maison Veldrynn": (808, None, True),
-        "Le cercle de fidèles": (815, None, False),
-        "L'entrée au couvent de Lolth": (822, 14, True),
-        "La rupture du serment": (826, 18, True),
-        "Le départ du couvent et de la baronnie": (826, 18, True),
-        "La remontée à la surface": (827, 19, True),
-    }
-    for year, age, _ in zilvra.values():
-        if age is not None:
-            assert year - age == ZILVRA_BIRTH_0023
-    assert PRESENT - ZILVRA_BIRTH_0023 == 21
-    profile = db.get(CharacterProfile, table.zilvra.id)
-    assert profile is not None and profile.events_edited_at == edited
-
-    db.rollback()
-    command.upgrade(alembic_config, "head")
-    command.downgrade(alembic_config, "0022")
-    assert _events(db, table.zilvra.id) == {
-        title: (815, None, False) if title == "Le cercle de fidèles" else (None, None, False)
-        for title in ZILVRA_BACKSTORY
-    }
 
 
 # The DM's own dossier files (git-ignored): checked only where they are present.

@@ -214,9 +214,6 @@ class EntryDate:
         return self.era if self.era in ERAS_BY_SLUG else None
 
 
-UNDATED = EntryDate(None, None, None, False)
-
-
 def entry_date(entry: LoreEntry, event: TimelineEvent | None) -> EntryDate:
     if entry.timeline_event_id is not None:
         if event is None:
@@ -438,16 +435,6 @@ def frise_groups(views: list[StoryView], eras: list[EraView]) -> list[FriseGroup
         if view.era is not None:
             grouped_views.setdefault(view.era.slug, []).append(view)
     return [FriseGroup(era, grouped_views[era.slug]) for era in eras if grouped_views.get(era.slug)]
-
-
-def item_articles(db: Session) -> list[WaArticle]:
-    return list(
-        db.scalars(
-            select(WaArticle)
-            .where(WaArticle.template_type == ITEM_TEMPLATE, WaArticle.removed_at.is_(None))
-            .order_by(WaArticle.title)
-        ).all()
-    )
 
 
 def get_artefact(db: Session, wa_id: str) -> Artefact | None:
@@ -748,23 +735,6 @@ def element_for(db: Session, wa_id: str | None) -> str:
     if article.world_category:
         return PLACE_ELEMENT
     return TEMPLATE_ELEMENTS.get((article.template_type or "").lower(), DEFAULT_ELEMENT)
-
-
-def _text_or_none(value: object) -> str | None:
-    return value if isinstance(value, str) else None
-
-
-def create_entry(db: Session, form: EntryForm) -> LoreEntry:
-    values = _validated(db, form)
-    entry = LoreEntry(
-        element_type=element_for(
-            db, _text_or_none(values["source_article_id"] or values["wa_article_id"])
-        ),
-        **values,
-    )
-    db.add(entry)
-    db.commit()
-    return entry
 
 
 def update_entry(db: Session, entry: LoreEntry, form: EntryForm) -> None:

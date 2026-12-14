@@ -794,7 +794,7 @@ LANDING: dict[str, Any] = {
 }
 
 
-def test_group_cards_by_territory_with_the_parent_before_its_children(db: Session) -> None:
+def test_cards_know_the_territory_and_city_of_their_seat(db: Session) -> None:
     lines = run_import(db, [("landing.toml", copy.deepcopy(LANDING))])
     assert not any(line.failed for line in lines), lines
     cards = service.section_entries(db, Viewer(dm=True))
@@ -805,19 +805,12 @@ def test_group_cards_by_territory_with_the_parent_before_its_children(db: Sessio
     assert (by_key["mm-clan"].group, by_key["mm-clan"].city) == ("Enclave du Test", "")
     assert by_key["ss-sans-lieu"].group == ""
     assert by_key["zz-ordre"].members == 2
-    groups = service.group_cards(cards)
-    assert [(group.label, [card.key for card in group.cards]) for group in groups] == [
-        ("Another Land", ["nn-faction"]),
-        ("Enclave du Test", ["mm-clan"]),
-        ("Le Pays du Test", ["zz-ordre", "aa-bras"]),  # parent first, whatever the names
-        (service.OTHER_GROUP, ["ss-sans-lieu"]),
-    ]
-    # a player sees no seat that is hidden: the revealed organisation lands in « Other »
+    # a player sees no seat that is hidden: no group on the card
     db.execute(update(Organisation).values(visibility="joueurs"))
     db.commit()
     db.expire_all()
-    shown = service.group_cards(service.section_entries(db, Viewer(dm=False)))
-    assert [group.label for group in shown] == [service.OTHER_GROUP]
+    shown = service.section_entries(db, Viewer(dm=False))
+    assert shown and {(card.group, card.city) for card in shown} == {("", "")}
 
 
 def test_the_section_landing_is_a_menu_of_closed_categories(

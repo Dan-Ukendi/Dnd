@@ -371,7 +371,7 @@ def test_player_sees_a_revealed_reachable_app_city_without_scene_image(
     fiche = client.get(f"/joueur/articles/{world.nation.wa_id}").text
     assert 'href="/joueur/lieux/boo-uul"' in fiche
     assert client.get("/joueur/lieux/boo-uul").status_code == 200
-    dm = service.place_cities(db, Viewer(dm=True))
+    dm = service.place_entries(db, Viewer(dm=True))
     assert [city.image for city in dm if city.key == "boo-uul"] == [
         f"/mj/scenes/{scene.id}/vignette"
     ]
@@ -382,7 +382,11 @@ def test_app_city_hidden_when_no_article_of_its_tree_is_shared(
 ) -> None:
     _app_cities(db, visibility="joueurs")
     viewer = Viewer(dm=False, accessible=frozenset({world.city.wa_id}))
-    assert service.place_cities(db, viewer) == []
+    assert [
+        entry
+        for entry in service.place_entries(db, viewer)
+        if entry.kind == "ville" and not entry.wa_id
+    ] == []
 
 
 def _app_places(db: Session, visibility: str = "mj") -> dict[str, Place]:

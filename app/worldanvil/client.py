@@ -201,9 +201,6 @@ class WorldAnvilClient:
     def get_identity(self) -> dict[str, Any]:
         return self._request("GET", "/identity")
 
-    def get_world(self, world_id: str, granularity: int = 0) -> dict[str, Any]:
-        return self._request("GET", "/world", params={"id": world_id, "granularity": granularity})
-
     def _iter_listing(self, path: str, world_id: str) -> Iterator[dict[str, Any]]:
         offset = 0
         while True:

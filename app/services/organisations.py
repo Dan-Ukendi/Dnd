@@ -47,14 +47,6 @@ class OrganisationCard:
         return (self.name.strip()[:1] or "?").upper()
 
 
-@dataclass(frozen=True)
-class OrganisationGroup:
-    """Organisations whose seat lies in the same territory (« Other Organizations » last)."""
-
-    label: str
-    cards: list[OrganisationCard]
-
-
 OTHER_GROUP = "Other Organizations"
 
 # Menu categories (0047), in menu order; '' = « Other Organizations », always last.
@@ -127,15 +119,6 @@ def organisation_href(viewer: Viewer, organisation: Organisation | None) -> str 
     if organisation is None or not (viewer.dm or organisation.visibility == "joueurs"):
         return None
     return f"{viewer.root}/organisations/{organisation.key}"
-
-
-def organisation_link(
-    db: Session, viewer: Viewer, organisation: Organisation | None
-) -> Link | None:
-    href = organisation_href(viewer, organisation)
-    if organisation is None or href is None:
-        return None
-    return Link(organisation.name, href, organisation.key)
 
 
 def _summary(organisation: Organisation) -> str:
@@ -228,31 +211,6 @@ def _whereabouts(world: _World, organisation: Organisation) -> tuple[str, str]:
             return territory, city
         current = world.organisations.get(current.parent_id) if current.parent_id else None
     return "", ""
-
-
-def group_cards(cards: list[OrganisationCard]) -> list[OrganisationGroup]:
-    """The landing view: one group per territory (natural order), « Other Organizations »
-    last; inside a group by city, then parent before children."""
-    groups: dict[str, list[OrganisationCard]] = {}
-    for card in cards:
-        groups.setdefault(card.group or OTHER_GROUP, []).append(card)
-    ordered = sorted(
-        groups.items(),
-        key=lambda item: (item[0] == OTHER_GROUP, natural_title_key(item[0])),
-    )
-    return [
-        OrganisationGroup(
-            label,
-            sorted(
-                items,
-                key=lambda card: (
-                    natural_title_key(card.city) if card.city else [],
-                    [natural_title_key(name) for name in card.lineage or (card.name,)],
-                ),
-            ),
-        )
-        for label, items in ordered
-    ]
 
 
 def _card_order(card: OrganisationCard) -> tuple:
