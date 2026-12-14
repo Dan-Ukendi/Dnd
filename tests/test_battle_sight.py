@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.models import Battle, BattleMap, BattleToken
 from app.services.battle import movement, obstacles, sight, sight_picture
 from app.services.battle.battle_paths import Cell, Terrain
-from app.services.battle.sight import Sight, behind, everything, posts_of, sees, sight_from
+from app.services.battle.sight import Sight, everything, posts_of, sees, sight_from
 from tests.factories import login, post_form
 from tests.test_battle_movement import (
     HTMX,
@@ -61,12 +61,12 @@ def test_an_open_map_is_all_seen() -> None:
 
 
 def test_a_wall_hides_what_is_behind_and_shows_its_front() -> None:
-    area = terrain(" ".join(["....######."] * 9))
+    area = terrain(" ".join(["....#######"] * 9))
     view = look(area, (1, 4))
     assert {(c, r) for c in range(4) for r in range(9)} <= view.seen
     assert {(4, r) for r in range(1, 8)} <= view.seen and not dark(view).isdisjoint({(5, 4)})
-    # the block is lit three squares behind its front, the steep ends of the front too
-    assert view.lit == {(c, r) for c in range(8) for r in range(9)}
+    # the block is lit five squares behind its front, the steep ends of the front too
+    assert view.lit == {(c, r) for c in range(10) for r in range(9)}
 
 
 def test_the_depth_stops_before_unseen_ground() -> None:
@@ -75,31 +75,17 @@ def test_the_depth_stops_before_unseen_ground() -> None:
     assert max(col for col, _ in view.seen) == 3 and max(col for col, _ in view.lit) == 4
 
 
-@pytest.mark.parametrize(
-    ("eye", "hidden"),
-    [
-        ((1, 5), (6, 5)),  # along the row
-        ((5, 1), (5, 6)),  # along the column
-        ((2, 2), (6, 6)),  # on the diagonal
-        ((3, 4), (6, 5)),  # a knight's move: straight on
-        ((2, 4), (6, 5)),  # 3 to 1
-        ((2, 3), (6, 6)),  # 3 to 2: nearer to the diagonal
-        ((9, 8), (4, 4)),
-    ],
-)
-def test_a_lamp_post_hides_the_one_square_behind_it(eye: Cell, hidden: Cell) -> None:
+@pytest.mark.parametrize("eye", [(1, 5), (5, 1), (2, 2), (3, 4), (9, 8), (5, 4)])
+def test_a_lamp_post_hides_nothing(eye: Cell) -> None:
     area = Terrain(11, 11, frozenset({(5, 5)}))
-    assert behind((5, 5), eye) == hidden
-    view = look(area, eye)
-    assert dark(view) == {hidden}  # the landscape further on stays in sight
-    assert (5, 5) in view.seen
+    assert dark(look(area, eye)) == set()
 
 
 def test_a_post_stands_alone() -> None:
     assert posts_of({(1, 1), (4, 4), (5, 5)}, set()) == {(1, 1)}  # two that touch by a corner
     assert posts_of({(1, 1)}, {("v", 2, 1)}) == set()  # against a wall
     beside_a_bench = terrain(".......  ..#o...  .......")
-    assert len(dark(look(beside_a_bench, (0, 1)))) == 1
+    assert dark(look(beside_a_bench, (0, 1))) == set()
 
 
 def test_two_squares_side_by_side_throw_a_shadow() -> None:

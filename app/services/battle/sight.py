@@ -2,8 +2,8 @@
 
 Pure geometry: no database, no token. A square is seen when the line from the middle of one of the
 viewer's squares to its middle meets nothing tall. Rules: any direction, any distance; the front of
-a tall obstacle is seen, not what stands behind; a tall obstacle ALONE on one square (a lamp post)
-hides only the square just behind it; a low one (a bench, a pit) hides nothing; creatures never
+a tall obstacle is seen, not what stands behind; a tall obstacle ALONE on one square (a lamp post,
+a pillar) hides nothing, like a low one (a bench, a pit); creatures never
 block sight. The page is told the result: there is no twin of this module in the browser.
 """
 
@@ -14,7 +14,7 @@ from functools import cached_property, lru_cache
 
 from app.services.battle.battle_paths import Cell, Terrain, Wall
 
-DEPTH = 3  # how deep a block is lit behind the front that is seen
+DEPTH = 5  # how deep a block is lit behind the front that is seen
 CACHED = 32  # a poll reads the sight of its player again: five phones and the DM fit, a few MB
 NEAR = tuple((dc, dr) for dc in (-1, 0, 1) for dr in (-1, 0, 1) if dc or dr)
 
@@ -112,19 +112,6 @@ def sees(start: Cell, end: Cell, opaque: Collection[Cell], walls: Collection[Wal
     return True
 
 
-def behind(post: Cell, eye: Cell) -> Cell:
-    """The one square a lone tall obstacle hides from that eye: the next one, straight on."""
-    across, down = post[0] - eye[0], post[1] - eye[1]
-    most = max(abs(across), abs(down))
-
-    def step(value: int) -> int:
-        if 2 * abs(value) <= most:
-            return 0
-        return 1 if value > 0 else -1
-
-    return post[0] + step(across), post[1] + step(down)
-
-
 def _lit(
     seen: set[Cell], tall: Collection[Cell], walls: Collection[Wall], cols: int, rows: int
 ) -> set[Cell]:
@@ -179,17 +166,13 @@ def sight_from(terrain: Terrain, eyes: frozenset[Cell]) -> Sight:
     walls = terrain.walls - terrain.low_walls
     if not tall and not walls:
         return everything(cols, rows)
-    posts = posts_of(tall, walls)
-    opaque = tall - posts
-    seen: set[Cell] = set()
-    for eye in eyes:
-        own = {
-            (col, row)
-            for col in range(cols)
-            for row in range(rows)
-            if sees(eye, (col, row), opaque, walls)
-        }
-        seen |= own - {behind(post, eye) for post in posts & own if post != eye}
+    opaque = tall - posts_of(tall, walls)
+    seen = {
+        (col, row)
+        for col in range(cols)
+        for row in range(rows)
+        if any(sees(eye, (col, row), opaque, walls) for eye in eyes)
+    }
     # A single square caught through two far gaps would only flicker.
     seen -= {
         (col, row) for col, row in seen if not any((col + dc, row + dr) in seen for dc, dr in NEAR)
