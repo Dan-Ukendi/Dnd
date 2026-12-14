@@ -1175,7 +1175,7 @@ function placeBattleTokens(root = document) {
   });
   const board = battleBoard();
   if (board) {
-    labelTurnButton(board);
+    markTurnButtons(board);
   }
 }
 
@@ -1517,32 +1517,36 @@ function requestBattleSync() {
   }
 }
 
-// « Turn Left » / « Turn Right » of the panel, the only way to turn a figure without moving it.
-async function turnBattleToken(board, token) {
-  const before = token.dataset.side;
-  const side = before === "left" ? "right" : "left";
-  token.dataset.side = side;
-  labelTurnButton(board);
+// « Turn Left » / « Turn Right » / « Automatic » of the panel. A choice lasts until the figure
+// moves; the server finds the automatic side (`movement.sides_of`), the sync brings it.
+async function turnBattleToken(board, token, side) {
+  const before = { side: token.dataset.side, turned: token.dataset.turned || "" };
+  token.dataset.turned = side === "auto" ? "" : side;
+  token.dataset.side = side === "auto" ? before.side : side;
+  markTurnButtons(board);
   if (!(await postToken(board, token, "/orientation", { side }))) {
-    token.dataset.side = before;
-    labelTurnButton(board);
+    Object.assign(token.dataset, before);
+    markTurnButtons(board);
   }
+  requestBattleSync();
 }
 
-// The panel's button names the side the figure will look to.
-function labelTurnButton(board) {
-  const button = board.querySelector("[data-token-turn]");
-  const token = button ? boardToken(board, button.dataset.tokenTurn) : null;
+// The panel's group says which of the three is active.
+function markTurnButtons(board) {
+  const group = board.querySelector("[data-token-turn]");
+  const token = group ? boardToken(board, group.dataset.tokenTurn) : null;
   if (token) {
-    button.hidden = token.dataset.iconShape !== "figure" || !tokenCell(token);
-    button.textContent = token.dataset.side === "left" ? "Turn Right" : "Turn Left";
+    group.hidden = token.dataset.iconShape !== "figure" || !tokenCell(token);
+    const active = token.dataset.turned || "auto";
+    group.querySelectorAll("[data-turn]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.turn === active));
+    });
   }
 }
 
 // Shown at once, saved behind, put back when the save fails. The sync then brings the numbers.
 async function moveBattleToken(board, grid, token, cell) {
   const before = tokenCell(token);
-  const side = token.dataset.side;
   const home = token.parentElement;
   const next = token.nextSibling;
   if (home !== grid) {
@@ -1550,9 +1554,6 @@ async function moveBattleToken(board, grid, token, cell) {
     token.id = `battle-token-${token.dataset.battleToken}`;
   }
   setTokenCell(token, cell);
-  if (before && cell.col !== before.col) {
-    token.dataset.side = cell.col > before.col ? "right" : "left";
-  }
   placeBattleTokens(board);
   const values = { col: String(cell.col), row: String(cell.row) };
   if (isFreeMove()) {
@@ -1560,7 +1561,6 @@ async function moveBattleToken(board, grid, token, cell) {
   }
   if (!(await postToken(board, token, "", values))) {
     setTokenCell(token, before);
-    token.dataset.side = side;
     if (home !== grid) {
       token.removeAttribute("id");
       token.style.removeProperty("left");
@@ -1790,11 +1790,11 @@ document.addEventListener("click", (event) => {
     grid.querySelector("[data-obstacle-layer]").toggleAttribute("hidden", !shown);
     return;
   }
-  const turn = target.closest("[data-token-turn]");
+  const turn = target.closest("[data-token-turn] [data-turn]");
   if (turn) {
-    const turned = boardToken(board, turn.dataset.tokenTurn);
+    const turned = boardToken(board, turn.parentElement.dataset.tokenTurn);
     if (turned) {
-      turnBattleToken(board, turned);
+      turnBattleToken(board, turned, turn.dataset.turn);
     }
     return;
   }
@@ -1910,6 +1910,7 @@ function applyBattleSync() {
     }
     setTokenCell(token, cell);
     token.dataset.side = state.dataset.side;
+    token.dataset.turned = state.dataset.turned || "";
   });
   // Another screen added, removed, defeated or reset something, changed the round or the obstacles: start again
   // from the page, but never under the DM's hand (the next sync tries again).

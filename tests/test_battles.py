@@ -280,7 +280,7 @@ def test_dm_turns_a_token(client: TestClient, db: Session, battle: Battle) -> No
     assert client.post(url, data={"side": "left"}, headers=headers).status_code == 204
     assert client.post(url, data={"side": "up"}, headers=headers).status_code == 422
     db.expire_all()
-    assert troll.facing == 6
+    assert troll.turned == "left"
     page = client.get("/mj/combat").text
     assert 'data-side="left"' in page and "look the other way" not in page
 

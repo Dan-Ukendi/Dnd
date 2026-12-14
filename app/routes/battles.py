@@ -1039,17 +1039,17 @@ def dm_change_movement(
 def dm_turn_token(
     battle_id: int,
     token_id: int,
-    side: Annotated[str, Form(max_length=5)],
+    side: Annotated[str, Form(max_length=5)],  # left | right | auto
     db: DbSession,
     dm: CurrentDm,
 ) -> Response:
-    """The token looks left or right."""
+    """The token looks left or right until it moves, or toward its nearest enemy (`auto`)."""
     token = db.get(BattleToken, token_id)
     if token is None or token.battle_id != battle_id:
         raise HTTPException(status_code=404)
-    if side not in movement.FACINGS:
+    if side != "auto" and side not in movement.FACINGS:
         raise HTTPException(status_code=422)
-    token.facing = movement.FACINGS[side]
+    movement.turn(db, token, "" if side == "auto" else side)
     db.commit()
     return Response(status_code=204)
 
@@ -1103,10 +1103,11 @@ def dm_resume_battle(battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
 def _player_view(db: DbSession, player: User) -> dict[str, object]:
     token = player_token(db, player)
     if token is None:
-        return {"token": None, "view_key": _player_view_key(None, None, None, [], None, {}, "")}
+        return {"token": None, "view_key": _player_view_key(None, None, None, [], {}, None, {}, "")}
     battle = token.battle
     window = player_window(battle, token)
     tokens = visible_tokens(battle, window) if window is not None else []
+    sides = movement.sides_of(battle)
     pictures = icons.player_icons(db, battle, tokens)
     move = movement.player_move_view(db, battle, token) if window is not None else None
     marks = None
@@ -1119,12 +1120,13 @@ def _player_view(db: DbSession, player: User) -> dict[str, object]:
         "window": window,
         "tokens": tokens,
         "icons": pictures,
+        "sides": {other.id: sides[other.id] for other in tokens},
         "move": move,
         "obstacles": marks,
         "map_edges": _map_edges(battle, window) if window is not None else "",
         "square_m": SQUARE_M,
         "view_key": _player_view_key(
-            battle, token, window, tokens, move, pictures, marks.key if marks else ""
+            battle, token, window, tokens, sides, move, pictures, marks.key if marks else ""
         ),
     }
 
@@ -1145,6 +1147,7 @@ def _player_view_key(
     token: BattleToken | None,
     window: Window | None,
     tokens: list[BattleToken],
+    sides: dict[int, str],
     move: movement.PlayerMoveView | None,
     pictures: dict[int, icons.PlayerIcon],
     obstacles_key: str,
@@ -1170,7 +1173,7 @@ def _player_view_key(
                     movement.squares_of(other.size),
                     other.col,
                     other.row,
-                    movement.side_of(other.facing),
+                    sides[other.id],
                     other.defeated,
                     pictures.get(other.id),
                 )

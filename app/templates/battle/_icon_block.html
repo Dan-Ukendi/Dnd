@@ -43,8 +43,12 @@
   {% if b.version %}
   <span class="battle-token battle-icon__preview" data-icon-preview data-icon="{{ state_of[selected.id].icon }}" data-icon-shape="{{ b.shape }}" data-color="{{ selected.color }}" role="img" aria-label="Icon of {{ selected.label }}"><span class="battle-token__figure" aria-hidden="true"></span></span>
   {% if b.shape == "figure" %}
-  {% set side = state_of[selected.id].side %}
-  <button type="button" class="btn btn--small" data-token-turn="{{ selected.id }}"{% if selected.col is none %} hidden{% endif %}>{{ "Turn Right" if side == "left" else "Turn Left" }}</button>
+  {% set turned = state_of[selected.id].turned or "auto" %}
+  <div class="battle-turn" role="group" aria-label="Which way it looks" data-token-turn="{{ selected.id }}"{% if selected.col is none %} hidden{% endif %}>
+    {% for value, label, title in [("left", "Turn Left", "Until it moves"), ("right", "Turn Right", "Until it moves"), ("auto", "Automatic", "Toward its nearest enemy")] %}
+    <button type="button" class="btn btn--small" data-turn="{{ value }}" title="{{ title }}" aria-pressed="{{ "true" if turned == value else "false" }}">{{ label }}</button>
+    {% endfor %}
+  </div>
   {% endif %}
   {% if b.notice %}<p class="battle-panel__notice" role="status">{{ b.notice }}</p>{% endif %}
   {% endif %}

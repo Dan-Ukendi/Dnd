@@ -23,6 +23,7 @@ from app.models import (
     MonsterInstance,
     User,
 )
+from app.services import battle_monsters as enemies
 from app.services import movement
 from app.services.battles import active_battle, create_battle
 from app.services.movement import MoveError, TokenSpeeds
@@ -116,8 +117,6 @@ def test_squares_distance_cost_and_side() -> None:
     # Eight stored values, two sides.
     sides = [movement.side_of(facing) for facing in (None, *range(8))]
     assert sides == ["right"] * 6 + ["left"] * 3
-    assert movement.facing_after(None, 1) == 2 and movement.facing_after(2, -4) == 6
-    assert [movement.facing_after(kept, 0) for kept in (None, 2, 5, 6)] == [None, 2, 5, 6]
     assert movement.feet_label(30) == "9 m" and movement.feet_label(5) == "1.5 m"
     assert movement.feet_label(0) == "0 m"
 
@@ -262,7 +261,7 @@ def test_free_movement_is_one_speed_per_move(db: Session, fight: Battle, phone: 
     assert phone.data("move-left") == "6" and "data-move-counted" not in phone.html
     assert phone.step(6, 0) == ""
     moved = _token(db, fight, "Zilvra")
-    assert (moved.col, moved.row, moved.facing) == (16, 10, 2)
+    assert (moved.col, moved.row) == (16, 10)
     assert movement.spent_ft(moved) == 0 and moved.trail[-1]["by"] == "p"
     assert phone.data("move-left") == "6"
     assert "Dash" not in phone.html
@@ -375,7 +374,7 @@ def test_player_undo(db: Session, fight: Battle, phone: Phone) -> None:
     phone.step(0, 2)
     assert phone.post("deplacement/annuler") == ""
     token = _token(db, fight, "Zilvra")
-    assert (token.col, token.row, token.facing) == (12, 10, 2)
+    assert (token.col, token.row) == (12, 10)
     assert "Movement: 6 m left of 9 m" in phone.html
     place(db, fight, {"Troll": (10, 10)})  # someone took the square to return to
     assert phone.post("deplacement/annuler") == "That square is occupied."
@@ -548,7 +547,7 @@ def test_dm_moves_are_counted_never_refused(db: Session, fight: Battle, dm: Test
         return states[zilvra.id].readout
 
     assert drop(4, 4) == "Speed 9 m" and zilvra.trail == []  # placed from the tray
-    assert drop(10, 4) == "Speed 9 m" and zilvra.facing == 2
+    assert drop(10, 4) == "Speed 9 m"
     assert movement.spent_ft(zilvra) == 0  # free movement: nothing is counted
     movement.start_rounds(db, fight)
     db.commit()
@@ -662,8 +661,177 @@ def test_movement_controls(db: Session, fight: Battle, dm: TestClient) -> None:
     movement.dm_move(db, troll, 9, 4)
     db.commit()
     act(action="annuler")
-    assert (troll.col, troll.row, troll.facing, troll.trail) == (7, 4, 2, [])
+    assert (troll.col, troll.row, troll.trail) == (7, 4, [])
     assert _post(dm, url, action="autre").status_code == 400
+
+
+def _side(db: Session, fight: Battle, label: str) -> str:
+    token = _token(db, fight, label)  # first: it reads the battle again
+    return movement.sides_of(fight)[token.id]
+
+
+def _board_token(
+    db: Session, fight: Battle, cell: tuple[int, int], enemy: bool = True, **values: object
+) -> BattleToken:
+    """One more token on the map, an enemy or (`enemy` False) another character."""
+    character = None
+    if not enemy:
+        character = make_character(db, f"Ally {len(fight.tokens)}", make_user(db, "zoe")).id
+    token = BattleToken(
+        label=f"T{len(fight.tokens)}",
+        color="#111111",
+        character_id=character,
+        col=cell[0],
+        row=cell[1],
+        position=len(fight.tokens),
+        **values,
+    )
+    fight.tokens.append(token)
+    db.commit()
+    return token
+
+
+def test_a_figure_faces_its_nearest_enemy(db: Session, fight: Battle) -> None:
+    place(db, fight, {"Zilvra": (10, 10)})
+    assert _side(db, fight, "Zilvra") == "right"  # nobody to look at
+    far = _board_token(db, fight, (2, 10))
+    assert _side(db, fight, "Zilvra") == "left"
+    assert movement.sides_of(fight)[far.id] == "right"  # an enemy looks at the characters
+    near = _board_token(db, fight, (13, 12))  # 5 squares away, the other 8
+    assert _side(db, fight, "Zilvra") == "right"
+    # at the same distance the lowest id wins
+    movement.dm_move(db, near, 18, 10)
+    db.commit()
+    assert _side(db, fight, "Zilvra") == "left"
+    # it never faces its own side, however near
+    _board_token(db, fight, (11, 10), enemy=False)
+    assert _side(db, fight, "Zilvra") == "left"
+
+
+def test_a_large_token_counts_by_its_closest_squares(db: Session, fight: Battle) -> None:
+    place(db, fight, {"Zilvra": (10, 10)})
+    _board_token(db, fight, (14, 10))  # 3 squares between them
+    huge = _board_token(db, fight, (5, 9), size="huge")  # columns 5 to 7: 2 squares between
+    assert _side(db, fight, "Zilvra") == "left"
+    movement.dm_move(db, huge, 3, 9)  # columns 3 to 5: 4 squares between
+    db.commit()
+    assert _side(db, fight, "Zilvra") == "right"
+
+
+def test_an_enemy_in_the_same_column_gives_no_side(db: Session, fight: Battle) -> None:
+    place(db, fight, {"Zilvra": (10, 10)})
+    _board_token(db, fight, (10, 11))
+    assert _side(db, fight, "Zilvra") == "right"  # the last side
+    _board_token(db, fight, (9, 12), size="huge")  # its centre is on the same column
+    assert _side(db, fight, "Zilvra") == "right"
+    _board_token(db, fight, (1, 2))  # the next nearest that is clearly on a side
+    assert _side(db, fight, "Zilvra") == "left"
+
+
+def test_the_last_side_stays_when_the_enemy_is_gone(db: Session, fight: Battle) -> None:
+    for leave in (
+        lambda foe: enemies.kill(db, foe),
+        lambda foe: enemies.remove(db, foe),
+        lambda foe: enemies.set_hidden(foe, True),
+    ):
+        place(db, fight, {"Zilvra": (10, 10)})
+        foe = _board_token(db, fight, (4, 10))
+        assert _side(db, fight, "Zilvra") == "left"
+        leave(foe)
+        db.commit()
+        assert _side(db, fight, "Zilvra") == "left"
+        _token(db, fight, "Zilvra").facing = None
+        db.commit()
+    # a creature with a stat block, killed through its instance
+    foe = _board_token(db, fight, (4, 10))
+    _monster_for(db, foe, "30 ft.")
+    assert "defeated" in enemies.kill(db, foe)
+    db.commit()
+    assert _side(db, fight, "Zilvra") == "left"
+
+
+def test_the_dm_s_choice_lasts_until_the_token_moves(
+    db: Session, fight: Battle, dm: TestClient
+) -> None:
+    place(db, fight, {"Zilvra": (10, 10)})
+    foe = _board_token(db, fight, (4, 10))
+    zilvra = _token(db, fight, "Zilvra")
+    url = f"/mj/combat/{fight.id}/pions/{zilvra.id}/orientation"
+    assert _side(db, fight, "Zilvra") == "left"
+    assert _post(dm, url, side="right").status_code == 204
+    assert _side(db, fight, "Zilvra") == "right"
+    assert f'data-token-state="{zilvra.id}"' in dm.get("/mj/combat").text
+    assert 'data-turned="right"' in dm.get("/mj/combat").text
+    movement.dm_move(db, foe, 6, 12)  # what moves around it changes nothing
+    movement.dm_move(db, zilvra, 10, 10)  # nor a drop on its own square
+    db.commit()
+    assert _side(db, fight, "Zilvra") == "right"
+    movement.dm_move(db, zilvra, 11, 10)  # its own move does
+    db.commit()
+    assert _side(db, fight, "Zilvra") == "left" and zilvra.turned == ""
+    movement.dm_undo(db, zilvra)  # undo gives the square and the choice back
+    db.commit()
+    assert _side(db, fight, "Zilvra") == "right" and zilvra.turned == "right"
+    assert _post(dm, url, side="auto").status_code == 204
+    assert _side(db, fight, "Zilvra") == "left"
+    # off the map the choice is forgotten
+    _post(dm, url, side="right")
+    movement.take_off_map(_token(db, fight, "Zilvra"))
+    assert (zilvra.turned, zilvra.facing) == ("", None)
+
+
+def test_a_hidden_enemy_never_turns_a_character(
+    client: TestClient, other_client: TestClient, db: Session, fight: Battle
+) -> None:
+    login(client, "maitre")
+    login(other_client, "alice")
+    place(db, fight, {"Zilvra": (10, 10)})
+
+    def view() -> str:
+        return other_client.get("/joueur/combat/vue", headers=HTMX).text
+
+    _board_token(db, fight, (16, 10))
+    alone = view()
+    assert "data-side=" in alone and "turned" not in alone
+    lurker = _board_token(db, fight, (8, 10), hidden=True)
+    assert view() == alone  # the whole partial, its poll key included
+    movement.dm_move(db, lurker, 9, 10)
+    db.commit()
+    assert view() == alone
+    assert _side(db, fight, "Zilvra") == "right"  # the DM's board says the same
+    assert movement.sides_of(fight)[lurker.id] == "right"  # it watches her, for the DM only
+    key = re.search(r"vue\?vue=(\w+)", alone)
+    assert key is not None
+    poll = f"/joueur/combat/vue?vue={key.group(1)}"
+    assert other_client.get(poll, headers=HTMX).status_code == 204
+    enemies.set_hidden(lurker, False)
+    db.commit()
+    assert _side(db, fight, "Zilvra") == "left"
+    shown = other_client.get(poll, headers=HTMX)
+    assert shown.status_code == 200
+    assert re.search(r'data-self [^>]*data-side="left"', shown.text)
+
+
+def test_a_side_that_changes_reaches_both_polls(
+    client: TestClient, other_client: TestClient, db: Session, fight: Battle
+) -> None:
+    """Another token moves outside the player's window: only a side differs."""
+    login(client, "maitre")
+    login(other_client, "alice")
+    place(db, fight, {"Zilvra": (0, 0)})
+    foe = _board_token(db, fight, (COLS - 1, ROWS - 1))
+    ally = _board_token(db, fight, (2, 0), enemy=False)
+    phone = other_client.get("/joueur/combat/vue", headers=HTMX).text
+    board = client.get("/mj/combat").text
+    phone_poll = re.search(r'hx-get="(/joueur/combat/vue[^"]+)"', phone).group(1)
+    board_poll = re.search(r'hx-get="(/mj/combat/\d+/etat[^"]+)"', board).group(1)
+    assert other_client.get(phone_poll, headers=HTMX).status_code == 204
+    assert client.get(board_poll, headers=HTMX).status_code == 204
+    movement.dm_move(db, foe, 1, ROWS - 1)
+    db.commit()
+    assert movement.sides_of(fight)[ally.id] == "left"
+    assert other_client.get(phone_poll, headers=HTMX).status_code == 200
+    assert client.get(board_poll, headers=HTMX).status_code == 200
 
 
 def test_both_boards_show_the_same_side_and_undo_restores_it(
@@ -671,7 +839,7 @@ def test_both_boards_show_the_same_side_and_undo_restores_it(
 ) -> None:
     login(client, "maitre")
     login(other_client, "alice")
-    place(db, fight, {"Zilvra": (10, 10)})
+    place(db, fight, {"Zilvra": (10, 10), "Troll": (9, 14)})
     zilvra = _token(db, fight, "Zilvra")
 
     def sides() -> set[str]:
@@ -684,11 +852,11 @@ def test_both_boards_show_the_same_side_and_undo_restores_it(
         assert all(len(each) == 1 for each in found)
         return {each[0] for each in found}
 
-    assert sides() == {"right"}
+    assert sides() == {"left"}
     phone = Phone(other_client).open()
-    assert phone.step(-2, 0) == "" and sides() == {"left"}
-    assert phone.step(0, 1) == "" and sides() == {"left"}  # a vertical move keeps the side
-    assert phone.step(1, 0) == "" and sides() == {"right"}
+    assert phone.step(-2, 0) == "" and sides() == {"right"}  # past the troll
+    assert phone.step(0, 1) == "" and sides() == {"right"}
+    assert phone.post("deplacement/annuler") == "" and sides() == {"right"}
     assert phone.post("deplacement/annuler") == "" and sides() == {"left"}
 
 

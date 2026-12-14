@@ -237,11 +237,59 @@ def side_of(facing: int | None) -> str:
     return "left" if facing is not None and facing > 4 else "right"
 
 
-def facing_after(facing: int | None, dc: int) -> int | None:
-    """Facing after a move of `dc` columns; a purely vertical move keeps the side."""
-    if dc == 0:
-        return facing
-    return FACINGS["right" if dc > 0 else "left"]
+def _gap(token: BattleToken, other: BattleToken) -> int:
+    """Squares between two footprints, counted side by side; 0 = they touch or overlap."""
+    reach, other_reach = squares_of(token.size), squares_of(other.size)
+    col, row = token.col or 0, token.row or 0
+    other_col, other_row = other.col or 0, other.row or 0
+    across = max(other_col - (col + reach), col - (other_col + other_reach), 0)
+    down = max(other_row - (row + reach), row - (other_row + other_reach), 0)
+    return across + down
+
+
+def _auto_side(token: BattleToken, foes: list[BattleToken]) -> str:
+    """Toward the nearest of `foes` that is clearly left or right, else ""."""
+    middle = 2 * (token.col or 0) + squares_of(token.size)
+    for foe in sorted(foes, key=lambda other: (_gap(token, other), other.id)):
+        foe_middle = 2 * (foe.col or 0) + squares_of(foe.size)
+        if foe_middle != middle:
+            return "left" if foe_middle < middle else "right"
+    return ""
+
+
+def sides_of(battle: Battle) -> dict[int, str]:
+    """THE OWNER of the side each token looks to, for both boards: token id -> left | right.
+
+    The DM's choice (`turned`) wins; else a character looks toward its nearest enemy and an enemy
+    toward its nearest character; with nobody to look at, the last side shown (`facing`) stays.
+    A HIDDEN token is never looked at: nothing a player receives may depend on it (it looks at the
+    characters itself, which only the DM sees)."""
+    standing = [token for token in battle.tokens if token.placed and not token.defeated]
+    seen = [token for token in standing if not token.hidden]
+    camps = {
+        enemy: [token for token in seen if (token.character_id is None) == enemy]
+        for enemy in (True, False)
+    }
+    sides = {token.id: side_of(token.facing) for token in battle.tokens}
+    for token in standing:
+        foes = camps[token.character_id is not None]
+        sides[token.id] = token.turned or _auto_side(token, foes) or sides[token.id]
+    return sides
+
+
+def remember_sides(battle: Battle) -> None:
+    """Keep the sides shown now as the last ones. Called BEFORE any change of who stands where
+    (`_lock` does it): a token left without enemy keeps looking where it looked."""
+    sides = sides_of(battle)
+    for token in battle.tokens:
+        if token.placed and side_of(token.facing) != sides[token.id]:
+            token.facing = FACINGS[sides[token.id]]
+
+
+def turn(db: Session, token: BattleToken, side: str) -> None:
+    """The DM turns a token: `left`, `right`, or "" = back to automatic."""
+    _lock(db, token.battle)
+    token.turned = side
 
 
 def feet_label(feet: int) -> str:
@@ -383,6 +431,7 @@ def _lock(db: Session, battle: Battle) -> None:
         .with_for_update()
         .execution_options(**fresh)
     ).all()
+    remember_sides(battle)
 
 
 def clear_token(token: BattleToken) -> None:
@@ -392,21 +441,31 @@ def clear_token(token: BattleToken) -> None:
 
 
 def take_off_map(token: BattleToken) -> None:
-    """The token is on no square any more; its movement is forgotten."""
+    """The token is on no square any more; its movement is forgotten. Call it before the token is
+    marked defeated: the others remember the side they had because of it."""
+    remember_sides(token.battle)
     token.col = token.row = token.facing = None
+    token.turned = ""
     clear_token(token)
 
 
 def _add_leg(token: BattleToken, col: int, row: int, *, feet: int, by: str) -> None:
     legs: list[dict[str, Any]] = [
         *token.trail,
-        {"c": token.col, "r": token.row, "f": token.facing, "ft": feet, "by": by},
+        {
+            "c": token.col,
+            "r": token.row,
+            "f": token.facing,
+            "t": token.turned,
+            "ft": feet,
+            "by": by,
+        },
     ]
     while len(legs) > TRAIL_LIMIT:
         oldest, following, *rest = legs
         legs = [{**oldest, "ft": oldest["ft"] + following["ft"]}, *rest]
     token.trail = legs
-    token.facing = facing_after(token.facing, col - (token.col or 0))
+    token.turned = ""  # its own move ends the DM's choice
     token.col, token.row = col, row
 
 
@@ -416,6 +475,7 @@ def _undo_leg(token: BattleToken) -> None:
     # Clamped: the token may have been given a bigger size since that leg.
     token.col, token.row = clamp_anchor(token.battle, token, last["c"], last["r"])
     token.facing = last["f"]
+    token.turned = last.get("t", "")
 
 
 def _occupied(battle: Battle, window: Window, token: BattleToken, squares: set[Cell]) -> bool:
@@ -731,7 +791,8 @@ class DmTokenState:
     id: int
     col: int | None
     row: int | None
-    side: str  # `side_of`
+    side: str  # `sides_of`
+    turned: str  # the DM's choice, "" = automatic
     defeated: bool
     left_squares: int | None
     budget_squares: int | None
@@ -758,6 +819,7 @@ def dm_states(
     of its picture."""
     icons = icons or {}
     speeds = battle_speeds(db, battle)
+    sides = sides_of(battle)
     found = []
     for token in battle.tokens:
         state = move_state(battle, token, speeds[token.id])
@@ -767,7 +829,8 @@ def dm_states(
                 id=token.id,
                 col=token.col,
                 row=token.row,
-                side=side_of(token.facing),
+                side=sides[token.id],
+                turned=token.turned,
                 defeated=token.defeated,
                 left_squares=state.left_squares,
                 budget_squares=state.budget_squares,

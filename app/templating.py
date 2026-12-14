@@ -44,7 +44,7 @@ STATIC_DIR = APP_DIR / "static"
 
 # The one place to bump after a CSS / JS change: templates read it as the Jinja global of the same
 # name and `/sw.js` substitutes it for `__ASSET_VERSION__` (cache name and precache URLs).
-ASSET_VERSION = "74"
+ASSET_VERSION = "75"
 DISPLAY_TIMEZONE = ZoneInfo("Europe/Paris")
 FLASH_SESSION_KEY = "flash"
 
@@ -143,12 +143,6 @@ def _squares_of(size: str) -> int:
     return squares_of(size)
 
 
-def _side_of(facing: int | None) -> str:
-    from app.services.movement import side_of  # imported here: avoids an import cycle
-
-    return side_of(facing)
-
-
 def _battle_dot(request: Request) -> bool:
     """True when a battle is running with a token of the current player (Map dot)."""
     user = getattr(request.state, "user", None)
@@ -217,7 +211,6 @@ templates.env.globals.update(
         "player_mark": _player_mark,
         "token_ink": _token_ink,
         "squares_of": _squares_of,
-        "side_of": _side_of,
         "year_label": format_year,
         "span_label": format_span,
         "duration_label": format_duration,

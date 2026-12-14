@@ -346,6 +346,7 @@ def set_size(db: Session, token: BattleToken, size: str) -> None:
 def set_hidden(token: BattleToken, hidden: bool) -> str:
     """Hide an enemy from the players, or reveal it. A hidden creature never blocks a move, so a
     character may stand on its square: the answer of the reveal says so, the DM sorts it out."""
+    movement.remember_sides(token.battle)
     token.hidden = hidden
     if hidden:
         return f"{token.label} is hidden from players."
@@ -366,8 +367,8 @@ def kill(db: Session, token: BattleToken) -> str:
     instance = instance_of(db, token)
     if instance is not None:
         return monsters.set_defeated(instance, defeated=True)
-    token.defeated = True
     movement.take_off_map(token)
+    token.defeated = True
     return f"{token.label} is defeated."
 
 
@@ -385,6 +386,7 @@ def remove(db: Session, token: BattleToken) -> None:
     """Delete an enemy token with its instance; a link to a prepared encounter is only cut."""
     instance = instance_of(db, token)
     battle = token.battle
+    movement.remember_sides(battle)
     if instance is not None:
         if instance.encounter_id == battle.encounter_id:
             instance.encounter.instances.remove(instance)

@@ -5984,6 +5984,7 @@ a.autolink:focus-visible {
 }
 
 .battle-move-controls .btn[aria-pressed="true"],
+.battle-turn .btn[aria-pressed="true"],
 .battle-move-status .btn[aria-pressed="true"] {
   border-color: var(--gold-bright);
   background: var(--gold-wash);
@@ -6721,6 +6722,12 @@ a.autolink:focus-visible {
 [data-battle-dm] .battle-token[data-icon-shape="figure"][data-hidden] > .battle-token__figure {
   opacity: 0.5;
   filter: grayscale(1) drop-shadow(0 0 1px var(--rim));
+}
+
+.battle-turn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
 .battle-icon,

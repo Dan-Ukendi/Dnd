@@ -744,24 +744,25 @@ def test_the_dm_turns_and_mirrors_a_figure(
     icon.model = "file"
     db.commit()
     page = dm.get(f"{url}/fiche", headers=PANEL).text
+    pressed = re.compile(r'data-turn="(\w+)"[^>]*aria-pressed="true"')
     assert ">Turn Left</button>" in page and "Mirror the Picture" in page
+    assert pressed.findall(page) == ["auto"]
     login(other_client, "alice")
     phone = other_client.get("/joueur/combat").text
     poll = _poll_url(phone, "battle-view")
     assert other_client.get(poll, headers=HTMX).status_code == 204
-    assert _post(dm, f"{url}/orientation", side="left").status_code == 204
+    assert _post(dm, f"{url}/orientation", side="right").status_code == 204  # it faced Zilvra
     seen = other_client.get(poll, headers=HTMX)
-    assert seen.status_code == 200 and 'data-side="left"' in seen.text
-    assert "Turn" not in seen.text and "miroir" not in seen.text
+    own = rf'data-battle-token="{token.id}"[^>]*data-side="(\w+)"'
+    assert re.findall(own, phone) == ["left"] and re.findall(own, seen.text) == ["right"]
+    assert "Turn" not in seen.text and "turned" not in seen.text and "miroir" not in seen.text
     # Turning belongs to the DM: the player's post is refused and nothing moves.
     headers = {"X-CSRF-Token": csrf_token(other_client, "/joueur")}
-    refused = other_client.post(f"{url}/orientation", data={"side": "right"}, headers=headers)
+    refused = other_client.post(f"{url}/orientation", data={"side": "left"}, headers=headers)
     assert refused.status_code == 404
     db.refresh(token)
-    assert token.facing == movement.FACINGS["left"]
-    assert (
-        token.trail == [] and ">Turn Right</button>" in dm.get(f"{url}/fiche", headers=PANEL).text
-    )
+    assert token.turned == "right" and token.trail == []
+    assert pressed.findall(dm.get(f"{url}/fiche", headers=PANEL).text) == ["right"]
 
     assert "Picture mirrored" in _post(dm, mirror).text
     db.refresh(icon)

@@ -1063,9 +1063,9 @@ def _mark_token(instance: MonsterInstance, *, defeated: bool) -> None:
     token = instance.battle_token
     if token is None:
         return
-    token.defeated = defeated
     if defeated:
         movement.take_off_map(token)
+    token.defeated = defeated
 
 
 def set_defeated(instance: MonsterInstance, *, defeated: bool) -> str:

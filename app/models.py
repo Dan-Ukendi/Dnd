@@ -1368,6 +1368,7 @@ class BattleToken(Base):
         CheckConstraint(
             "facing IS NULL OR (facing >= 0 AND facing < 8)", name="ck_battle_tokens_facing"
         ),
+        CheckConstraint("turned IN ('', 'left', 'right')", name="ck_battle_tokens_turned"),
         CheckConstraint("dashes >= 0 AND dashes <= 2", name="ck_battle_tokens_dashes"),
         CheckConstraint(
             "move_mode IN ('', 'Burrow', 'Climb', 'Fly', 'Swim')",
@@ -1390,8 +1391,11 @@ class BattleToken(Base):
     )
     col: Mapped[int | None] = mapped_column(Integer)
     row: Mapped[int | None] = mapped_column(Integer)
-    # Shown as left or right only (`movement.side_of`); 2 = right and 6 = left are written.
+    # The last side shown (`movement.side_of`: 2 = right and 6 = left are written). The side of a
+    # placed token is computed by `movement.sides_of`; this one serves when nothing decides.
     facing: Mapped[int | None] = mapped_column(Integer)
+    # 0061: the side the DM chose, kept until the token moves; "" = automatic.
+    turned: Mapped[str] = mapped_column(String(5), default="", server_default="")
     defeated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # 0056, one round's movement (`services/movement.py` is the only writer). `trail`: the legs,
