@@ -1,0 +1,54 @@
+/* Voice dictation on the Scenes form. */
+/* ===== Voice dictation (scene form message, app.js « Voice dictation ») ===== */
+.dictate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.dictate {
+  min-height: 2rem;
+  padding: 0.2rem 0.7rem;
+}
+
+.dictate .icon {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.dictate.is-listening {
+  border-color: var(--danger);
+  background: var(--danger-wash);
+  color: var(--parchment);
+}
+
+.dictate.is-listening .icon {
+  color: var(--danger);
+  animation: dictate-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes dictate-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.scene-desk textarea.is-dictating {
+  border-color: var(--danger);
+}
+
+.dictate-status--error {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictate.is-listening .icon {
+    animation: none;
+  }
+}
+/* ===== end: Voice dictation ===== */
+
+.scene-home .scene-recent .scene-chip-link__tag {
+  margin-right: 0.4rem;
+}

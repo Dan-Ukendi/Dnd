@@ -68,5 +68,5 @@ def test_app_js_has_the_voice_dictation_block() -> None:
     # It stops on submit and when the page is hidden, and never submits by itself.
     assert '"submit"' in block and "visibilitychange" in block
     assert "requestSubmit" not in block and ".submit()" not in block
-    css = (ROOT / "app" / "static" / "css" / "scenes.css").read_text(encoding="utf-8")
+    css = (ROOT / "app" / "static" / "css" / "dictation.css").read_text(encoding="utf-8")
     assert "Voice dictation" in css and ".dictate.is-listening" in css
