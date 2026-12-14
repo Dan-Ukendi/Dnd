@@ -1,3 +1,8 @@
+"""Imports of `media-manifest.toml`: hosted pictures, first player accounts and characters.
+
+`ImportLine` is the report line shared by every importer.
+"""
+
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path

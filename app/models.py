@@ -1,3 +1,33 @@
+"""Every table of the app, in one file. Contents, in file order (search « # --- »):
+
+- Accounts: users, invitations.
+- World Anvil articles: wa_articles, article_categories, world_categories, building_types,
+  wa_images.
+- Played characters: characters, their profile, play state, events, relations, items, actions,
+  journal entries and shared articles.
+- World Anvil sync: sync_runs.
+- Hosted media: media_assets, media_variants.
+- Chronology: timeline_events, timeline_event_links, timeline_event_fiches, timeline_eras.
+- Lore: artefacts, lore_types, lore_groups, lore_stories, lore_entries.
+- Organisations, places and people: organisations, places, positions, stat_blocks, npcs, npc_roles,
+  fiche_sections, npc_relations.
+- Automatic links: link_aliases, link_exclusions.
+- Battles: battle_maps, battles, battle_tokens.
+- Shops: shops, shop_sections, shop_items, character_purchases.
+- Monsters and encounters: monsters, encounters, monster_instances.
+- Pictures of battle tokens: token_icons.
+- Scene Images: scene_images, scene_showings, place_visuals, place_occupants, npc_visuals,
+  character_visuals, scene_settings.
+- People groups: person_groups, person_group_members.
+- City Maps: place_maps, tier_map_images.
+- Episodes: episodes, episode_scenes, episode_scene_people.
+
+Conventions: text columns default to "" rather than NULL; an enumeration is a string with a named
+check (`ck_<table>_<what>`) that a Python tuple mirrors; `visibility` holds `mj` (hidden, the
+default) or `joueurs`. A number such as « 0056 » in a comment is the migration that added
+the column. A change here needs a new file in `migrations/versions/`.
+"""
+
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
@@ -33,6 +63,9 @@ class Base(DeclarativeBase):
             "uq": "uq_%(table_name)s_%(column_0_name)s",
         }
     )
+
+
+# --- Accounts ------------------------------------------------------------------------------------
 
 
 class Role(StrEnum):
@@ -100,6 +133,9 @@ class Invitation(Base):
     )
 
     user: Mapped[User] = relationship()
+
+
+# --- World Anvil articles ------------------------------------------------------------------------
 
 
 class WaArticle(Base):
@@ -222,6 +258,9 @@ class WaImage(Base):
     player_visible: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# --- Played characters ---------------------------------------------------------------------------
 
 
 class Character(Base):
@@ -504,6 +543,9 @@ class CharacterArticle(Base):
     article: Mapped[WaArticle] = relationship()
 
 
+# --- World Anvil sync ----------------------------------------------------------------------------
+
+
 class SyncRun(Base):
     __tablename__ = "sync_runs"
     __table_args__ = (
@@ -524,6 +566,9 @@ class SyncRun(Base):
     events_updated: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     events_removed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     error: Mapped[str | None] = mapped_column(Text)
+
+
+# --- Hosted media --------------------------------------------------------------------------------
 
 
 class MediaAsset(Base):
@@ -577,6 +622,9 @@ class MediaVariant(Base):
     width: Mapped[int | None] = mapped_column(Integer)
     height: Mapped[int | None] = mapped_column(Integer)
     etag: Mapped[str] = mapped_column(String(64))
+
+
+# --- Chronology ----------------------------------------------------------------------------------
 
 
 class TimelineEvent(Base):
@@ -673,6 +721,9 @@ class TimelineEra(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
     )
+
+
+# --- Lore ----------------------------------------------------------------------------------------
 
 
 class Artefact(Base):
@@ -862,6 +913,8 @@ class LoreEntry(Base):
     event: Mapped[TimelineEvent | None] = relationship()
     story: Mapped[LoreStory | None] = relationship()
 
+
+# --- Organisations, places and people ------------------------------------------------------------
 
 PLACE_KINDS = (
     "territoire",
@@ -1241,6 +1294,9 @@ class NpcRelation(Base):
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+# --- Automatic links -----------------------------------------------------------------------------
+
+
 class LinkAlias(Base):
     __tablename__ = "link_aliases"
     __table_args__ = (
@@ -1268,6 +1324,8 @@ class LinkExclusion(Base):
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
 
+
+# --- Battles -------------------------------------------------------------------------------------
 
 MAP_STATUSES = ("pending", "done", "failed")
 
@@ -1415,6 +1473,8 @@ class BattleToken(Base):
         return self.col is not None and self.row is not None
 
 
+# --- Shops ---------------------------------------------------------------------------------------
+
 SHOP_RARITIES = ("", "Common", "Uncommon", "Rare", "Very Rare", "Legendary")
 # 0055: what a shop mostly sells (TOML key `type`); "" = not filed (`shops.SHOP_TYPE_LABELS`).
 SHOP_TYPES = (
@@ -1552,6 +1612,9 @@ class CharacterPurchase(Base):
     character: Mapped["Character"] = relationship(back_populates="purchases")
 
 
+# --- Monsters and encounters ---------------------------------------------------------------------
+
+
 class Monster(Base):
     """A Monster Manual stat block (2024 layout), imported by `import-monsters`.
 
@@ -1677,6 +1740,8 @@ class MonsterInstance(Base):
     battle_token: Mapped[BattleToken | None] = relationship()
 
 
+# --- Pictures of battle tokens -------------------------------------------------------------------
+
 ICON_STATUSES = ("pending", "done", "failed")
 ICON_SHAPES = ("disc", "figure")
 
@@ -1732,6 +1797,8 @@ class TokenIcon(Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
     )
 
+
+# --- Scene Images --------------------------------------------------------------------------------
 
 SCENE_STATUSES = ("pending", "done", "failed")
 DISPLAY_ENTRANCES = ("fade", "black", "unblur", "cut")
@@ -1893,6 +1960,9 @@ class SceneSettings(Base):
     )
 
 
+# --- People groups -------------------------------------------------------------------------------
+
+
 class PersonGroup(Base):
     """A DM-only group of people (0048): an arc, a place, an organisation, a backstory...
 
@@ -1978,6 +2048,9 @@ class PersonGroupMember(Base):
     article: Mapped["WaArticle | None"] = relationship()
 
 
+# --- City Maps -----------------------------------------------------------------------------------
+
+
 class PlaceMap(Base):
     """The interactive map of a place (0050): one per place, its content as JSON.
 
@@ -2055,6 +2128,8 @@ class TierMapImage(Base):
         DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
     )
 
+
+# --- Episodes ------------------------------------------------------------------------------------
 
 EPISODE_SCENE_LIMIT = 5
 

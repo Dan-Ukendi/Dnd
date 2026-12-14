@@ -1,3 +1,5 @@
+"""Settings, read from the environment and `.env` once: always go through `get_settings()`."""
+
 from functools import lru_cache
 from typing import Literal
 

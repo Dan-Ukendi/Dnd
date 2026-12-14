@@ -1,3 +1,5 @@
+"""The World section: country, city or building of an article, the tree of places and its search."""
+
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field

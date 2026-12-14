@@ -261,7 +261,7 @@
 }
 
 /* ---------------------------------------------------------------------------------------------
-   City Map (team 3, MAP): `fiches/place_map.html`, DM only, `/mj/lieux/<key>/plan`.
+   City Map: `fiches/place_map.html`, DM only, `/mj/lieux/<key>/plan`.
    An inline SVG elevation (classes only: CSP) + one closed fold per tier. Classes `citymap*`.
    --------------------------------------------------------------------------------------------- */
 
@@ -726,7 +726,7 @@
 /* End of the City Map block. */
 
 /* ---------------------------------------------------------------------------------------------
-   City Map insets and the player map (MAP2-B): node insets (`plan` / `elevation`), edge labels
+   City Map insets and the player map: node insets (`plan` / `elevation`), edge labels
    « beyond the map », plain (not linked) items, the « Given to the Players » row.
    --------------------------------------------------------------------------------------------- */
 
@@ -855,7 +855,7 @@ a.citymap-inset__spot:focus text {
 }
 /* End of the City Map insets block. */
 
-/* Illustrated tier maps (MAP3): `fiches/tier_map.html`, `fiches/_tier_map.html`, links from the
+/* Illustrated tier maps: `fiches/tier_map.html`, `fiches/_tier_map.html`, links from the
    City Map. Markers are SVG drawn over the painted picture (viewBox 1000 wide). */
 .citymap__band-link {
   cursor: pointer;

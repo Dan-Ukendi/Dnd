@@ -1,3 +1,9 @@
+"""Automatic links: which names of articles, places, NPCs and organisations become links in a text.
+
+Builds the index read by the matcher of `app/worldanvil/linking.py`, with the DM's aliases and
+exclusions. `player_links` keeps only the names of what that player can open.
+"""
+
 import hashlib
 import json
 import logging

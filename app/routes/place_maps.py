@@ -7,7 +7,7 @@
   version (allow-list, see `app/services/maps/place_maps.py`) for every active player.
 A visitor is sent to the login page. A place without a map answers 404.
 
-Illustrated tier maps (MAP3, `app/services/maps/tier_maps.py`):
+Illustrated tier maps (`app/services/maps/tier_maps.py`):
 - DM `GET /mj/lieux/<key>/plan/<tier>[?vue=joueur][&secrets=1][&noms=1][&deplacer=1|<marker>]`:
   the one painted picture with every marker (`vue=joueur`: the same picture with the player
   markers only, as the players see it), its card and Generate button.

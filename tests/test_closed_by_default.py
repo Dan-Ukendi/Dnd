@@ -108,7 +108,7 @@ PAGES: list[Page] = [
     Page("/joueur/profil/relations", player=True),
     Page("/joueur/profil/identite", player=True),
     Page("/joueur/profil/aptitudes", player=True),
-    # Team 3 (2026-12-05): section menus, place tabs, app organisations, NPCs, lore, city map
+    # Section menus, place tabs, app organisations, NPCs, lore, city map
     Page("/mj/articles?section=organisation"),
     Page("/mj/articles?section=personnage"),
     Page("/mj/articles?section=lore"),

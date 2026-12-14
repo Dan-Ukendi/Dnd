@@ -1,3 +1,5 @@
+"""Checks and converts an uploaded file: WebP sizes for pictures, cleaned SVG, PDF sheets."""
+
 import base64
 import contextlib
 import gzip

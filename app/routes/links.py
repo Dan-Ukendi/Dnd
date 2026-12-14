@@ -1,3 +1,5 @@
+"""Automatic links: the DM's aliases and exclusions, and the previews shown over a link."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request

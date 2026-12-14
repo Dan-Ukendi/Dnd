@@ -1,3 +1,9 @@
+"""FastAPI dependencies: the database session, who is logged in, and the guards of each area.
+
+`CurrentDm` answers 404 to anybody but a DM, `CurrentPlayer` to anybody but a player. A visitor is
+sent to the login page by the handlers of `app/main.py`.
+"""
+
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request

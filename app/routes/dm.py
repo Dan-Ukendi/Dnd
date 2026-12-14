@@ -1,3 +1,5 @@
+"""The DM's general pages: home, sync, articles, players and accounts, characters, dossiers."""
+
 from itertools import zip_longest
 from typing import Annotated
 

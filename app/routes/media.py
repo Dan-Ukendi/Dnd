@@ -1,3 +1,5 @@
+"""Serves one stored picture or sheet, after `asset_for_user` has checked who asks."""
+
 from typing import Annotated, Literal
 from urllib.parse import quote
 

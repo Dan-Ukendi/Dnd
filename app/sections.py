@@ -1,3 +1,8 @@
+"""The five sections of the site, the section of an article, and the counts shown in the menu.
+
+`section_key` is imported by migration 0011: keep this path and its signature.
+"""
+
 from dataclasses import dataclass
 
 from sqlalchemy import func, select

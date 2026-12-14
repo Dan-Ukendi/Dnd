@@ -1,3 +1,5 @@
+"""Monster Manual and encounters (DM only): search, stat blocks, Hit Points and uses in play."""
+
 import json
 from dataclasses import dataclass
 from typing import Annotated

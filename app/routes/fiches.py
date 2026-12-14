@@ -1,3 +1,5 @@
+"""Pages of places, NPCs, roles and app organisations, for the DM and for the players."""
+
 import re
 from typing import Any
 

@@ -1,3 +1,5 @@
+"""May players read this article? Decided at each sync from World Anvil's own settings."""
+
 from dataclasses import dataclass
 from typing import Any
 

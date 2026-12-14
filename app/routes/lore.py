@@ -1,3 +1,5 @@
+"""Lore pages (legends, books, entries, artefacts) for the DM and the players, and their edits."""
+
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, HTTPException, Request

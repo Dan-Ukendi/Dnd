@@ -1,3 +1,8 @@
+"""The calendar of the world: the eras, the current year, and how a year or a span is written.
+
+Constants and pure functions only; the events are in `app/services/lore/chronology.py`.
+"""
+
 from dataclasses import dataclass
 from enum import StrEnum
 

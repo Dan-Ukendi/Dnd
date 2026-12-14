@@ -1,3 +1,8 @@
+"""Chronology events and eras: the seed file, the DM's edits, filters and the timeline views.
+
+`load_seed` runs at every production start (`load-timeline`). Players get `visible_query(dm=False)`.
+"""
+
 import json
 import re
 from collections import defaultdict

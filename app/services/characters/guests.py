@@ -1,3 +1,5 @@
+"""Guest characters: created from a sheet PDF for one game, removed with their account."""
+
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 

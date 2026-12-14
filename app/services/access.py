@@ -1,3 +1,9 @@
+"""Which World Anvil articles a player may read: the one owner of that rule.
+
+`accessible_article_ids` = shared with one of their characters AND visible to players. The render
+contexts give a text only the links and pictures its reader may open.
+"""
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

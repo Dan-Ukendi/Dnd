@@ -1,3 +1,5 @@
+"""How articles and fiches are shown: picture, tagline, section, natural order (as filters)."""
+
 import html
 import re
 from collections.abc import Iterable

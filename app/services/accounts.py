@@ -1,3 +1,5 @@
+"""Accounts: creation, login (also with a DM password), invitations, PIN, deactivation, deletion."""
+
 import re
 from datetime import timedelta
 

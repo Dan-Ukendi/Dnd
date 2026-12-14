@@ -1,3 +1,5 @@
+"""Finds in an article the passage an anchor names (a heading, a bold label or a list line)."""
+
 import re
 from dataclasses import dataclass
 from enum import StrEnum

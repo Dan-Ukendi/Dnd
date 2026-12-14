@@ -1,3 +1,8 @@
+"""Copies the World Anvil articles into the database: one run at a time, full or only what changed.
+
+Rewrites `wa_articles` and `wa_images`: never keep data of the app in those tables.
+"""
+
 import logging
 import re
 from datetime import datetime, timedelta

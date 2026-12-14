@@ -1,3 +1,5 @@
+"""No route: only `territory_response`, the answer of the routes that open part of a hierarchy."""
+
 from fastapi import HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session

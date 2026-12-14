@@ -1,3 +1,5 @@
+"""The application: `create_app()` sets up middlewares, routers (in order) and error pages."""
+
 import logging
 import mimetypes
 

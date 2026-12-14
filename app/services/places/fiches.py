@@ -1,3 +1,8 @@
+"""Builds the page of a place, an NPC or a role (`FicheBuilder`) for the DM or a player.
+
+Players never get hidden sections, the Intrigue tab, notes of the DM or stat blocks: dropped here.
+"""
+
 import html
 import re
 from collections.abc import Iterable

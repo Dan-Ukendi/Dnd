@@ -1,3 +1,5 @@
+"""Chronology pages of the DM and the players, and the DM's edits of events and eras."""
+
 from collections.abc import Callable
 from typing import Annotated, Any
 

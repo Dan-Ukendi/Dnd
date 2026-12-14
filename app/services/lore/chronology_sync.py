@@ -1,3 +1,5 @@
+"""Turns the World Anvil timeline into chronology events during a sync."""
+
 import html
 import logging
 import re

@@ -1,3 +1,5 @@
+"""State of a character during play: Hit Points, rests, resources, spell slots, and their rules."""
+
 import random
 import re
 from dataclasses import dataclass, field

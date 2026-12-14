@@ -1,3 +1,5 @@
+"""Played characters as records: list, create, update, delete, and the articles shared with each."""
+
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 

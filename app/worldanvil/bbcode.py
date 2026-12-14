@@ -1,3 +1,9 @@
+"""World Anvil's markup (BBCode) to safe HTML or plain text.
+
+`parse` gives a tree, `render_bbcode` writes it for a `RenderContext` (who reads, which links and
+pictures are allowed); restricted blocks are dropped for players.
+"""
+
 import html
 import re
 from collections.abc import Callable, Iterable

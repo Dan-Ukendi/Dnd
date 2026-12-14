@@ -1,3 +1,5 @@
+"""Cuts an article into the sections a lore page shows, and finds the text of an entry in it."""
+
 from dataclasses import dataclass
 from enum import StrEnum
 

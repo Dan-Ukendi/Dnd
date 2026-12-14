@@ -1,3 +1,8 @@
+"""Cuts the text of a World Anvil item article into an artefact and its entries.
+
+Imported by migration 0010: keep this path and these signatures.
+"""
+
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field

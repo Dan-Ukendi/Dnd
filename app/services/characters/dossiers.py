@@ -1,3 +1,9 @@
+"""Dossiers of played characters: import of the TOML files, edits made in the app, and the views.
+
+`import_dossier` reads a file, `build_dossier` builds what the pages show; with `dm=False` it drops
+the DM's notes and the edit forms.
+"""
+
 import re
 import tomllib
 from collections.abc import Callable, Iterator

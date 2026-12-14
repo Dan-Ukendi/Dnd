@@ -172,7 +172,7 @@ def place_labels(
     return places
 
 
-# --- prompt constants (copied from the MAP3 v2 prompts; tests compare with them) ---------------
+# --- prompt constants (the approved words; tests compare with them) ----------------------
 TASK = (
     "Paint one illustrated fantasy map of a single tier of a mountain city for a tabletop "
     "role-playing game: {view_phrase} A single {ratio} picture that the map fills from edge to "

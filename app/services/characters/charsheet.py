@@ -1,3 +1,5 @@
+"""Reads a character sheet PDF (D&D Beyond export) into the data of a character: `parse_sheet`."""
+
 import io
 import re
 from dataclasses import dataclass, field

@@ -1,3 +1,9 @@
+"""Hierarchies of places and people: who holds what, where, and who may see it.
+
+`_World` loads everything once and owns the visibility rules (`place_visible`, `npc_visible`…);
+`Viewer` says who is looking.
+"""
+
 import re
 import unicodedata
 from collections import defaultdict

@@ -1,3 +1,5 @@
+"""Licences of the published stat blocks: which credit a stat block's source text calls for."""
+
 from dataclasses import dataclass
 
 

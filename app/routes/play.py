@@ -1,3 +1,8 @@
+"""What changes a character during play (`/jeu/{character_id}/…`): Hit Points, rests, slots, dice.
+
+`Member` is the DM or ANY player: `_character` is what checks that the character is theirs.
+"""
+
 import json
 import random
 from typing import Annotated

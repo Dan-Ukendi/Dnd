@@ -1,3 +1,9 @@
+"""Battles: the DM's board, tokens, enemies, maps and pictures; the player's map and move.
+
+Thin handlers over `app/services/battle/`. What a player receives is decided there
+(`battles.visible_tokens`, `battles.player_mark`, `battle_icons.player_icons`), never here.
+"""
+
 import hashlib
 import json
 from collections.abc import Callable

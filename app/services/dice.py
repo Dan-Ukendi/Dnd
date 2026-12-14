@@ -1,3 +1,5 @@
+"""Dice expressions: parse « 2d6 + 3 », roll it, and find the dice written in a text."""
+
 import random
 import re
 from dataclasses import dataclass, field

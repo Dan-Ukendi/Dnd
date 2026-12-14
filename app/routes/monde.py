@@ -1,3 +1,5 @@
+"""The World section of the articles page, and the DM's filing of articles into it."""
+
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, HTTPException, Request

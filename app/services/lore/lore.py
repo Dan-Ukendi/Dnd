@@ -1,3 +1,5 @@
+"""Lore: legends, books, entries and artefacts, within what the reader may see (`Scope`)."""
+
 import logging
 import re
 from collections.abc import Iterable, Mapping

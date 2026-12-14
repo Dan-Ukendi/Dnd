@@ -1,3 +1,5 @@
+"""The player's own pages: Rolls, Actions, Sheet, Profile, shared articles, journal and PIN."""
+
 from collections.abc import Callable
 from typing import Annotated, Any
 

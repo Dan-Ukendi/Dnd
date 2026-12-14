@@ -1,3 +1,5 @@
+"""The Characters section of the articles page, and the DM's tags on people."""
+
 from functools import partial
 from typing import Annotated, Any
 

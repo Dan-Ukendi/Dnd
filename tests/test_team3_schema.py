@@ -1,4 +1,4 @@
-"""Team 3 schema (0047-0050): organisation category, people groups, section tab, place maps.
+"""Schema of migrations 0047 to 0050: organisation category, people groups, section tab, place maps.
 
 Every name here is invented for the tests.
 """

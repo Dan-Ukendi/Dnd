@@ -1,8 +1,8 @@
 """Obstacles of a battle map (`battle_maps.obstacles`, 0059): blocked squares and thin walls.
 
-One written form everywhere (spec: `docs-local/battle-obstacles-spec.md`): `grid` = one line per
-row, « . » free and « # » blocked; `walls` = « v 5 2-6 » (the line between columns 4 and 5, rows 2
-to 6) and « h 3 0-9 » (between rows 2 and 3, columns 0 to 9). Files:
+One written form everywhere (files, database, editor): `grid` = one line per row, « . » free
+and « # » blocked; `walls` = « v 5 2-6 » (the line between columns 4 and 5, rows 2 to 6) and
+« h 3 0-9 » (between rows 2 and 3, columns 0 to 9). Files:
 `source/battle-obstacles/*.toml`, read by `import-map-obstacles`. A map the DM edited in the app
 carries `edited`: no import replaces it unless told to. NULL, or a grid that is not the map's size,
 = nothing is blocked.

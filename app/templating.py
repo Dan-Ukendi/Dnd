@@ -1,3 +1,8 @@
+"""Jinja: `render()`, the filters and globals of the templates, flash messages.
+
+`ASSET_VERSION` is the one version of every stylesheet and script: raise it when one changes.
+"""
+
 import re
 from datetime import datetime
 from pathlib import Path

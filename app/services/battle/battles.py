@@ -1,3 +1,8 @@
+"""Battles and their tokens: creation, letters and colours, map library, what each player may see.
+
+A token's square changes only through `movement.py`; pictures are in `battle_icons.py`.
+"""
+
 import colorsys
 import hashlib
 import io

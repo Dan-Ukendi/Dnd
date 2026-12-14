@@ -1,3 +1,5 @@
+"""Reading the cached World Anvil articles: search, backlinks, the extra fields only the DM sees."""
+
 from dataclasses import dataclass
 from typing import Any
 

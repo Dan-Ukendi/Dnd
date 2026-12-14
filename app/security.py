@@ -1,3 +1,5 @@
+"""Passwords (argon2), tokens, the CSRF check of every request that writes, the login rate limit."""
+
 import contextlib
 import hashlib
 import hmac

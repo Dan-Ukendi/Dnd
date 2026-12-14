@@ -1,3 +1,5 @@
+"""Shops: the DM's catalogue pages and the player's Shop tab with its purchases."""
+
 import json
 from typing import Annotated
 

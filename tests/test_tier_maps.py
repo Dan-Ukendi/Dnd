@@ -1,4 +1,4 @@
-"""Illustrated tier maps (MAP3, migration 0053): `[[tier_maps]]`, prompts and their guards, the
+"""Illustrated tier maps (migration 0053): `[[tier_maps]]`, prompts and their guards, the
 guarded submit, the job, the DM and player pages, markers, polling and the CLI.
 
 Every name here is INVENTED (the Tower Town of `tests/test_place_map.py`). No test reaches

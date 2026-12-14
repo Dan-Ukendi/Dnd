@@ -1,3 +1,9 @@
+"""Import of the structure and NPC TOML files (`import-structures`).
+
+Organisations, places, positions, NPCs, roles, stat blocks and their texts. All or nothing: every
+unknown key of every file is reported in one run.
+"""
+
 import json
 import re
 import tomllib

@@ -1,3 +1,5 @@
+"""Tags of people (Lore, Character, Campaign Encounter, Not Yet Met) and the Characters section."""
+
 from collections.abc import Iterable
 from dataclasses import dataclass
 

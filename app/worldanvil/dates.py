@@ -1,3 +1,5 @@
+"""Dates as World Anvil sends them."""
+
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 

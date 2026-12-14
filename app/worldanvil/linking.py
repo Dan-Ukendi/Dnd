@@ -1,3 +1,5 @@
+"""The matcher of automatic links: finds known names in a text and keeps the author's spelling."""
+
 import re
 import unicodedata
 from collections import defaultdict

@@ -1,3 +1,5 @@
+"""Login (DM, player PIN, or no password when the setting allows it), logout and invitations."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request

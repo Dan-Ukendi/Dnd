@@ -1,3 +1,9 @@
+"""Every `python -m app.cli <command>`: database, World Anvil sync, accounts, content imports.
+
+One `cmd_<name>(args) -> int` per command, declared in `build_parser()`. The work is done by the
+services; importers print one line per item, then a summary, and `--dry-run` writes nothing.
+"""
+
 import argparse
 import getpass
 import logging

@@ -1,3 +1,5 @@
+"""HTTP client of the World Anvil API: read only. `WorldAnvilSource` is its interface."""
+
 import logging
 import secrets
 import time

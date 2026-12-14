@@ -1,3 +1,5 @@
+"""The database engine and sessions: `get_db` for requests, `get_session_factory` for the rest."""
+
 import logging
 import time
 from collections.abc import Iterator

@@ -1,3 +1,8 @@
+"""Hosted pictures and sheets: attach, remove, banners, and who may open one (`asset_for_user`).
+
+`find_article` resolves the exact title of an article for every importer.
+"""
+
 import hashlib
 from dataclasses import dataclass
 from typing import Literal
