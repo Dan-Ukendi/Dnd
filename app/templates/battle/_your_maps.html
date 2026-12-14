@@ -1,0 +1,24 @@
+{% from "battle/_map_macros.html" import stock_list %}
+{# « Your Maps » of the battle wizard: every ready map, the most recently used or made first.
+   `stock` = the ones shown, `more_stock` = the rest, behind a closed fold (a search shows all it
+   found). With a search it travels out of band beside `scenes/_places.html` (`oob`). #}
+<section class="map-stock-block" id="your-maps" aria-labelledby="your-maps-title"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div class="map-stock-block__head">
+    <h2 class="map-wizard__title" id="your-maps-title">Your Maps</h2>
+    <a class="map-stock-block__jump" href="#battle-places">Go to places</a>
+  </div>
+  {% if stock %}
+  {% if q %}<p class="scene-places__count">{{ stock | length }} map{{ "" if stock | length == 1 else "s" }} found for « {{ q }} »</p>{% endif %}
+  {{ stock_list(stock) }}
+  {% if more_stock %}
+  <details class="map-stock-more" id="all-maps">
+    <summary>{{ more_stock | length }} more map{{ "" if more_stock | length == 1 else "s" }}</summary>
+    {{ stock_list(more_stock) }}
+  </details>
+  {% endif %}
+  {% elif q %}
+  <p class="muted">No map found for « {{ q }} ».</p>
+  {% else %}
+  <p class="muted">No map yet. Choose a place below, or describe one, to generate the first.</p>
+  {% endif %}
+</section>

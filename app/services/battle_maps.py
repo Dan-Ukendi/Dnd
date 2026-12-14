@@ -24,8 +24,9 @@ from typing import Any, Protocol, Self
 
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
+from app import text as text_tools
 from app.config import Settings, get_settings
 from app.db import get_session_factory
 from app.models import Battle, BattleMap, Place, PlaceVisual, utcnow
@@ -56,7 +57,9 @@ SQUARE_METERS = 1.5
 NOTE_LIMIT = 2000
 TITLE_LIMIT = 80
 PLACE_MAPS_LIMIT = 12
-FREE_MAPS_LIMIT = 6
+UNFINISHED_MAPS_LIMIT = 6
+FIRST_MAPS = 4  # « Your Maps »: shown before « See all »
+NEARBY_MAPS_LIMIT = 12
 FREE_NAME = "Custom map"
 # Kinds drawn as a floor plan when nothing says otherwise.
 INDOOR_KINDS = frozenset({"batiment", "niveau", "piece"})
@@ -674,16 +677,144 @@ def place_maps(db: Session, place: Place, limit: int = PLACE_MAPS_LIMIT) -> list
     )
 
 
-def free_maps(db: Session, limit: int = FREE_MAPS_LIMIT) -> list[BattleMap]:
-    """The latest maps of places typed by the DM (no place of the list)."""
+def unfinished_free_maps(db: Session, limit: int = UNFINISHED_MAPS_LIMIT) -> list[BattleMap]:
+    """Maps of a place typed by the DM that are still generating or failed: no place page lists
+    them, so the wizard keeps a way to them (the finished ones are in `stock`)."""
     return list(
         db.scalars(
             select(BattleMap)
-            .where(BattleMap.generated.is_(True), BattleMap.place_id.is_(None))
+            .where(
+                BattleMap.generated.is_(True),
+                BattleMap.place_id.is_(None),
+                BattleMap.status != "done",
+            )
             .order_by(BattleMap.id.desc())
             .limit(limit)
         )
     )
+
+
+@dataclass(frozen=True)
+class StockMap:
+    """One ready map of « Your Maps »."""
+
+    map: BattleMap
+    where: str  # « La grande salle · Guilde · Khüchniin Khöndii », '' without a place
+    used: int  # battles played on it
+    search: str  # folded words: map, place, ancestors
+
+    @property
+    def used_label(self) -> str:
+        if not self.used:
+            return ""
+        return f"Used in {self.used} battle{'' if self.used == 1 else 's'}"
+
+
+class _PlaceNames:
+    """The names, kinds and parents of every place, read in one light query."""
+
+    def __init__(self, db: Session) -> None:
+        self.rows = {
+            row.id: row
+            for row in db.execute(
+                select(Place.id, Place.key, Place.name, Place.kind, Place.parent_id)
+            )
+        }
+
+    def chain(self, place_id: int | None) -> list[Any]:
+        """The place, then its ancestors, nearest first (a cycle stops the walk)."""
+        found: list[Any] = []
+        while place_id in self.rows and all(row.id != place_id for row in found):
+            found.append(self.rows[place_id])
+            place_id = found[-1].parent_id
+        return found
+
+    def where(self, place_id: int | None, map_name: str = "") -> str:
+        """The place, its building and its city; the place is left out when the map's own name
+        already says it (« La réception 2 »)."""
+        chain = self.chain(place_id)
+        if not chain:
+            return ""
+        above = [
+            next((row.name for row in chain[1:] if row.kind == kind), "")
+            for kind in ("batiment", "ville")
+        ]
+        shown = [name for name in above if name]
+        if not shown or not map_name.startswith(chain[0].name):
+            shown.insert(0, chain[0].name)
+        return " · ".join(text_tools.split_gloss(name)[0] for name in shown)
+
+    def nearby(self, place: Place) -> set[int]:
+        """The places of the same building, the parent place and what it holds directly."""
+        building = next(
+            (row.id for row in self.chain(place.id) if row.kind == "batiment"), place.id
+        )
+        near = {
+            row.id
+            for row in self.rows.values()
+            if any(above.id == building for above in self.chain(row.id))
+        }
+        if place.parent_id is not None:
+            near.add(place.parent_id)
+            near |= {row.id for row in self.rows.values() if row.parent_id == place.parent_id}
+        return near - {place.id}
+
+
+def _stock(db: Session, names: _PlaceNames, place_ids: set[int] | None = None) -> list[StockMap]:
+    uses = (
+        select(
+            Battle.map_id.label("map_id"),
+            func.count().label("used"),
+            func.max(Battle.started_at).label("last"),
+        )
+        .group_by(Battle.map_id)
+        .subquery()
+    )
+    latest = func.greatest(BattleMap.created_at, uses.c.last)  # NULL is ignored: never used
+    query = (
+        select(BattleMap, func.coalesce(uses.c.used, 0))
+        .outerjoin(uses, uses.c.map_id == BattleMap.id)
+        .where(BattleMap.status == "done")
+        .order_by(latest.desc(), BattleMap.id.desc())
+        .options(defer(BattleMap.prompt), defer(BattleMap.note))
+    )
+    if place_ids is not None:
+        query = query.where(BattleMap.place_id.in_(place_ids))
+    return [
+        StockMap(
+            battle_map,
+            names.where(battle_map.place_id, battle_map.name),
+            int(used),
+            text_tools.words(
+                " ".join(
+                    [
+                        battle_map.name,
+                        *(f"{row.name} {row.key}" for row in names.chain(battle_map.place_id)),
+                    ]
+                )
+            ),
+        )
+        for battle_map, used in db.execute(query)
+    ]
+
+
+def stock(db: Session, query: str = "") -> list[StockMap]:
+    """« Your Maps »: every ready map, generated or imported, the most recently used or made
+    first. `query` keeps those whose name, place or place's ancestors hold all its words. The
+    pictures are never read here (deferred columns): the cards show the thumbnail URL."""
+    tokens = text_tools.words(query).split()
+    if query and not tokens:
+        return []
+    return [
+        item for item in _stock(db, _PlaceNames(db)) if text_tools.matches_all(tokens, item.search)
+    ]
+
+
+def nearby_maps(db: Session, place: Place, limit: int = NEARBY_MAPS_LIMIT) -> list[StockMap]:
+    """Ready maps of the same building or of the parent place, the place itself left out."""
+    names = _PlaceNames(db)
+    near = names.nearby(place)
+    return _stock(db, names, near)[:limit] if near else []
 
 
 def map_counts(db: Session) -> dict[int, int]:

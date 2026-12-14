@@ -151,9 +151,10 @@ def test_dm_creates_a_battle_in_two_steps(
     login(client, "maitre")
     empty = client.get("/mj/combat").text
     assert 'href="/mj/combat/nouveau"' in empty
-    # Step 1 lists the places; the imported maps are one link away, in the map library.
+    # Step 1 opens on every ready map (imported ones too), then the places; the library page stays.
     step1 = client.get("/mj/combat/nouveau").text
-    assert 'href="/mj/combat/nouveau?bibliotheque=1"' in step1 and "Forêt" not in step1
+    assert 'href="/mj/combat/nouveau?bibliotheque=1"' in step1
+    assert f'href="/mj/combat/nouveau?carte={battle_map.id}"' in step1 and "Forêt" in step1
     library = client.get("/mj/combat/nouveau?bibliotheque=1").text
     assert f"/mj/combat/nouveau?carte={battle_map.id}" in library and "Forêt" in library
     thumbnail = client.get(f"/mj/combat/cartes/{battle_map.id}/apercu")

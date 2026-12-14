@@ -1,6 +1,7 @@
 {% from "components/icons.html" import ui %}
 {# Generated battle maps: the size select of a Generate form and the card of one map
-   (`card` = {map, status, error}; status is the EFFECTIVE one: a stale pending map is failed). #}
+   (`card` = {map, status, error}; status is the EFFECTIVE one: a stale pending map is failed).
+   `stock_list`: the ready maps to choose from (`StockMap`), each card a link to step 2. #}
 
 {% macro format_select(field_id) -%}
 <label class="visually-hidden" for="{{ field_id }}">Size of the map</label>
@@ -40,4 +41,21 @@
     </div>
   </div>
 </article>
+{%- endmacro %}
+
+{% macro stock_list(items) -%}
+<ul class="map-stock">
+  {% for item in items %}
+  <li>
+    <a class="map-stock__card" href="/mj/combat/nouveau?carte={{ item.map.id }}">
+      <img class="map-stock__picture" src="/mj/combat/cartes/{{ item.map.id }}/apercu?v={{ item.map.image_sha256[:12] }}" alt="" loading="lazy" decoding="async">
+      <span class="map-stock__body">
+        <span class="map-stock__name">{{ item.map.name }}</span>
+        {% if item.where %}<span class="map-stock__where">{{ item.where }}</span>{% endif %}
+        <span class="map-stock__facts">{{ item.map.cols }} × {{ item.map.rows }} squares{% if item.used %} · {{ item.used_label }}{% endif %}</span>
+      </span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
 {%- endmacro %}

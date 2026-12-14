@@ -9,7 +9,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from app.models import Battle, BattleMap, BattleToken, Place, PlaceVisual, Role, utcnow
@@ -527,6 +527,122 @@ def test_step_one_lists_the_places_like_the_scenes_home(db: Session, client: Tes
     assert "/mj/combat/nouveau?lieu=" not in scenes_home and "1 map<" not in scenes_home
 
 
+def _block(page: str) -> str:
+    """« Your Maps » of step 1."""
+    return page.split('id="your-maps"')[1].split("</section>")[0]
+
+
+def test_step_one_opens_on_every_ready_map(
+    db: Session, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = _dm(db, client)
+    hall = _done(db, w["hall"])
+    free, _ = bm.submit(db, MapRequest(None, FREE, title="Le pont"))
+    bm.run_map_job(free.id, FakeMapSource())
+    library, _ = import_map(db, "Forêt", png(size=(320, 240)), "foret-32x24.png")
+    waiting, _ = bm.submit(db, MapRequest(w["room"]))
+    failed, _ = bm.submit(db, MapRequest(None, "un gouffre", title="Le gouffre"))
+    bm.run_map_job(failed.id, FakeMapSource(error=SceneGenerationError("blocked")))
+    db.expire_all()
+    # the latest made first, then a map a battle has just used comes back to the front
+    assert [item.map.id for item in bm.stock(db)] == [library.id, free.id, hall.id]
+    for name in ("Combat 1", "Combat 2"):
+        create_battle(db, hall, name, [])
+    items = bm.stock(db)
+    assert [item.map.id for item in items] == [hall.id, library.id, free.id]
+    assert [item.used_label for item in items] == ["Used in 2 battles", "", ""]
+    assert items[0].where == "Town of Test" and items[1].where == items[2].where == ""
+
+    page = client.get("/mj/combat/nouveau").text
+    block = _block(page)
+    for item in items:
+        assert f'href="/mj/combat/nouveau?carte={item.map.id}"' in block
+        assert f'src="/mj/combat/cartes/{item.map.id}/apercu' in block and "/image" not in block
+    assert "Used in 2 battles" in block and "24 × 16 squares" in block and "Forêt" in block
+    assert page.index('id="your-maps"') < page.index('id="scene-places"')
+    # a pending or failed map is never a choice; a typed one keeps a way to Retry
+    for other in (waiting, failed):
+        assert f"carte={other.id}" not in page
+    assert "Maps not ready" in page and f'"/mj/combat/cartes/{failed.id}/regenerer"' in page
+    assert "<details" not in block and bare_numbers(page) == []
+    # more than a row: the rest behind a closed fold
+    monkeypatch.setattr(bm, "FIRST_MAPS", 2)
+    folded = _block(client.get("/mj/combat/nouveau").text)
+    shown, rest = folded.split('<details class="map-stock-more" id="all-maps">')
+    assert "1 more map" in rest and f"carte={free.id}" in rest and f"carte={free.id}" not in shown
+
+
+def test_the_search_finds_maps_by_name_place_and_ancestor(db: Session, client: TestClient) -> None:
+    w = _dm(db, client)
+    hall = _done(db, w["hall"])
+    free, _ = bm.submit(db, MapRequest(None, FREE, title="Le Pont brisé"))
+    bm.run_map_job(free.id, FakeMapSource())
+    db.expire_all()
+
+    def found(query: str) -> list[int]:
+        return [item.map.id for item in bm.stock(db, query)]
+
+    assert found("BRISE pont") == [free.id]
+    assert found("hall") == found("land of test") == [hall.id]  # the place, its ancestor
+    assert found("zzz") == found("…") == []
+    answer = client.get(
+        "/mj/combat/nouveau?q=hall", headers={"HX-Request": "true", "HX-Target": "scene-places"}
+    ).text
+    assert "<html" not in answer and 'id="scene-places"' in answer
+    assert 'id="your-maps"' in answer and 'hx-swap-oob="true"' in answer
+    assert "1 map found" in answer and f"carte={hall.id}" in _block(answer)
+    assert f"carte={free.id}" not in answer
+    assert "No map found for" in _block(client.get("/mj/combat/nouveau?q=zzz").text)
+
+
+def test_a_place_page_offers_the_maps_of_nearby_places(db: Session, client: TestClient) -> None:
+    w = _dm(db, client)
+    hall = _done(db, w["hall"])
+    vault = client.get("/mj/combat/nouveau?lieu=vault").text
+    nearby = vault.split("Maps of nearby places")[1].split("</section>")[0]
+    assert f'href="/mj/combat/nouveau?carte={hall.id}"' in nearby
+    assert vault.index("Maps of nearby places") < vault.index('id="place-generate"')
+    assert "One of the maps below may fit." in vault and bare_numbers(vault) == []
+    # never the place's own maps, nothing when there is none, nothing pending
+    bm.submit(db, MapRequest(w["room"]))
+    assert "Maps of nearby places" not in client.get("/mj/combat/nouveau?lieu=hall").text
+
+
+def test_the_map_lists_read_no_picture_and_a_fixed_number_of_queries(db: Session) -> None:
+    w = _world(db)
+    _done(db, w["hall"])
+
+    def statements(run) -> list[str]:
+        seen: list[str] = []
+        engine = db.get_bind()
+
+        def note(*args) -> None:
+            seen.append(args[2])
+
+        db.expire_all()
+        event.listen(engine, "before_cursor_execute", note)
+        try:
+            for item in run():
+                assert item.map.name and item.where is not None
+        finally:
+            event.remove(engine, "before_cursor_execute", note)
+        return seen
+
+    few = statements(lambda: bm.stock(db))
+    for index in range(3):
+        import_map(db, f"Carte {index}", png(size=(320 + 32 * index, 240)), f"c{index}-32x24.png")
+    many = statements(lambda: bm.stock(db))
+    assert len(many) == len(few) == 2
+    assert not [text for text in many if "battle_maps.image," in text or ".thumbnail" in text]
+
+
+def test_a_player_never_reaches_the_wizard(db: Session, client: TestClient) -> None:
+    make_user(db, "alice")
+    login(client, "alice")
+    for path in ("", "?q=hall", "?lieu=hall", "?bibliotheque=1"):
+        assert client.get(f"/mj/combat/nouveau{path}").status_code == 404
+
+
 def test_place_page_lists_its_maps_and_only_the_controls_that_fit(
     db: Session, client: TestClient
 ) -> None:
@@ -535,7 +651,7 @@ def test_place_page_lists_its_maps_and_only_the_controls_that_fit(
     failed, _ = bm.submit(db, MapRequest(w["hall"], "x"))
     bm.run_map_job(failed.id, FakeMapSource(error=SceneGenerationError("blocked")))
     page = client.get("/mj/combat/nouveau?lieu=hall").text
-    assert "Maps of this place" in page and "Generate a map" in page
+    assert "Maps of this place" in page and "No map fits? Generate a new one" in page
     assert f'href="/mj/combat/nouveau?carte={done.id}"' in page and "Use This Map" in page
     assert f'src="/mj/combat/cartes/{done.id}/apercu' in page
     assert si.ERROR_MESSAGES["blocked"] in page
@@ -608,7 +724,7 @@ def test_free_mode_and_refusals(
     assert (battle_map.name, battle_map.cols, battle_map.rows) == ("Le pont", 24, 16)
     assert f"{bm.MAP_FREE_HEADER}\n{FREE}" in fake_job.calls[0][0].text
     home = client.get("/mj/combat/nouveau").text
-    assert "Maps made this way" in home and 'href="/mj/combat/nouveau?carte=1"' in home
+    assert "Your Maps" in home and 'href="/mj/combat/nouveau?carte=1"' in home
     page = client.get("/mj/combat/cartes/1").text
     assert "Description:" in page and "un vieux pont de pierre." in page
     # nothing typed, an unknown size, no key: refused with the reason, no row, no job

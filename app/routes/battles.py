@@ -371,6 +371,7 @@ def _choose_map(request: Request, db: DbSession) -> Response:
             place=place,
             place_label=scenes.place_label(db, place),
             cards=cards,
+            nearby=maps.nearby_maps(db, place),
             pending=any(card["status"] == "pending" for card in cards),
             choices=maps.choices_of(db, place),
             view_control=maps.VIEW,
@@ -379,8 +380,12 @@ def _choose_map(request: Request, db: DbSession) -> Response:
         return render(request, "battle/new.html", context)
     q = params.get("q", "").strip()[:100]
     inside = params.get("dans", "")[:100]
+    stock = maps.stock(db, q)
     places = {
         "q": q,
+        # « Your Maps »: the first ones, the rest one click away; a search shows them all.
+        "stock": stock if q else stock[: maps.FIRST_MAPS],
+        "more_stock": [] if q else stock[maps.FIRST_MAPS :],
         "found": scenes.search_places(db, q) if q else None,
         "tree": None if q else scenes.place_tree(db, inside, top="haut" in params),
         "places_url": WIZARD,
@@ -389,11 +394,11 @@ def _choose_map(request: Request, db: DbSession) -> Response:
         "map_counts": maps.map_counts(db),
     }
     if is_htmx(request) and request.headers.get("hx-target") == PLACES_TARGET:
-        return render(request, "scenes/_places.html", places)
+        return render(request, "battle/_wizard_results.html", places)
     context.update(
         mode="places",
         recent=[(place, scenes.place_label(db, place)) for place in scenes.recent_places(db)],
-        free_cards=[_map_card(row) for row in maps.free_maps(db)],
+        unfinished=[_map_card(row) for row in maps.unfinished_free_maps(db)],
         **places,
     )
     return render(request, "battle/new.html", context)
