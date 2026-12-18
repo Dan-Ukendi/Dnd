@@ -18,9 +18,12 @@ from app.services.battle.battles import (
     LibraryEntry,
     create_battle,
     detect_grid,
+    dim_sides,
     import_library,
     import_map,
+    player_sight,
 )
+from app.services.battle.sight import Sight, everything
 from tests.factories import csrf_token, login, make_character, make_user
 
 CELL = 10
@@ -346,7 +349,7 @@ def test_a_map_without_obstacles_shows_everything(
     assert 'href="/joueur/combat"' in client.get("/joueur").text
     page = client.get("/joueur/combat")
     assert page.status_code == 200
-    assert 'hx-trigger="every 3s"' in page.text
+    assert 'hx-trigger="every 3s, stage-free"' in page.text
     shown = set(map(int, re.findall(r'data-battle-token="(\d+)"', page.text)))
     assert shown == {found[label].id for label in ("Zilvra", "Troll", "Gobelin 1", "Khaetar")}
     assert 'data-col="12" data-row="13"' in page.text
@@ -539,3 +542,68 @@ def test_players_see_the_enemy_letter_but_not_its_name(
     page = client.get("/joueur/combat/vue").text
     assert 'data-mark="C" data-ink="dark"' in page and 'data-mark="Z"' in page
     assert "Troll secret" not in page
+
+
+def test_dim_sides_reads_only_the_dark_of_the_sight() -> None:
+    """A figure the dark touches is told so, from the squares of the sight alone."""
+    lit = frozenset((col, row) for col in range(6) for row in range(2, 6))
+    sight = Sight(8, 8, lit, lit)
+
+    def token(number: int, col: int | None, row: int | None, size: str = "medium") -> BattleToken:
+        return BattleToken(
+            id=number, label=f"T{number}", color="#123456", size=size, col=col, row=row
+        )
+
+    found = dim_sides(
+        sight,
+        [
+            token(1, 3, 4),  # light all around
+            token(2, 3, 2),  # the square over its head is dark
+            token(3, 5, 3, "large"),  # its right column is dark, and a square over it
+            token(4, 4, 5, "large"),  # its lower row is dark
+            token(5, 5, 5, "large"),  # one square in the light, at its top left
+            token(6, None, None),  # off the map
+        ],
+    )
+    assert found == {2: "head", 3: "head right", 4: "low", 5: "head right low"}
+    # the first row has nothing over it; a map seen whole dims nobody
+    assert dim_sides(Sight(8, 8, lit, lit | {(3, 0)}), [token(7, 3, 0)]) == {}
+    assert dim_sides(everything(8, 8), [token(8, 0, 0, "huge"), token(9, 7, 7)]) == {}
+
+
+def test_the_player_page_marks_a_figure_the_dark_touches(
+    client: TestClient, db: Session, battle: Battle, battle_map: BattleMap
+) -> None:
+    grid = ["." * COLS] * ROWS
+    for row in (9, 10):  # a block two squares high, east of Zilvra: it throws a shadow
+        grid[row] = "." * 12 + "#" + "." * (COLS - 13)
+    battle_map.obstacles = {"grid": grid, "walls": []}
+    place(db, battle, {"Zilvra": (10, 10)})
+    found = tokens(db, battle)
+    sight = player_sight(battle, found["Zilvra"])
+    assert sight is not None and len(sight.lit) < COLS * ROWS
+    under_the_dark = [
+        (col, row)
+        for col, row in sorted(sight.seen)
+        if row > 0 and (col, row - 1) not in sight.lit and (col, row) != (10, 10)
+    ]
+    in_the_light = [
+        (col, row)
+        for col, row in sorted(sight.seen)
+        if row > 0 and (col, row - 1) in sight.lit and (col, row) not in ((10, 10), (12, 9))
+    ]
+    place(db, battle, {"Troll": under_the_dark[0], "Gobelin 1": in_the_light[0]})
+    login(client, "alice")
+    page = client.get("/joueur/combat").text
+
+    def tag(label: str) -> str:
+        return re.search(
+            rf'<span class="battle-token [^>]*data-battle-token="{found[label].id}"[^>]*>', page
+        ).group(0)
+
+    assert ' data-dim="head"' in tag("Troll")
+    assert "data-dim" not in tag("Gobelin 1") and "data-dim" not in tag("Zilvra")
+    # the whole map (DM switch): nothing is dark, nobody is marked
+    battle.sight = "all"
+    db.commit()
+    assert "data-dim" not in client.get("/joueur/combat").text

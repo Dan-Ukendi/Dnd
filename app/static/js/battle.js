@@ -28,11 +28,38 @@ function setTokenCell(token, cell) {
 // « Token icon style » of battle.css decides how it is drawn.
 const TOKEN_ICON = /^\/(mj|joueur)\/combat\/icones\/\d+\?v=[0-9a-f]{6,64}$/;
 
+// Pictures of tokens by address: true once downloaded (or given up), else the <img> fetching it.
+const tokenPictures = new Map();
+
+// A token is drawn only once its picture is downloaded (`is-unpainted`: the CSS hides a figure and
+// the shadow under its feet), at once and for good when this page has had that picture before.
+function waitForTokenPicture(element, url) {
+  const state = url ? tokenPictures.get(url) : true;
+  element.classList.toggle("is-unpainted", state !== true);
+  if (state !== undefined) {
+    return;
+  }
+  const picture = new Image();
+  const done = () => {
+    tokenPictures.set(url, true);
+    document.querySelectorAll("[data-battle-token].is-unpainted").forEach((token) => {
+      token.classList.toggle("is-unpainted", token.dataset.icon !== url);
+    });
+  };
+  picture.addEventListener("load", done);
+  picture.addEventListener("error", done); // no picture to wait for: the token shows as it can
+  tokenPictures.set(url, picture);
+  picture.src = url;
+}
+
 function applyTokenIcon(element) {
-  const url = element.dataset.icon || "";
-  const value = TOKEN_ICON.test(url) ? `url("${url}")` : "";
+  const url = TOKEN_ICON.test(element.dataset.icon || "") ? element.dataset.icon : "";
+  const value = url ? `url("${url}")` : "";
   if (element.style.getPropertyValue("--token-icon") !== value) {
     element.style.setProperty("--token-icon", value);
+  }
+  if (element.hasAttribute("data-battle-token")) {
+    waitForTokenPicture(element, url);
   }
 }
 

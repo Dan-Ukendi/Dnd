@@ -7,6 +7,7 @@ import colorsys
 import hashlib
 import io
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -596,3 +597,30 @@ def visible_tokens(battle: Battle, sight: Sight, viewer: BattleToken) -> list[Ba
         if token.id == viewer.id
         or (not token.hidden and not sight.seen.isdisjoint(footprint(token)))
     ]
+
+
+def dim_sides(sight: Sight, tokens: Iterable[BattleToken]) -> dict[int, str]:
+    """Where the dark of `sight` touches the figure of each of `tokens` (the ones its player sees):
+    token id -> words among `head` (a square the figure rises over is dark) and, for a big
+    creature half in sight, the sides of the map its dark squares lie towards (`left`, `right`,
+    `top`, `low`). The page draws no light edge around such a figure. Only the picture's own dark
+    is read, so it tells nothing the picture does not show."""
+    found: dict[int, str] = {}
+    for token in tokens:
+        if token.col is None or token.row is None:
+            continue
+        side = squares_of(token.size)
+        cells = footprint(token)
+        dark = cells - sight.lit
+        above = range(max(0, token.row - max(1, side // 2)), token.row)
+        words = []
+        if any((col, row) not in sight.lit for col, _ in cells for row in above):
+            words.append("head")
+        if dark:
+            across = sum(col for col, _ in dark) / len(dark) - (token.col + (side - 1) / 2)
+            down = sum(row for _, row in dark) / len(dark) - (token.row + (side - 1) / 2)
+            words += ["left"] * (across < 0) + ["right"] * (across > 0)
+            words += ["top"] * (down < 0) + ["low"] * (down > 0)
+        if words:
+            found[token.id] = " ".join(words)
+    return found

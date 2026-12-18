@@ -987,3 +987,37 @@ def test_a_move_decides_on_the_current_rows(db: Session, fight: Battle) -> None:
             movement.player_move(late, player, **move, double=False)
         assert refused.value.code == "paused"
         late.rollback()
+
+
+def test_a_move_paints_its_picture_before_it_answers(
+    db: Session, fight: Battle, phone: Phone, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page waits for the picture of the new place (battle-stage.js): the answer to a move,
+    an undo or a Dash has made it already, and a picture that fails never fails the move."""
+    from app.routes import battles as routes
+
+    made: list[str] = []
+    paint = routes.sight_picture.player_picture
+
+    def record(battle: Battle, sight: object) -> bytes:
+        made.append(sight.key)  # type: ignore[attr-defined]
+        return paint(battle, sight)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(routes.sight_picture, "player_picture", record)
+    assert phone.step(1, 0) == ""
+    assert made == [phone.data("vision")] and _cell(db, fight, "Zilvra") == (11, 10)
+    assert phone.post("deplacement/annuler") == "" and len(made) == 2
+    _round(db, fight)
+    assert phone.post("foncer") == "" and len(made) == 3
+    # a refusal answers the fresh map too
+    assert phone.post("deplacement", **phone.view(), col="-1", row="0") != "" and len(made) == 4
+    # the poll does not paint: the picture's own request does
+    phone.client.get("/joueur/combat/vue")
+    assert len(made) == 4
+
+    def broken(battle: Battle, sight: object) -> bytes:
+        raise OSError("no room left")
+
+    monkeypatch.setattr(routes.sight_picture, "player_picture", broken)
+    assert phone.step(1, 0) == "" and _cell(db, fight, "Zilvra") == (11, 10)
+    assert 'data-self-col="11"' in phone.html

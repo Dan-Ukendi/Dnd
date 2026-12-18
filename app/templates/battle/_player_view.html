@@ -1,16 +1,19 @@
-{# The token layer of one player's map: the ONLY polled element (every 3 s, with the key of what it
+{# The token layer of one player's map: the ONLY polled element (every 3 s, and at `stage-free`, the
+   event battle-stage.js sends when an answer was dropped under a finger; with the key of what it
    shows: 204 while nothing in sight changed). It lies over the picture, inside the canvas of
    `_stage.html`, which no poll replaces. Everything here comes from the sight of `token`
    (`battles.player_sight`): `tokens` = `visible_tokens`, `obstacles` = `player_marks` (« ? » = out
    of sight), the rest is about the player's own token. No picture, form, field, button or fold.
-   `preview` = the DM looks through a character's eyes (`battle/preview.html`): no timer. #}
-<div id="battle-view" class="battle-view" data-battle-player{% if sight %} data-vision="{{ sight.key }}" data-picture="{{ picture_url }}" data-ground="{{ battle.id }}-{{ battle.map.image_sha256[:12] }}" data-self-col="{{ token.col }}" data-self-row="{{ token.row }}" data-square-m="{{ square_m }}"{% if move.can_move and not preview %} data-move-left="{{ move.left_squares }}"{% endif %}{% if move.counted %} data-move-counted{% endif %}{% endif %}{% if not preview %} hx-get="/joueur/combat/vue?vue={{ view_key }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+   `dims[id]` (`battles.dim_sides`): where the dark of THIS sight touches a figure, so that it gets no
+   light edge there. `preview` = the DM looks through a character's eyes (`battle/preview.html`): no
+   timer (no `poll_url`), nothing to move. #}
+<div id="battle-view" class="battle-view" data-battle-player{% if sight %} data-vision="{{ sight.key }}" data-picture="{{ picture_url }}" data-ground="{{ battle.id }}-{{ battle.map.image_sha256[:12] }}" data-self-col="{{ token.col }}" data-self-row="{{ token.row }}" data-square-m="{{ square_m }}"{% if move.can_move and not preview %} data-move-left="{{ move.left_squares }}"{% endif %}{% if move.counted %} data-move-counted{% endif %}{% endif %}{% if poll_url %} hx-get="{{ poll_url }}?vue={{ view_key }}" hx-trigger="every 3s, stage-free" hx-swap="outerHTML"{% endif %}>
   {% if sight %}
   <div class="battle-grid" data-battle-grid data-cols="{{ battle.cols }}" data-rows="{{ battle.rows }}"{% if battle.map.grid_overlay %} data-grid-overlay{% endif %}{% if obstacles.blocked %} data-blocked="{{ obstacles.blocked }}"{% endif %}{% if obstacles.walls %} data-walls="{{ obstacles.walls }}"{% endif %}>
     <svg class="battle-route" data-battle-route aria-hidden="true" hidden><polyline class="battle-route__under"/><polyline class="battle-route__line"/></svg>
     {% for other in tokens %}
     {% set label = other.label if other.character_id else "Enemy" %}
-    <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}"{% if other.id == token.id %} data-self{% endif %} data-squares="{{ squares_of(other.size) }}" data-size="{{ other.size }}"{% if not other.character_id %} data-enemy{% endif %} data-color="{{ other.color }}" data-mark="{{ player_mark(other) }}" data-ink="{{ token_ink(other.color) }}" data-col="{{ other.col }}" data-row="{{ other.row }}" data-side="{{ sides[other.id] }}"{% if icons.get(other.id) %} data-icon="{{ icons[other.id][0] }}" data-icon-shape="{{ icons[other.id][1] }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"><span class="battle-token__figure" aria-hidden="true"></span></span>
+    <span class="battle-token battle-token--{{ other.size }}{% if other.id == token.id %} battle-token--self{% endif %}" data-battle-token="{{ other.id }}"{% if other.id == token.id %} data-self{% endif %} data-squares="{{ squares_of(other.size) }}" data-size="{{ other.size }}"{% if not other.character_id %} data-enemy{% endif %} data-color="{{ other.color }}" data-mark="{{ player_mark(other) }}" data-ink="{{ token_ink(other.color) }}" data-col="{{ other.col }}" data-row="{{ other.row }}" data-side="{{ sides[other.id] }}"{% if dims.get(other.id) %} data-dim="{{ dims[other.id] }}"{% endif %}{% if icons.get(other.id) %} data-icon="{{ icons[other.id][0] }}" data-icon-shape="{{ icons[other.id][1] }}"{% endif %} title="{{ label }}" role="img" aria-label="{{ label }}"><span class="battle-token__figure" aria-hidden="true"></span></span>
     {% endfor %}
     <span class="battle-ghost" data-battle-ghost hidden></span>
   </div>

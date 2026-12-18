@@ -1,8 +1,9 @@
-// The player's map (`battle/_stage.html`): the box one moves and zooms the map in, and its picture.
+// The player's map (`battle/_stage.html`): the box one moves and zooms the map in, and its pictures.
 //
-// The poll replaces `#battle-view` only: the box, the canvas and the picture stay, and a swap waits
-// for the end of a gesture. The picture is made by the server for what the character sees; the old
-// one stays until the new one is ready, so nothing out of sight ever shows in between.
+// The poll replaces `#battle-view` only: the box, the canvas and the two pictures stay. The picture is
+// made by the server for what the character sees. An answer that needs another picture waits for it
+// (`STAGE.wait` at most): tokens and ground then change in the same frame, the new picture fading in
+// over the old one, so nothing out of sight ever shows in between.
 
 const STAGE = {
   columns: 11, // squares across a phone when the page opens
@@ -10,13 +11,23 @@ const STAGE = {
   square: 72, // pixels of a square at the closest
   tap: 8, // a finger that moved less than this only tapped
   step: 1.5, // of the zoom buttons
+  wait: 1500, // an answer of the server waits this long at most for its picture
+  fade: 250, // of a picture over the one before (`stage-fade` in battle.css)
   retry: 3000, // before a picture that failed is asked for again
+  tries: 3, // failures before the token layer is asked for again and the retries slow down
+  slow: 15000,
 };
-// `x`, `y`, `zoom`: where the canvas stands in the box (1 = the map as wide as the box). `back`: the
-// view « Whole Map » returns to. `shown` / `wanted`: addresses of pictures; `known`: the tokens drawn
-// with the one shown.
-const stageView = { x: 0, y: 0, zoom: 1, width: 0, back: null, ground: "", own: "" };
-const stagePicture = { shown: "", wanted: "", known: new Set() };
+// `x`, `y`, `zoom`: where the canvas stands in the box (1 = the map as wide as the box). `width`,
+// `height`, `whole`: the box and the view at the last drawing. `back`: the view « Whole Map » returns to.
+const stageView = { x: 0, y: 0, zoom: 1, width: 0, height: 0, whole: false, back: null, ground: "", own: "" };
+// Addresses of pictures. `shown`: on screen. `wanted`: asked for by the token layer of the page.
+// `loading`: being downloaded, one at a time (`tried`, `tries`: the last one asked for and how often it
+// failed). `ready`: decoded in the second <img>, not shown yet. `busy`: the second <img> is on screen
+// until the first has taken its picture over. `known`: the tokens drawn with the picture shown.
+const stagePicture = { shown: "", wanted: "", loading: "", ready: "", tried: "", tries: 0, busy: false, timer: 0, known: new Set() };
+// `pending`: an answer of the server held back until its picture is in. `incoming`: what the swap
+// under way brings. `missed`: an answer of the poll was dropped under a finger.
+const stageSwap = { pending: null, incoming: null, missed: false };
 const stageGesture = { pointers: new Map(), moved: false, touched: null, from: null, pressed: false };
 
 function stageParts() {
@@ -33,6 +44,7 @@ function stageParts() {
     box: stage.querySelector("[data-stage-box]"),
     canvas: stage.querySelector("[data-stage-canvas]"),
     image: stage.querySelector("[data-battle-picture]"),
+    next: stage.querySelector("[data-battle-next]"),
     own: grid ? grid.querySelector("[data-self]") : null,
     cols: grid ? Number(grid.dataset.cols) : 0,
     rows: grid ? Number(grid.dataset.rows) : 0,
@@ -71,6 +83,7 @@ function placeStage(parts, { glide = false } = {}) {
   parts.canvas.style.transform = `translate(${stageView.x}px, ${stageView.y}px) scale(${zoom})`;
   parts.canvas.style.setProperty("--stage-zoom", String(zoom));
   const whole = zoom <= sizes.least * 1.001;
+  Object.assign(stageView, { width: sizes.width, height: sizes.height, whole });
   parts.stage.querySelector("[data-stage-whole]").setAttribute("aria-pressed", String(whole));
   parts.stage.querySelector('[data-stage-zoom="-1"]').disabled = whole;
   parts.stage.querySelector('[data-stage-zoom="1"]').disabled = zoom >= sizes.most * 0.999;
@@ -112,15 +125,16 @@ function nearZoom(sizes) {
 
 // The first view: the squares around the own token on a phone, the whole map on a wide screen.
 function frameStage(parts) {
-  const { box, image, cols, rows } = parts;
+  const { box, image, next, cols, rows } = parts;
   box.style.setProperty("--stage-ratio", String(cols / rows));
-  image.width = cols * 64;
-  image.height = rows * 64;
+  [image, next].forEach((picture) => {
+    picture.width = cols * 64;
+    picture.height = rows * 64;
+  });
   const sizes = stageSizes(parts);
   if (!sizes) {
     return;
   }
-  stageView.width = sizes.width;
   stageView.back = null;
   stageView.zoom = sizes.width < STAGE.wide ? nearZoom(sizes) : sizes.least;
   centreOnOwn(parts);
@@ -142,9 +156,24 @@ function followOwn(parts) {
   }
 }
 
-// --- The picture ---------------------------------------------------------------------------------
+// --- The pictures --------------------------------------------------------------------------------
+//
+// Two <img> one over the other. The first (`image`) is the picture at rest. The second (`next`) is
+// the only loader: a new picture is downloaded and decoded in it unseen, fades in over the first,
+// and the first then takes it over (from the cache), which frees the second for the next one.
 
-// Tokens that come into sight wait for the picture of the ground they stand on.
+// Nothing shown and nothing on its way: the dark box.
+function resetPictures({ stage, image, next }) {
+  window.clearTimeout(stagePicture.timer);
+  Object.assign(stagePicture, { shown: "", wanted: "", loading: "", ready: "", tried: "", tries: 0, busy: false, known: new Set() });
+  stage.classList.add("is-dark");
+  image.classList.add("is-blank");
+  image.classList.remove("is-fading");
+  next.classList.remove("is-shown", "is-fading");
+  next.removeAttribute("src");
+}
+
+// Only when a picture is late (`STAGE.wait`): the tokens that come into sight wait for their ground.
 function hideArrivingTokens({ grid }) {
   grid?.querySelectorAll("[data-battle-token]").forEach((token) => {
     const known = token.hasAttribute("data-self") || stagePicture.known.has(token.dataset.battleToken);
@@ -152,34 +181,157 @@ function hideArrivingTokens({ grid }) {
   });
 }
 
-function revealTokens({ stage, grid }) {
+// The tokens of the picture now on screen; with `fade` a newcomer comes in as the picture does.
+function revealTokens({ stage, grid }, fade = false) {
   stage.classList.remove("is-dark");
   const tokens = Array.from(grid?.querySelectorAll("[data-battle-token]") ?? []);
+  tokens.forEach((token) => {
+    const known = token.hasAttribute("data-self") || stagePicture.known.has(token.dataset.battleToken);
+    if (fade && !known) {
+      token.classList.add("is-entering");
+    }
+    token.classList.remove("is-arriving");
+  });
   stagePicture.known = new Set(tokens.map((token) => token.dataset.battleToken));
-  tokens.forEach((token) => token.classList.remove("is-arriving"));
 }
 
-async function loadStagePicture(url) {
-  const next = new Image();
-  next.src = url;
-  try {
-    await next.decode();
-    const parts = stageParts();
-    if (parts && stagePicture.wanted === url) {
-      parts.image.src = url;
-      await parts.image.decode(); // ready already: no blank in between
-      if (stagePicture.wanted === url) {
-        stagePicture.shown = url;
-        revealTokens(stageParts());
-      }
+// The picture the page needs next: the one of the answer held back, else the one of its token layer.
+function neededPicture() {
+  return stageSwap.pending?.incoming.url || stagePicture.wanted;
+}
+
+// Makes sure the needed picture is on its way, and that no other one is still being downloaded.
+function fetchPicture() {
+  const url = neededPicture();
+  const parts = stageParts();
+  if (!url || !parts || stagePicture.busy || url === stagePicture.loading || url === stagePicture.ready) {
+    return;
+  }
+  window.clearTimeout(stagePicture.timer);
+  if (url === stagePicture.shown) {
+    if (stagePicture.loading || stagePicture.ready) {
+      Object.assign(stagePicture, { loading: "", ready: "" });
+      parts.next.removeAttribute("src"); // gives the download up
     }
-  } catch (error) {
-    // The character moved again (the next poll brings another address), or the site was slow.
-    window.setTimeout(() => {
-      if (stagePicture.wanted === url && stagePicture.shown !== url) {
-        loadStagePicture(url);
-      }
-    }, STAGE.retry);
+    return;
+  }
+  if (url !== stagePicture.tried) {
+    Object.assign(stagePicture, { tried: url, tries: 0 });
+  }
+  Object.assign(stagePicture, { loading: url, ready: "" });
+  // Whatever it was downloading is given up: a browser goes on with the old download when only
+  // the address changes, hence the empty <img> first.
+  parts.next.removeAttribute("src");
+  parts.next.src = url;
+  parts.next.decode().then(() => pictureLoaded(url), () => pictureFailed(url));
+}
+
+function pictureLoaded(url) {
+  if (stagePicture.loading !== url) {
+    return; // given up for another one
+  }
+  Object.assign(stagePicture, { loading: "", ready: url, tries: 0 });
+  const parts = stageParts();
+  if (stageSwap.pending?.incoming.url === url) {
+    commitSwap(); // tokens and picture in the same frame
+  } else if (parts && stagePicture.wanted === url) {
+    showPicture(parts, true); // the answer could not wait: its picture follows
+  } else {
+    fetchPicture(); // something else is wanted by now
+  }
+}
+
+// A few tries, then the token layer is asked for again (the address is out of date when the
+// character was moved meanwhile) and the tries go on slowly: the site may be unreachable. « See as »
+// has no poll: its page is loaded again, once (`?again=1`; its « Refresh » link starts afresh).
+function pictureFailed(url) {
+  if (stagePicture.loading !== url) {
+    return;
+  }
+  stagePicture.loading = "";
+  stagePicture.tries += 1;
+  const view = document.getElementById("battle-view");
+  if (view && stagePicture.tries === STAGE.tries) {
+    if (view.hasAttribute("hx-get")) {
+      htmx.trigger(view, "stage-free");
+    } else if (!window.location.search.includes("again=1")) {
+      window.location.replace(`${window.location.pathname}?again=1`);
+      return;
+    }
+  }
+  window.clearTimeout(stagePicture.timer);
+  stagePicture.timer = window.setTimeout(fetchPicture, stagePicture.tries < STAGE.tries ? STAGE.retry : STAGE.slow);
+}
+
+// The picture decoded in the second <img> comes over the one shown. Never the two fading at once:
+// the old one stays whole under it, so the map never dips towards black.
+function showPicture(parts, fade) {
+  const { next } = parts;
+  const url = stagePicture.ready;
+  Object.assign(stagePicture, { shown: url, ready: "", busy: true });
+  next.classList.remove("is-fading");
+  if (fade) {
+    next.getBoundingClientRect(); // the animation starts again
+    next.classList.add("is-fading");
+  }
+  next.classList.add("is-shown");
+  revealTokens(parts, fade);
+  window.setTimeout(() => takePictureOver(url), STAGE.fade + 50); // a timer: no `animationend` to rely on
+}
+
+// The first <img> takes the picture now shown by the second, which is hidden only once it is in.
+function takePictureOver(url) {
+  const parts = stageParts();
+  const live = () => stagePicture.busy && stagePicture.shown === url;
+  if (!parts || !live()) {
+    return; // the map was reset meanwhile
+  }
+  const { image, next } = parts;
+  const done = () => {
+    if (live()) {
+      image.classList.remove("is-blank", "is-fading");
+      next.classList.remove("is-shown", "is-fading");
+      stagePicture.busy = false;
+      fetchPicture();
+    }
+  };
+  const again = () => {
+    if (image.complete && image.naturalWidth > 0) {
+      done();
+    } else {
+      window.setTimeout(() => takePictureOver(url), STAGE.retry);
+    }
+  };
+  // Also when it holds this address but could not load it: the same address is asked for again.
+  if (image.getAttribute("src") !== url || (image.complete && image.naturalWidth === 0)) {
+    image.src = url;
+  }
+  image.decode().then(done, again);
+}
+
+// The picture the page itself came with: its own <img> holds it or is downloading it, so no second
+// request. Shown at once when it is there before anything was painted, else it fades in.
+function adoptPicture({ image }, url) {
+  Object.assign(stagePicture, { loading: url, tried: url, tries: 0 });
+  const done = (fade) => {
+    const parts = stageParts();
+    if (!parts || stagePicture.loading !== url) {
+      return;
+    }
+    Object.assign(stagePicture, { loading: "", shown: url });
+    image.classList.toggle("is-fading", fade);
+    image.classList.remove("is-blank");
+    if (stagePicture.wanted === url) {
+      revealTokens(parts);
+    } else {
+      parts.stage.classList.remove("is-dark");
+    }
+    fetchPicture();
+  };
+  if (image.complete && image.naturalWidth > 0) {
+    done(performance.getEntriesByType("paint").length > 0);
+  } else {
+    image.decode().then(() => done(true), () => pictureFailed(url));
   }
 }
 
@@ -188,34 +340,42 @@ function refreshStage() {
   if (!parts) {
     return;
   }
-  const { stage, view, own } = parts;
+  const { stage, view, own, image } = parts;
   const url = view.dataset.picture || "";
   stage.hidden = !url;
   if (!url) {
+    dropPendingSwap();
     Object.assign(stageView, { ground: "", own: "" });
-    Object.assign(stagePicture, { shown: "", wanted: "", known: new Set() });
+    resetPictures(parts);
     return;
   }
   const stands = `${own?.dataset.col},${own?.dataset.row}`;
   if (view.dataset.ground !== stageView.ground) {
-    // The first map, or another one: never the old picture under it.
-    stage.classList.add("is-dark");
-    Object.assign(stagePicture, { shown: "", wanted: "", known: new Set() });
+    if (url !== stagePicture.shown) {
+      resetPictures(parts); // the first map, or another one: never the old picture under it
+    }
     stageView.ground = view.dataset.ground;
     frameStage(parts);
   } else if (stands !== stageView.own) {
     followOwn(parts);
   }
   stageView.own = stands;
+  stagePicture.wanted = url;
   if (url === stagePicture.shown) {
-    stagePicture.wanted = url;
     revealTokens(parts);
+    fetchPicture();
+    return;
+  }
+  if (url === stagePicture.ready) {
+    showPicture(parts, true);
     return;
   }
   hideArrivingTokens(parts);
-  if (url !== stagePicture.wanted) {
-    stagePicture.wanted = url;
-    loadStagePicture(url);
+  const untouched = !stagePicture.shown && !stagePicture.loading && !stagePicture.busy && stagePicture.tried !== url;
+  if (untouched && image.getAttribute("src") === url) {
+    adoptPicture(parts, url);
+  } else {
+    fetchPicture();
   }
 }
 
@@ -238,8 +398,24 @@ function startGestureLeg() {
   stageGesture.from = { ...gestureNow(), view: { x: stageView.x, y: stageView.y, zoom: stageView.zoom } };
 }
 
+function stageBusy() {
+  return stageGesture.pointers.size > 0 || stageGesture.pressed;
+}
+
+// Nothing is under a finger any more: the answer of the poll dropped meanwhile is asked for again.
+function releaseStage() {
+  const view = document.getElementById("battle-view");
+  if (view && stageSwap.missed && !stageBusy()) {
+    stageSwap.missed = false;
+    htmx.trigger(view, "stage-free");
+  }
+}
+
 document.addEventListener("pointerdown", (event) => {
   const target = event.target instanceof Element ? event.target : null;
+  if (event.isPrimary) {
+    stageGesture.pointers.clear(); // a finger whose lift was never told is forgotten here
+  }
   stageGesture.pressed = Boolean(target?.closest("[data-battle-status]"));
   const box = target ? target.closest("[data-stage-box]") : null;
   if (!box || event.button !== 0 || stageGesture.pointers.size > 1) {
@@ -282,18 +458,40 @@ document.addEventListener("pointermove", (event) => {
 
 function endStagePointer(event) {
   stageGesture.pressed = false;
-  if (!stageGesture.pointers.delete(event.pointerId)) {
-    return;
+  if (stageGesture.pointers.delete(event.pointerId)) {
+    if (stageGesture.pointers.size > 0) {
+      startGestureLeg(); // the finger that stays goes on moving the map
+    } else if (event.type === "pointerup" && !stageGesture.moved) {
+      tapPlayerMap(stageGesture.touched, event.clientX, event.clientY);
+    }
   }
-  if (stageGesture.pointers.size > 0) {
-    startGestureLeg(); // the finger that stays goes on moving the map
-  } else if (event.type === "pointerup" && !stageGesture.moved) {
-    tapPlayerMap(stageGesture.touched, event.clientX, event.clientY);
-  }
+  releaseStage();
+}
+
+// The browser does not always tell that a finger lifted (a system gesture, another application
+// coming over the page): every way it has of saying so ends the gesture, without a tap.
+function forgetStagePointers() {
+  stageGesture.pointers.clear();
+  stageGesture.pressed = false;
+  releaseStage();
 }
 
 document.addEventListener("pointerup", endStagePointer);
 document.addEventListener("pointercancel", endStagePointer);
+document.addEventListener("lostpointercapture", (event) => {
+  if (stageGesture.pointers.delete(event.pointerId)) {
+    if (stageGesture.pointers.size > 0) {
+      startGestureLeg();
+    }
+    releaseStage();
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    forgetStagePointers();
+  }
+});
+window.addEventListener("blur", forgetStagePointers);
 
 document.addEventListener("wheel", (event) => {
   const box = event.target instanceof Element ? event.target.closest("[data-stage-box]") : null;
@@ -341,39 +539,150 @@ document.addEventListener("click", (event) => {
   }
 });
 
-// The poll never replaces anything under a finger: it brings the same change 3 seconds later.
+// --- Answers of the server -----------------------------------------------------------------------
+
+// `aria-busy` on the move bar while an answer waits: « Move Here » is drawn as not ready.
+function holdSwap(pending) {
+  window.clearTimeout(stageSwap.pending?.timer);
+  stageSwap.pending = pending;
+  const bar = document.querySelector("[data-battle-move-bar]");
+  if (pending) {
+    bar?.setAttribute("aria-busy", "true");
+  } else {
+    bar?.removeAttribute("aria-busy");
+  }
+}
+
+function dropPendingSwap() {
+  holdSwap(null);
+}
+
+// The picture and the map of the token layer an answer brings (read apart, nothing is drawn).
+function incomingView(html) {
+  const view = new DOMParser().parseFromString(String(html), "text/html").getElementById("battle-view");
+  return view ? { url: view.dataset.picture || "", ground: view.dataset.ground || "" } : null;
+}
+
+// The answer held back goes in now, as htmx would have done it (the status out of band too).
+function commitSwap() {
+  const { pending } = stageSwap;
+  const target = document.getElementById("battle-view");
+  dropPendingSwap();
+  if (!pending || !target) {
+    return;
+  }
+  if (pending.poll && stageBusy()) {
+    stageSwap.missed = true; // a finger came down meanwhile: asked for again when it lifts
+    return;
+  }
+  stageSwap.incoming = pending.incoming;
+  const { detail } = pending;
+  detail.target = target;
+  const options = { eventInfo: detail };
+  if (detail.elt instanceof Element && detail.elt.isConnected) {
+    options.contextElement = detail.elt;
+  }
+  const spec = { swapStyle: "outerHTML", swapDelay: 0, settleDelay: htmx.config.defaultSettleDelay };
+  htmx.swap(target, detail.serverResponse, spec, options);
+}
+
+// An answer for `#battle-view`. The poll never replaces anything under a finger: it is asked for
+// again when the finger lifts. An answer that needs another picture than the one shown waits for
+// it, so that the figure and the dark change together; a newer answer takes its place.
 document.addEventListener("htmx:beforeSwap", (event) => {
-  const { target, requestConfig } = event.detail;
-  const busy = stageGesture.pointers.size > 0 || stageGesture.pressed;
-  if (target?.id === "battle-view" && busy && requestConfig?.verb === "get") {
-    event.detail.shouldSwap = false;
+  const { detail } = event;
+  if (detail.target?.id !== "battle-view") {
+    return;
+  }
+  const poll = detail.requestConfig?.verb === "get";
+  if (poll && stageBusy()) {
+    stageSwap.missed = stageSwap.missed || detail.shouldSwap;
+    detail.shouldSwap = false;
+    return;
+  }
+  const before = stageSwap.pending;
+  if (detail.xhr?.status === 204) {
+    // Nothing changed for the page as it is: what was held back is out of date.
+    dropPendingSwap();
+    if (before) {
+      fetchPicture();
+    }
+    return;
+  }
+  if (!detail.shouldSwap) {
+    return;
+  }
+  dropPendingSwap();
+  const incoming = incomingView(detail.serverResponse);
+  stageSwap.incoming = incoming;
+  const { shown, ready } = stagePicture;
+  if (!incoming || !incoming.url || !shown || incoming.url === shown || incoming.url === ready) {
+    return; // nothing to wait for: htmx swaps it now
+  }
+  detail.shouldSwap = false;
+  const now = performance.now();
+  const deadline = before?.incoming.url === incoming.url ? before.deadline : now + STAGE.wait;
+  const timer = window.setTimeout(commitSwap, Math.max(0, deadline - now));
+  holdSwap({ detail, incoming, poll, deadline, timer });
+  fetchPicture();
+});
+
+// While an answer waits for its picture the page shows the state before it: a move made from that
+// state would be refused, so « Move Here » sends nothing for that moment.
+document.addEventListener("htmx:beforeRequest", (event) => {
+  if (stageSwap.pending && event.detail.elt?.id === "battle-move") {
+    event.preventDefault();
   }
 });
 
-// At once, before anything is painted: the new tokens on their squares, the newcomers unseen. The
-// attributes of `#battle-view` itself are the new ones only once htmx has settled it.
+// At once, before anything is painted: the new tokens on their squares, and the picture they
+// waited for. The attributes of `#battle-view` itself are the new ones only once htmx has settled
+// it, hence `incoming`.
 document.addEventListener("htmx:afterSwap", (event) => {
   const parts = event.detail.target?.id === "battle-view" ? stageParts() : null;
-  if (parts?.grid) {
-    placeBattleTokens(parts.canvas);
-    hideArrivingTokens(parts);
+  if (!parts?.grid) {
+    return;
   }
+  placeBattleTokens(parts.canvas);
+  const { incoming } = stageSwap;
+  if (incoming && incoming.url === stagePicture.shown) {
+    return;
+  }
+  if (incoming && incoming.url === stagePicture.ready) {
+    showPicture(parts, true);
+    return;
+  }
+  if (incoming && incoming.ground !== stageView.ground) {
+    resetPictures(parts); // another map and its picture is late: the dark, never the old map
+  }
+  hideArrivingTokens(parts);
 });
 document.addEventListener("htmx:afterSettle", (event) => {
   if (event.detail.target?.id === "battle-view") {
+    stageSwap.incoming = null;
     refreshStage();
   }
 });
 
-// The box changed width (a turned phone): the same zoom on the own token.
+// The box changed width (a turned phone, a window): the squares keep their size on the screen and
+// the middle of the view its place. Another height alone moves nothing.
 window.addEventListener("resize", () => {
   const parts = stageParts();
   const sizes = parts ? stageSizes(parts) : null;
-  if (sizes && sizes.width !== stageView.width) {
-    frameStage(parts);
-  } else if (sizes) {
-    placeStage(parts);
+  if (!sizes) {
+    return;
   }
+  const { width, height, zoom, whole } = stageView;
+  if (width && sizes.width !== width) {
+    const square = (width / parts.cols) * zoom;
+    const middle = { x: (width / 2 - stageView.x) / square, y: (height / 2 - stageView.y) / square };
+    const wished = whole ? sizes.least : square / sizes.cell;
+    stageView.back = null;
+    stageView.zoom = Math.max(sizes.least, Math.min(sizes.most, wished));
+    stageView.x = sizes.width / 2 - middle.x * sizes.cell * stageView.zoom;
+    stageView.y = sizes.height / 2 - middle.y * sizes.cell * stageView.zoom;
+  }
+  placeStage(parts);
 });
 
 refreshStage();

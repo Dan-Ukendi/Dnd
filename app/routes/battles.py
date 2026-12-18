@@ -7,6 +7,7 @@ Thin handlers over `app/services/battle/`. What a player receives is decided the
 
 import hashlib
 import json
+import logging
 from collections.abc import Callable
 from typing import Annotated
 
@@ -39,6 +40,7 @@ from app.services.battle.battles import (
     add_guest,
     create_battle,
     default_battle_name,
+    dim_sides,
     end_battle,
     enemies_of_types,
     list_battles,
@@ -51,6 +53,7 @@ from app.services.battle.battles import (
     visible_tokens,
 )
 from app.services.battle.movement import MoveError
+from app.services.battle.sight import Sight
 from app.services.media_processing import MAX_UPLOAD_BYTES, MediaError
 from app.services.monsters.monsters import MonsterError
 from app.services.scenes import scene_images as scenes
@@ -58,6 +61,7 @@ from app.services.scenes.scene_images import SceneGenerationError
 from app.services.units import feet_to_metres
 from app.templating import flash, is_htmx, render
 
+logger = logging.getLogger(__name__)
 dm_router = APIRouter(prefix="/mj/combat")
 player_router = APIRouter(prefix="/joueur/combat")
 
@@ -1161,9 +1165,10 @@ def dm_resume_battle(battle_id: int, db: DbSession, dm: CurrentDm) -> Response:
 
 def _player_view(db: DbSession, player: User) -> dict[str, object]:
     token = player_token(db, player)
+    poll = {"poll_url": "/joueur/combat/vue"}
     if token is None:
-        return {"token": None, "sight": None, "view_key": _digest("none")}
-    return player_view_of(db, token, base="/joueur/combat")
+        return {"token": None, "sight": None, "view_key": _digest("none"), **poll}
+    return {**player_view_of(db, token, base="/joueur/combat"), **poll}
 
 
 def player_view_of(db: DbSession, token: BattleToken, *, base: str) -> dict[str, object]:
@@ -1182,6 +1187,7 @@ def player_view_of(db: DbSession, token: BattleToken, *, base: str) -> dict[str,
     }
     move = movement.player_move_view(db, battle, token)
     marks = obstacles.player_marks(obstacles.terrain_of(battle.map), sight)
+    dims = dim_sides(sight, tokens)
     ground = battle.map.image_sha256 if battle.map else ""
     parts = (
         battle.id,
@@ -1202,6 +1208,7 @@ def player_view_of(db: DbSession, token: BattleToken, *, base: str) -> dict[str,
                 sides[other.id],
                 other.defeated,
                 pictures.get(other.id),
+                dims.get(other.id, ""),
             )
             for other in tokens
         ),
@@ -1215,6 +1222,7 @@ def player_view_of(db: DbSession, token: BattleToken, *, base: str) -> dict[str,
         "tokens": tokens,
         "icons": pictures,
         "sides": sides,
+        "dims": dims,
         "move": move,
         "obstacles": marks,
         "picture_url": f"{base}/carte?vue={sight.key}&v={ground[:12]}",
@@ -1269,6 +1277,20 @@ def player_battle_view(
     return render(request, "battle/_player_update.html", context)
 
 
+def _make_picture(context: dict[str, object]) -> None:
+    """Paint the picture a player's answer points to before the answer leaves: the page waits for
+    it to show the new place (battle-stage.js), and its request then finds it made. The answer
+    itself never depends on it: a picture that cannot be made is the business of its own route."""
+    token, sight = context.get("token"), context.get("sight")
+    if not isinstance(token, BattleToken) or not isinstance(sight, Sight):
+        return
+    try:
+        if token.battle.map is not None and maps.is_ready(token.battle.map):
+            sight_picture.player_picture(token.battle, sight)
+    except Exception:
+        logger.exception("The picture of a player's map could not be made ahead")
+
+
 def _player_action(
     request: Request, db: DbSession, player: User, action: Callable[[], object]
 ) -> Response:
@@ -1282,7 +1304,9 @@ def _player_action(
         db.rollback()
         message = {"text": MOVE_ERROR_MESSAGES[exc.code], "kind": "error"}
         headers["HX-Trigger"] = json.dumps({"play-message": message})
-    return render(request, "battle/_player_update.html", _player_view(db, player), headers=headers)
+    context = _player_view(db, player)
+    _make_picture(context)
+    return render(request, "battle/_player_update.html", context, headers=headers)
 
 
 @player_router.post("/deplacement")

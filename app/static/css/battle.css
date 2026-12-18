@@ -1175,6 +1175,45 @@
   pointer-events: none;
 }
 
+/* The dark of the player's picture touches this figure (`data-dim`, from his own sight:
+   `battles.dim_sides`): no light edge, it would draw the outline of the figure on the black. */
+.battle-token[data-icon-shape="figure"][data-dim] > .battle-token__figure {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55));
+}
+
+/* A big creature with squares out of sight goes dark towards them: its own picture in black over
+   it, there only (`left` / `right` are sides of the map: a mirrored figure swaps them). Never
+   see-through: the lit ground behind it must not show. */
+.battle-token[data-icon-shape="figure"]:is([data-dim~="left"], [data-dim~="right"], [data-dim~="low"]) > .battle-token__figure::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  filter: brightness(0);
+  -webkit-mask-image:
+    linear-gradient(to right, var(--dim-left, transparent) 30%, transparent 62%),
+    linear-gradient(to left, var(--dim-right, transparent) 30%, transparent 62%),
+    linear-gradient(to top, var(--dim-low, transparent) 8%, transparent 45%);
+  mask-image:
+    linear-gradient(to right, var(--dim-left, transparent) 30%, transparent 62%),
+    linear-gradient(to left, var(--dim-right, transparent) 30%, transparent 62%),
+    linear-gradient(to top, var(--dim-low, transparent) 8%, transparent 45%);
+}
+
+.battle-token[data-dim~="left"]:not([data-side="left"]) > .battle-token__figure,
+.battle-token[data-dim~="right"][data-side="left"] > .battle-token__figure {
+  --dim-left: rgba(0, 0, 0, 0.8);
+}
+
+.battle-token[data-dim~="right"]:not([data-side="left"]) > .battle-token__figure,
+.battle-token[data-dim~="left"][data-side="left"] > .battle-token__figure {
+  --dim-right: rgba(0, 0, 0, 0.8);
+}
+
+.battle-token[data-dim~="low"] > .battle-token__figure {
+  --dim-low: rgba(0, 0, 0, 0.8);
+}
+
 /* What a tap touches: the body, not the empty corners of the picture. */
 [data-battle-dm] .battle-token__figure::before,
 [data-battle-player] .battle-token--self .battle-token__figure::before {
@@ -1276,6 +1315,12 @@
 [data-battle-dm] .battle-token[data-icon-shape="figure"][data-hidden] > .battle-token__figure {
   opacity: 0.5;
   filter: grayscale(1) drop-shadow(0 0 1px var(--rim));
+}
+
+/* A figure whose picture is not downloaded yet (battle.js `waitForTokenPicture`): nothing of it,
+   not even the shadow under its feet. */
+.battle-token.is-unpainted[data-icon-shape="figure"] {
+  visibility: hidden;
 }
 
 .battle-turn {
@@ -1569,14 +1614,31 @@
    A fixed box; the canvas inside it is moved and scaled (`transform`, `--stage-zoom`). On a phone
    the box is about as tall as wide, so that the page can still be scrolled beside it. */
 .battle-stage {
+  /* What stays on the screen above and below the map (sticky header, vitals, bottom bar): the box
+     and its buttons fit between them, whatever the height of the screen. */
+  --stage-above: var(--header-height);
+  --stage-below: 0rem;
+  --stage-room: max(10rem, calc(100svh - var(--stage-above) - var(--stage-below) - 4.6rem));
   max-width: 72rem;
   margin-inline: auto;
+}
+
+.player--session .battle-stage {
+  --stage-above: calc(var(--header-height) + var(--vitals-height));
+  --stage-below: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+}
+
+/* Same test as session.css: there the header is not shown. */
+@media (max-width: 47.99rem), (max-height: 30rem) {
+  .player--session .battle-stage {
+    --stage-above: var(--vitals-height);
+  }
 }
 
 .battle-stage__box {
   position: relative;
   aspect-ratio: 1;
-  max-height: 62svh;
+  max-height: min(62svh, var(--stage-room));
   width: 100%;
   overflow: hidden;
   border: 1px solid var(--gold-line);
@@ -1602,7 +1664,7 @@
 @media (min-width: 48rem) {
   .battle-stage__box {
     aspect-ratio: var(--stage-ratio, 1.5);
-    max-height: 74svh;
+    max-height: min(74svh, var(--stage-room));
   }
 }
 
@@ -1625,10 +1687,36 @@
 }
 
 /* Until the first picture is there: the dark, and the own token alone on it. */
-.battle-stage.is-dark .battle-stage__canvas > img {
+.battle-stage__canvas > img.is-blank {
   visibility: hidden;
 }
 
+/* The second picture: battle-stage.js loads the next one in it unseen, then shows it over the first.
+   Only the one that comes fades (from nothing to whole): the old one stays whole under it. */
+.battle-stage__canvas > .battle-stage__next {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.battle-stage__canvas > .battle-stage__next.is-shown {
+  opacity: 1;
+}
+
+.battle-stage__canvas > img.is-fading,
+.battle-stage .battle-token.is-entering {
+  animation: stage-fade 250ms ease-out;
+}
+
+@keyframes stage-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Said only when the picture takes a while: nothing flashes when it was already there. */
 .battle-stage__wait {
   display: none;
   position: absolute;
@@ -1643,12 +1731,20 @@
 
 .battle-stage.is-dark .battle-stage__wait {
   display: block;
+  animation: stage-wait 1ms linear 300ms both;
+}
+
+@keyframes stage-wait {
+  from {
+    opacity: 0;
+  }
 }
 
 .battle-stage .battle-token {
   transition: opacity 150ms ease-out;
 }
 
+/* A picture that is late (battle-stage.js `STAGE.wait`): who comes into sight waits for the ground. */
 .battle-stage .battle-token.is-arriving {
   opacity: 0;
 }
@@ -1690,6 +1786,11 @@
   .battle-stage__canvas.is-gliding,
   .battle-stage .battle-token {
     transition: none;
+  }
+
+  .battle-stage__canvas > img.is-fading,
+  .battle-stage .battle-token.is-entering {
+    animation: none;
   }
 }
 
@@ -1745,6 +1846,12 @@
   background: var(--ebony-3);
   box-shadow: 0 -10px 30px -12px rgba(0, 0, 0, 0.9);
   font-family: var(--font-ui);
+}
+
+/* The answer to a move waits for its picture (battle-stage.js): nothing to send meanwhile. */
+.battle-move-bar[aria-busy="true"] [data-move-confirm] {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .battle-move-bar__text {

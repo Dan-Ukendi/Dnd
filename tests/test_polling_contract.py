@@ -94,6 +94,24 @@ def test_place_tree_settle_handler_checks_its_target() -> None:
     assert "getClientRects().length" in block
 
 
+def test_the_player_map_script_keeps_the_polling_rules() -> None:
+    stage = (ROOT / "app" / "static" / "js" / "battle-stage.js").read_text(encoding="utf-8")
+    # every handler of a swap checks that the swapped element is the map
+    for event in ("htmx:beforeSwap", "htmx:afterSwap", "htmx:afterSettle"):
+        handler = stage[stage.index(f'addEventListener("{event}"') :]
+        assert '?.id === "battle-view"' in handler[: handler.index("});")] or (
+            '?.id !== "battle-view"' in handler[: handler.index("});")]
+        )
+    # an answer dropped under a finger is asked for again by the event the template listens to
+    assert 'htmx.trigger(view, "stage-free")' in stage
+    template = (ROOT / "app" / "templates" / "battle" / "_player_view.html").read_text("utf-8")
+    assert 'hx-trigger="every 3s, stage-free"' in template
+    # an answer held back for its picture goes in through htmx itself (status out of band too)
+    assert "htmx.swap(target, detail.serverResponse" in stage
+    # no fold or view state is kept between pages
+    assert "sessionStorage" not in stage and "localStorage" not in stage
+
+
 def test_encounter_pick_brings_the_sheet_into_view() -> None:
     assert 'target.id === "encounter-play"' in APP_JS and "[data-creature-pick]" in APP_JS
     # the element that asked is `requestConfig.elt` (`detail.elt` is the swapped element)
@@ -236,8 +254,14 @@ def test_player_map_polls_its_tokens_only(
     image = re.search(r"<img data-battle-picture[^>]*>", page).group(0)
     assert 'src="/joueur/combat/carte?vue=' in image
     assert f'width="{32 * 64}" height="{24 * 64}"' in image
+    # The second picture, where the next one is loaded and fades in: same size, nothing to fetch.
+    second = re.search(r"<img data-battle-next[^>]*>", page).group(0)
+    assert f'width="{32 * 64}" height="{24 * 64}"' in second and "src=" not in second
+    assert page.index("<img data-battle-next") < page.index('id="battle-view"')
     polls = _polls(page)
     assert len(polls) == 1 and polls[0]["attrs"]["id"] == "battle-view"
+    # The timer, and the event the page sends when an answer was dropped under a finger.
+    assert polls[0]["attrs"]["hx-trigger"] == "every 3s, stage-free"
     unswappable = {"img", "button", "form", "input", "select", "textarea", "details"}
     assert not unswappable & {tag for tag, _ in polls[0]["inside"]}
     assert "hx-swap-oob" not in page and page.count('id="battle-status"') == 1
