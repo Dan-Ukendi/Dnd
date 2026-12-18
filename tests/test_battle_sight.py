@@ -4,8 +4,12 @@ Every map and creature is invented. The secrecy tests compare whole answers, byt
 without the thing the player must not know."""
 
 import io
+import itertools
+import os
 import random
 import re
+import subprocess
+import sys
 
 import pytest
 from alembic import command
@@ -65,14 +69,19 @@ def test_a_wall_hides_what_is_behind_and_shows_its_front() -> None:
     view = look(area, (1, 4))
     assert {(c, r) for c in range(4) for r in range(9)} <= view.seen
     assert {(4, r) for r in range(1, 8)} <= view.seen and not dark(view).isdisjoint({(5, 4)})
-    # the block is lit five squares behind its front, the steep ends of the front too
-    assert view.lit == {(c, r) for c in range(10) for r in range(9)}
+    # the front shows whole; the mass behind it only takes a light that fades
+    assert view.lit == {(c, r) for c in range(5) for r in range(9)}
+    mask = _light(view)
+    assert _middle(mask, (4, 4)) == 255 > _middle(mask, (5, 4)) > _middle(mask, (6, 4)) > 0
+    assert _brightest(mask, (8, 4)) == 0
 
 
-def test_the_depth_stops_before_unseen_ground() -> None:
+def test_the_light_of_a_wall_stops_before_unseen_ground() -> None:
     room = terrain(" ".join(["...###..."] * 7))  # a wall three squares thick, then a room
     view = look(room, (0, 3))
-    assert max(col for col, _ in view.seen) == 3 and max(col for col, _ in view.lit) == 4
+    assert max(col for col, _ in view.seen) == 3 == max(col for col, _ in view.lit)
+    mask = _light(view)
+    assert all(_brightest(mask, (col, row)) == 0 for col in (6, 7, 8) for row in range(7))
 
 
 @pytest.mark.parametrize("eye", [(1, 5), (5, 1), (2, 2), (3, 4), (9, 8), (5, 4)])
@@ -164,6 +173,9 @@ def test_the_key_says_what_is_seen_and_nothing_else() -> None:
     area = terrain("...#...  ...#...  ...#...")
     other = terrain("...#.#.  ...#...  ...#.#.")
     assert look(area, (1, 1)).key == look(other, (1, 1)).key  # they differ behind the wall
+    assert look(area, (1, 1)) == look(other, (1, 1))  # so the same picture, byte for byte
+    wide, far = terrain("...#.... ...#.... ...#...."), terrain("...#...# ...#.... ...#....")
+    assert look(wide, (0, 1)).key == look(far, (0, 1)).key
     assert look(area, (1, 1)).key != look(area, (5, 1)).key
     assert look(terrain("...#...  .......  ...#..."), (1, 1)).key != look(area, (1, 1)).key
     assert re.fullmatch(r"[0-9a-f]{16}", look(area, (1, 1)).key)
@@ -246,14 +258,283 @@ def test_the_picture_stops_at_the_wall(db: Session, battle: Battle, battle_map: 
     battle_map.obstacles = {"grid": side, "walls": [f"v 14 8-{ROWS - 1}"]}
     db.commit()
     view = battles_sight(battle, tokens(db, battle)["Zilvra"])
-    assert (14, 10) in view.walled and (13, 10) in view.seen
-    assert (7, 0) in view.rim and (6, 0) in view.lit
+    assert (14, 10) not in view.lit and (13, 10) in view.seen
+    assert (7, 0) not in view.lit and (6, 0) in view.lit
     with Image.open(io.BytesIO(sight_picture.player_picture(battle, view))) as picture:
         shown = picture.convert("L")
     size = shown.width / COLS
     for col, row in ((14.02, 10.5), (14.3, 20.5), (7.02, 0.5)):
         assert shown.getpixel((int(col * size) + 1, int(row * size))) < 24, (col, row)
     assert shown.getpixel((int(13.7 * size), int(10.5 * size))) > 170
+
+
+# --- The light of the picture ---------------------------------------------------------------------
+
+PX = 24  # pixels a square in these tests
+
+
+def _light(view: Sight) -> Image.Image:
+    return sight_picture._mask(view, (view.cols * PX, view.rows * PX))
+
+
+def _middle(mask: Image.Image, cell: Cell) -> int:
+    return mask.getpixel((cell[0] * PX + PX // 2, cell[1] * PX + PX // 2))
+
+
+def _brightest(mask: Image.Image, cell: Cell, inset: float = 0.25) -> int:
+    """Of the square less `inset` of a square all around."""
+    low, high = round(inset * PX), PX - round(inset * PX)
+    box = (cell[0] * PX + low, cell[1] * PX + low, cell[0] * PX + high, cell[1] * PX + high)
+    return mask.crop(box).getextrema()[1]
+
+
+def _free(area: Terrain) -> list[Cell]:
+    return [
+        (col, row)
+        for col in range(area.cols)
+        for row in range(area.rows)
+        if (col, row) not in area.blocked
+    ]
+
+
+CLOSED = {
+    "blocks": (
+        terrain(
+            "............ ............ ...#####.... ...#...#.... ...#...#.... ...#####.... "
+            "............"
+        ),
+        {(col, row) for col in (4, 5, 6) for row in (3, 4)},
+    ),
+    "thin walls": (
+        terrain(" ".join(["............"] * 7), "v 4 2-4", "v 8 2-4", "h 2 4-7", "h 5 4-7"),
+        {(col, row) for col in (4, 5, 6, 7) for row in (2, 3, 4)},
+    ),
+    "blocks that touch by their corners": (
+        terrain("....#... ...#.... ..#..... .#...... #....... ........ ........"),
+        {(0, 0), (1, 0), (2, 0), (3, 0), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (0, 3)},
+    ),
+    "a block and a thin wall": (
+        terrain("....#... ....#... ....#... ........ ........ ........", "h 3 0-3"),
+        {(col, row) for col in range(4) for row in range(3)},
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", CLOSED)
+def test_no_light_enters_a_closed_room(name: str) -> None:
+    """Whatever stands outside: a quarter of a square inside the room everything is dark, and no
+    square of it is said."""
+    area, room = CLOSED[name]
+    for eye in _free(area):
+        if eye in room:
+            continue
+        view = look(area, eye)
+        assert view.lit.isdisjoint(room), (name, eye)
+        mask = _light(view)
+        for cell in room:
+            assert _brightest(mask, cell) <= 24, (name, eye, cell)
+    inside = look(area, min(room))  # and from the inside the room is seen
+    assert room <= inside.seen
+
+
+def test_every_stop_of_the_light_is_wider_than_its_step() -> None:
+    assert 0 < sight.RADIUS < sight.UNIT - 1
+    area = terrain("....#... ...#.... ........", "v 2 0-1")
+    air = sight._ground(sight._scene(area, frozenset()))[0]
+    unit, radius = sight.UNIT, sight.RADIUS
+    # the corner where the two blocks meet, and the thin wall: nothing free within a step across
+    assert air.crop(
+        (4 * unit - radius, unit - radius, 4 * unit + radius, unit + radius)
+    ).getextrema() == (0, 0)
+    band = air.crop((2 * unit - 3, 0, 2 * unit + 3, 2 * unit))
+    assert sum(1 for x in range(6) if band.getpixel((x, unit)) == 0) >= radius + 1
+
+
+def test_a_seen_square_is_never_black() -> None:
+    """The middle of every seen ground square shows at 60 % at least, wherever the eye stands."""
+    areas = (
+        terrain(
+            "............ ............ ...##.##.... ...#...#.... ...#...#.... ...#####.... "
+            "............"
+        ),
+        terrain(" ".join(["........"] * 6), "v 4 1-4", "h 3 1-6"),
+        terrain("........ ..#..... ...#.... ....#... .....#.. ........ ........"),
+    )  # fmt: skip
+    for area in areas:
+        for eye in _free(area):
+            view = look(area, eye)
+            mask = _light(view)
+            for cell in view.seen - area.blocked:
+                assert _middle(mask, cell) >= 153, (eye, cell)
+
+
+def test_the_light_dies_out_past_the_edge() -> None:
+    """Past the true edge of what is seen, on open ground: 55 % at most a quarter of a square
+    out, 25 % one square out, 5 % two and three squares out; then flat dark."""
+    area = terrain(" ".join(["...................."] * 14), "h 5 0-7")
+    eye, corner = (2.5, 2.5), (8.0, 5.0)
+    view = look(area, (2, 2))
+    mask = _light(view)
+    length = ((corner[0] - eye[0]) ** 2 + (corner[1] - eye[1]) ** 2) ** 0.5
+    worst = {0.25: 0, 1.0: 0, 2.0: 0, 5.0: 0}
+    for x in range(2, 20 * PX, 4):
+        for y in range(5 * PX + PX // 2, 14 * PX, 4):  # under the wall, half a square off it
+            px, py = x / PX, y / PX
+            cross = (corner[0] - eye[0]) * (py - eye[1]) - (corner[1] - eye[1]) * (px - eye[0])
+            away = cross / length  # squares into the shadow
+            for limit in worst:
+                if away >= limit:
+                    worst[limit] = max(worst[limit], mask.getpixel((x, y)))
+    assert worst[0.25] <= 0.55 * 255 and worst[1.0] <= 0.25 * 255 and worst[2.0] <= 0.05 * 255
+    assert worst[5.0] == 0
+    assert _middle(mask, (10, 3)) == 255  # and what is plainly seen is not dimmed
+
+
+def test_the_edge_widens_with_the_distance() -> None:
+    """Two squares past a door: a sharp edge for who stands at the door, a wide half-light for
+    who looks from far away, and no step on the line."""
+    area = terrain(" ".join(["." * 40] * 9), "v 20 0-3", "v 20 5-8")
+
+    def column(eye: Cell) -> list[int]:
+        mask = _light(look(area, eye))
+        return [mask.getpixel((22 * PX + PX // 2, y)) for y in range(4 * PX + PX // 2)]
+
+    def band(values: list[int]) -> int:
+        return sum(1 for value in values if 20 < value < 235)
+
+    near, far = column((18, 4)), column((2, 4))
+    assert band(near) < 1.5 * PX < 2 * PX < band(far)
+    assert max(abs(a - b) for a, b in itertools.pairwise(far)) <= 20
+
+
+def test_columns_never_darken_the_wall_behind_them() -> None:
+    """A gallery: a wall, a walk, a row of columns. From anywhere the wall shows whole."""
+    area = terrain(
+        "############# ############# ............. .#..#..#..#.. ............. ............."
+    )
+    assert posts_of(area.blocked, area.walls) == {(1, 3), (4, 3), (7, 3), (10, 3)}
+    for eye in _free(area):
+        view = look(area, eye)
+        mask = _light(view)
+        for col in range(13):
+            assert (col, 1) in view.lit and (col, 0) in view.lit, (eye, col)
+            assert _brightest(mask, (col, 1), 0.1) == 255 == _middle(mask, (col, 0)), (eye, col)
+            assert mask.crop((col * PX, PX, col * PX + PX, 2 * PX)).getextrema()[0] >= 150, (
+                eye,
+                col,
+            )
+
+
+def test_a_wall_shows_along_the_ground_in_view_and_fades_beyond() -> None:
+    """From a niche in a front only the near ground is seen: the front shows whole along that
+    ground, then fades out with the light at its foot, never a lit bar standing in the dark and
+    never the whole run. Past the wall that meets it lies another room: dark."""
+    area = terrain(
+        "################ ######....###### ######....###### ............#... "
+        "............#... ............#..."
+    )
+    view = look(area, (6, 1))
+    assert (10, 3) in view.seen and (11, 3) not in view.seen and (13, 3) not in view.seen
+    mask = _light(view)
+    assert {(10, 2), (10, 1)} <= view.lit and _middle(mask, (10, 2)) == 255
+    assert (11, 2) not in view.lit and 255 > _middle(mask, (11, 2)) > _middle(mask, (13, 2))
+    assert 0 < _middle(mask, (11, 3)) < 255  # the ground at the foot of the fading wall is dim
+    row = [mask.getpixel((x, 2 * PX + PX // 2)) for x in range(10 * PX, 16 * PX)]
+    assert max(abs(a - b) for a, b in itertools.pairwise(row)) <= 40  # no sharp end
+    for col in (13, 14, 15):  # behind the wall that meets the front: another room
+        assert (col, 2) not in view.lit and _brightest(mask, (col, 4)) <= 24, col
+    assert _brightest(mask, (14, 2)) <= 24 and _brightest(mask, (15, 2)) == 0
+
+
+def test_a_wall_shows_no_hairline_and_no_hole() -> None:
+    area = terrain("........ ..###... ..#.#... ..###... ........ ........")
+    for eye in _free(area):
+        view = look(area, eye)
+        for x0, y0, x1, y1 in view.faces:
+            assert x1 - x0 >= sight.THIN and y1 - y0 >= sight.THIN
+    wall = terrain("..#..... ..#..... ..#..... ..#..... ..#.....")
+    view = look(wall, (0, 2))
+    assert {(2, row) for row in range(5)} <= view.lit  # no dark square between two shown ones
+
+
+def test_only_walls_show_beyond_what_is_seen() -> None:
+    """`lit` adds wall squares to `seen`, never ground: a niche or a door between two shown wall
+    squares stays « ? » for the page until it is seen."""
+    niches = terrain("######### #.#.#.#.# ......... ......... ..##.##.. .........")
+    areas = [niches]
+    for seed in range(40):
+        rng = random.Random(seed)  # noqa: S311
+        cells = [(c, r) for c in range(10) for r in range(8)]
+        areas.append(Terrain(10, 8, frozenset(cell for cell in cells if rng.random() < 0.3)))
+    for area in areas:
+        for eye in _free(area):
+            view = look(area, eye)
+            if not view.glow:
+                continue
+            assert view.lit - view.seen <= area.blocked, (area, eye)
+            marks = obstacles.player_marks(area, view).blocked
+            for col, row in _free(area):
+                unseen = marks[row * area.cols + col] == "?"
+                assert unseen == ((col, row) not in view.seen), (area, eye, (col, row))
+
+
+def test_what_stands_deep_in_a_closed_room_changes_nothing() -> None:
+    """A block or a thin wall in the middle of a closed room: from anywhere outside the same
+    sight, key and layers, also right beside the room's wall."""
+    rows = ["." * 13, ".###########.", *[".#.........#."] * 9, ".###########.", "." * 13]
+    empty = terrain(" ".join(rows))
+    block = terrain(" ".join([*rows[:6], ".#...##....#.", *rows[7:]]))
+    wall = terrain(" ".join(rows), "v 6 6-6")
+    for eye in _free(empty):
+        if 1 <= eye[0] <= 11 and 1 <= eye[1] <= 11:
+            continue
+        view = look(empty, eye)
+        assert view == look(block, eye) and view.key == look(block, eye).key, eye
+        assert view == look(wall, eye) and view.key == look(wall, eye).key, eye
+
+
+def test_the_same_place_gives_the_same_bytes_whatever_the_hash_seed() -> None:
+    code = (
+        "from app.services.battle import obstacles, sight\n"
+        "grid = '..#..... ..#.o... ..#..##. ........ .#...... .....#..'.split()\n"
+        "area, _ = obstacles.parse(grid, ('v 6 3-5', 'h 4 0-1'), 8, 6)\n"
+        "view = sight.sight_from(area, frozenset({(4, 3), (5, 3)}))\n"
+        "print(view.key, len(view.glow), view.floors, view.faces)\n"
+    )
+    answers = set()
+    for seed in ("0", "1", "4242"):
+        env = {**os.environ, "PYTHONHASHSEED": seed}
+        done = subprocess.run(  # noqa: S603
+            [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
+        )
+        answers.add(done.stdout)
+    assert len(answers) == 1 and len(answers.pop()) > 40
+
+
+def test_nothing_of_a_closed_room_reaches_the_player(
+    db: Session, fight: Battle, battle_map: BattleMap, phone: Phone
+) -> None:
+    """An enemy and an ally behind the wall: not in the page, not in the marks, not in the picture,
+    and nothing moves on the phone when they move."""
+    place(db, fight, {"Troll": (20, 10), "Khaetar": (22, 12)})
+    phone.open()
+    assert phone.html.count("data-battle-token") == 1
+    assert "Khaetar" not in phone.html and "Troll" not in phone.html
+    blocked = re.search(r'data-blocked="([^"]*)"', phone.html).group(1)
+    assert all(blocked[row * COLS + col] == "?" for row in range(ROWS) for col in range(14, COLS))
+    assert all(blocked[row * COLS + col] == "." for row in range(ROWS) for col in range(14))
+    with Image.open(io.BytesIO(phone.client.get(_picture(phone)).content)) as picture:
+        shown = picture.convert("L")
+    size = shown.width / COLS
+    room = shown.crop((round(14.25 * size), 0, shown.width, shown.height))
+    assert room.getextrema()[1] <= 24
+    assert shown.getpixel((round(10.5 * size), round(10.5 * size))) > 60
+    poll = _poll(phone)
+    movement.dm_move(db, _token(db, fight, "Troll"), 25, 3)
+    db.commit()
+    assert phone.client.get(poll, headers=HTMX).status_code == 204
+    there = sight_from(obstacles.terrain_of(battle_map), frozenset({(20, 10)})).key
+    assert phone.client.get(f"/joueur/combat/carte?vue={there}").status_code == 404
 
 
 # --- What a player receives ---------------------------------------------------------------------

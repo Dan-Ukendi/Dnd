@@ -1,4 +1,4 @@
-"""The picture of the map one player gets: lit where he sees, fading into black elsewhere.
+"""The picture of the map one player gets: lit where he sees, fading into black around it.
 
 The dark is in the bytes: nothing has to be hidden by the page. Made with Pillow when first asked
 for and kept in memory, in small numbers: the site runs on one small machine. Cache keys are content
@@ -7,36 +7,20 @@ hashes, so nothing ever has to be forgotten by hand.
 
 import io
 from collections import OrderedDict
-from collections.abc import Collection
 from threading import Lock
 
-from PIL import Image, ImageChops, ImageFilter, UnidentifiedImageError
+from PIL import Image, ImageChops, ImageDraw, UnidentifiedImageError
 
 from app.models import Battle, BattleMap
-from app.services.battle.battle_paths import Cell
 from app.services.battle.battles import BattleError
-from app.services.battle.sight import Sight, everything
+from app.services.battle.sight import UNIT, Sight
 
 LONG_SIDE = 1600
 QUALITY = 78
 MEDIA_TYPE = "image/jpeg"
 DARK = (14, 13, 12)  # `--ebony-0`: the dark melts into the page
 BASES_KEPT = 2  # about 5 MB each
-PICTURES_KEPT = 32  # about 0.1 MB each
-
-# The fades: a mask of `CELL` pixels a square, blurred, then read through a table. `PAD` squares
-# around it repeat the edge: the end of the map is no shadow.
-CELL = 8
-PAD = 2
-
-
-def _table(dark: int, light: int) -> list[int]:
-    return [min(max((value - dark) * 255 // (light - dark), 0), 255) for value in range(256)]
-
-
-OPEN = (0.45 * CELL, _table(40, 190))  # the edge of a shadow on open ground, half over the dark
-BLOCK = (0.45 * CELL, _table(128, 218))  # rock and buildings turn dark before their far side
-WALL = (0.2 * CELL, _table(128, 190))  # up to the thin wall: not a strip of the room behind it
+PICTURES_KEPT = 32  # 0.1 to 0.2 MB each
 
 _lock = Lock()  # one picture at a time: five phones asking at once share the decoded map
 _bases: OrderedDict[str, Image.Image] = OrderedDict()
@@ -72,39 +56,24 @@ def _base(battle_map: BattleMap) -> Image.Image:
 
 
 def _mask(sight: Sight, size: tuple[int, int]) -> Image.Image:
-    """255 where the picture shows, 0 where it is dark."""
-    cols, rows = sight.cols, sight.rows
-    wide = (cols + 2 * PAD, rows + 2 * PAD)
-    edge = PAD * CELL
-
-    def squares(cells: Collection[Cell]) -> Image.Image:
-        return Image.frombytes(
-            "L",
-            wide,
-            bytes(
-                255 if (min(max(col, 0), cols - 1), min(max(row, 0), rows - 1)) in cells else 0
-                for row in range(-PAD, rows + PAD)
-                for col in range(-PAD, cols + PAD)
-            ),
-        )
-
-    def faded(plain: Image.Image, fade: tuple[float, list[int]]) -> Image.Image:
-        blur, table = fade
-        mask = plain.resize((wide[0] * CELL, wide[1] * CELL), Image.Resampling.NEAREST)
-        mask = mask.filter(ImageFilter.GaussianBlur(blur)).point(table)
-        mask = mask.crop((edge, edge, edge + cols * CELL, edge + rows * CELL))
-        return mask.resize(size, Image.Resampling.BILINEAR)
-
-    everywhere = everything(cols, rows).lit
-    mask = faded(squares(sight.lit), OPEN)
-    if sight.rim:
-        mask = ImageChops.darker(mask, faded(squares(everywhere - sight.rim), BLOCK))
-    if sight.walled:
-        allowed = squares(everywhere - sight.walled)
-        mask = ImageChops.darker(mask, faded(allowed, WALL))
-        inside = allowed.crop((PAD, PAD, PAD + cols, PAD + rows))
-        mask = ImageChops.darker(mask, inside.resize(size, Image.Resampling.NEAREST))
-    return mask
+    """255 where the picture shows, 0 where it is dark: what is in view, cut on the exact line
+    and dimmed by `shade` towards its far edges, and around it the `glow`. Nothing but `sight`
+    is read: the same sight gives the same bytes."""
+    width, height = size[0] / sight.cols, size[1] / sight.rows
+    core = Image.new("L", size, 0)
+    pen = ImageDraw.Draw(core)
+    for floor in sight.floors:
+        pen.polygon([(x * width, y * height) for x, y in floor], fill=255)
+    for x0, y0, x1, y1 in sight.faces:
+        box = (round(x0 * width), round(y0 * height), round(x1 * width) - 1, round(y1 * height) - 1)
+        if box[2] >= box[0] and box[3] >= box[1]:
+            pen.rectangle(box, fill=255)
+    small = (sight.cols * UNIT, sight.rows * UNIT)
+    shade, glow = (
+        Image.frombytes("L", small, layer).resize(size, Image.Resampling.BILINEAR)
+        for layer in (sight.shade, sight.glow)
+    )
+    return ImageChops.lighter(ImageChops.multiply(core, shade), glow)
 
 
 def player_picture(battle: Battle, sight: Sight) -> bytes:
@@ -117,7 +86,7 @@ def player_picture(battle: Battle, sight: Sight) -> bytes:
         found = _pictures.get(key)
         if found is None:
             image = _base(battle_map)
-            if len(sight.lit) < sight.cols * sight.rows:
+            if sight.glow:
                 dark = Image.new("RGB", image.size, DARK)
                 image = Image.composite(image, dark, _mask(sight, image.size))
             output = io.BytesIO()
