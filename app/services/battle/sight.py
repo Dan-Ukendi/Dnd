@@ -9,8 +9,9 @@ No database, no token. Two answers from the same obstacles:
   moves and the marks of the page read `seen`.
 - the picture: the exact ground in view of each eye (a polygon, by an angular sweep with whole
   numbers), the walls that bound it shown as rectangles, and two small layers of light, `shade` and
-  `glow`, that soften its edge more and more with the distance and let the light spread through
-  the free ground and the openings, never through a wall. `sight_picture` draws them on the map.
+  `glow`: one smooth fade across the edge of what is seen (no cut on the line), wider and wider with
+  the distance, the light spreading through the free ground and the openings, never through a
+  wall. `sight_picture` draws them on the map.
 
 The page is told the result: there is no twin of this module in the browser.
 """
@@ -29,7 +30,7 @@ EYES = 64  # the sweeps kept: a big creature that moves a square keeps half of i
 CACHED = 32  # a poll reads the sight of its player again: five phones and the DM fit, a few MB
 NEAR = tuple((dc, dr) for dc in (-1, 0, 1) for dr in (-1, 0, 1) if dc or dr)
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
-LOOK = 4  # part of every key: raise it when the same sight must give other bytes
+LOOK = 5  # part of every key: raise it when the same sight must give other bytes
 
 K = 8  # the sweep counts in eighths of a square: a grid line is a multiple, an eye never is
 HALF = K // 2
@@ -54,8 +55,10 @@ STEP = 0.375  # how far the light moves in one round (the radius of a box blur)
 ROUNDS_NEAR = 3  # rounds right at the eye: the edge of a shadow is sharp there
 ROUNDS_FAR = 36  # rounds from `FAR` squares on: a square and more of half-light
 FAR = 7.0
-SOFT = 0.5  # blur of the lit side of an edge, from `FAR` squares on
-LINE = 0.72  # brightness on the true edge of what is seen, and of every seen square at least
+IN_NEAR = 1  # rounds of the dark coming INTO the lit side of an edge, right at the eye
+IN_FAR = 12  # ... and from `FAR` squares on: the fade starts about a square inside
+IN_POWER = 2.1  # the lit side reaches the line with the slope the glow leaves it with
+LINE = 0.70  # brightness on the true edge of what is seen, and of every seen square at least
 GAMMA = 1.4  # how fast the light dies past the edge
 FLOOR = 0.63  # the light asked for the middle of a seen ground square (0.58 measured at worst)
 BOUNCE = 0.5  # share of the light a wall gives back to the ground beside it
@@ -78,8 +81,8 @@ class Sight:
     """`seen`: the squares whose CONTENT is seen, for tokens and moves. `lit`: the same with the
     tall squares the picture shows, for the obstacle marks. The rest is the picture: `floors`, the
     ground in view of each eye (polygons, in squares), `faces`, the walls shown (rectangles), and
-    the two layers of light, `UNIT` pixels a square (`shade` dims the lit side of a far edge,
-    `glow` is the light past the edge). Empty layers: the whole map shows."""
+    the two layers of light, `UNIT` pixels a square (`glow`: the ground on both sides of the edge,
+    one curve; `shade`: the same, the walls in view white). Empty layers: the whole map shows."""
 
     cols: int
     rows: int
@@ -491,9 +494,9 @@ def _faces(scene: _Scene, fronts: Iterable[Front]) -> tuple[set[Rect], set[Cell]
 
 
 def _line_table() -> list[int]:
-    """`shade`: `LINE` on the edge (the middle of the blur) and outside, full light well inside."""
-    low = round(255 * LINE)
-    return [low + (255 - low) * max(value - 128, 0) // 127 for value in range(256)]
+    """What the dark coming into the lit side leaves: 0 on the edge, `1 - LINE` well inside."""
+    high = 255 - round(255 * LINE)
+    return [round(high * (1 - (value / 255) ** IN_POWER)) for value in range(256)]
 
 
 SHADE_TABLE = _line_table()
@@ -503,11 +506,14 @@ GAIN = [  # half of (1 + BOUNCE * (1 / the open share of the blur - 1)), at most
     min(255, round(127.5 * (1 + BOUNCE * (255 / max(value, 1) - 1)))) for value in range(256)
 ]
 FULL = [min(255, 3 * value) for value in range(256)]
+MEND = [min(255, round(127.5 * 255 / max(value, 1))) for value in range(256)]  # half of 1 / share
+QUARTER = [min(255, round(63.75 * 255 / max(value, 1))) for value in range(256)]
+FILL = ImageFilter.BoxBlur(2)
+EVEN = ImageFilter.BoxBlur(1)  # the last pass over the light of the ground: no steep first pixel
+UNSEEN = [min(255, (3 * (255 - value)) // 2) for value in range(256)]  # whole where FULL is not
 LIT = [255 if value >= 16 else 0 for value in range(256)]
 ANY = [255 if value else 0 for value in range(256)]
 NEXT = ImageFilter.BoxBlur(1)  # with `ANY`: a pixel and the eight around it (a rank filter is slow)
-NEAR_MIX = [min(255, 2 * value) for value in range(256)]
-FAR_MIX = [max(0, 2 * value - 255) for value in range(256)]
 
 
 def _box(rect: Rect, scale: int) -> tuple[int, int, int, int] | None:
@@ -520,8 +526,9 @@ def _ground(scene: _Scene) -> tuple[Image.Image, ...]:
     """What the light of a map can cross, `UNIT` pixels a square: `air` (255 free, 0 where a block,
     a thin wall or the meeting corner of two blocks stops it; every stop is wider than one step
     of the light), `gain` (see below), `tall` (the blocks), `inner` (the blocks less a pixel all
-    around), `mass` (the deep squares) and `stops` (every stop and the ground within half a
-    square of it). Never drawn on by the callers."""
+    around), `mass` (the deep squares), `mend` (half of 1 / the free share of `EVEN`), `ends`
+    (the band of a thin wall past its end, or None), `share` (a quarter of 1 / the free share of
+    `FILL`) and `white` (every stop). Never drawn on by the callers."""
     size = (scene.cols * UNIT, scene.rows * UNIT)
     air, tall, mass = Image.new("L", size, 255), Image.new("L", size, 0), Image.new("L", size, 0)
     on_air, on_tall, on_mass = ImageDraw.Draw(air), ImageDraw.Draw(tall), ImageDraw.Draw(mass)
@@ -549,8 +556,44 @@ def _ground(scene: _Scene) -> tuple[Image.Image, ...]:
     # or a wall would drink the light that runs along it.
     open_share = air.filter(ImageFilter.BoxBlur(RADIUS))
     gain = ImageChops.multiply(open_share.point(GAIN), air)
-    stops = ImageChops.invert(air).filter(ImageFilter.MaxFilter(UNIT + 1))
-    return air, gain, tall, tall.filter(ImageFilter.MinFilter(3)), mass, stops
+    mend = ImageChops.multiply(air.filter(EVEN).point(MEND), air)
+    # The band of a thin wall runs RADIUS past its end, where no wall stands: there the ground
+    # is filled from the ground around (`share`: a quarter of 1 / the free share of `FILL`).
+    ends = Image.new("L", size, 0)
+    on_ends = ImageDraw.Draw(ends)
+    for kind, line, at in scene.walls:
+        x, y = (line * UNIT, at * UNIT) if kind == "v" else (at * UNIT, line * UNIT)
+        if kind == "v":
+            on_ends.rectangle((x - before, y - RADIUS, x + after, y + UNIT + RADIUS - 1), fill=255)
+        else:
+            on_ends.rectangle((x - RADIUS, y - before, x + UNIT + RADIUS - 1, y + after), fill=255)
+    for kind, line, at in scene.walls:
+        x, y = (line * UNIT, at * UNIT) if kind == "v" else (at * UNIT, line * UNIT)
+        if kind == "v":
+            on_ends.rectangle((x - before, y, x + after, y + UNIT - 1), fill=0)
+        else:
+            on_ends.rectangle((x, y - before, x + UNIT - 1, y + after), fill=0)
+    ends = ImageChops.multiply(ends, ImageChops.invert(tall))
+    share = air.filter(FILL).point(QUARTER)
+    white = ImageChops.multiply(ImageChops.invert(air), ImageChops.invert(ends))
+    inner = tall.filter(ImageFilter.MinFilter(3))
+    return air, gain, tall, inner, mass, mend, ends if ends.getbbox() else None, share, white
+
+
+def _spots(light: Image.Image, ground: Iterable[Cell], air: Image.Image) -> Image.Image | None:
+    """The middle of a seen square is never left darker than FLOOR: the two rules differ on a few
+    squares, and the edge may run right through a middle. Such a square gets a soft floor of
+    light, whole, so that a line of them joins up."""
+    spots, need = Image.new("L", light.size, 0), round(255 * FLOOR)
+    pen, pixels = ImageDraw.Draw(spots), light.load()
+    for col, row in sorted(ground):
+        x, y = col * UNIT + UNIT // 2, row * UNIT + UNIT // 2
+        if sum(pixels[x + dx, y + dy] for dx in (-1, 0) for dy in (-1, 0)) < 4 * need:
+            half = UNIT // 2
+            pen.rectangle((x - half, y - half, x + half - 1, y + half - 1), fill=need)
+    if not spots.getbbox():
+        return None
+    return ImageChops.multiply(spots.filter(ImageFilter.BoxBlur(3)), air)
 
 
 def _shift(image: Image.Image, dx: int, dy: int) -> Image.Image:
@@ -593,7 +636,7 @@ def _light(
     """`shade` and `glow` (see `Sight`). Light spreads by small blurs put back to zero on every
     stop of `_ground` after each one, so it only goes where free ground leads; the walls take the
     light of the ground at their foot, through their own pixels only."""
-    air, gain, tall, inner, mass, stops = _ground(scene)
+    air, gain, tall, inner, mass, mend, ends_at, share, white = _ground(scene)
     size = air.size
     floor = Image.new("L", (size[0] * 2, size[1] * 2), 0)  # drawn twice as large: a smooth edge
     pen = ImageDraw.Draw(floor)
@@ -613,17 +656,6 @@ def _light(
     x = sum(col + 0.5 for col, _ in eyes) / len(eyes)
     y = sum(row + 0.5 for _, row in eyes) / len(eyes)
     far.paste(disc, (round(x * UNIT) - reach, round(y * UNIT) - reach))
-    near_mix, far_mix = far.point(NEAR_MIX), far.point(FAR_MIX)
-    # shade: the lit side of an edge, blurred more and more. Walls and the ground within half a
-    # square of them count as lit: only an edge across free ground is softened, from its corner on.
-    solid = ImageChops.lighter(ImageChops.lighter(floor, stone), stops)
-    shade = Image.composite(
-        solid.filter(ImageFilter.GaussianBlur(SOFT / 2 * UNIT)), solid, near_mix
-    )
-    shade = Image.composite(solid.filter(ImageFilter.GaussianBlur(SOFT * UNIT)), shade, far_mix)
-    # Nothing is said of the stops out of view: away from what shows, `shade` is plain white.
-    around = ImageChops.lighter(floor, stone).point(LIT).filter(NEXT).point(ANY)
-    shade = ImageChops.lighter(shade.point(SHADE_TABLE), ImageChops.invert(around))
     # glow: the light past the edge.
     # (held at full light up to the line itself, where the smooth edge of `floor` is at half)
     source = ImageChops.multiply(floor.point(FULL), air)
@@ -635,21 +667,23 @@ def _light(
         if done == ROUNDS_NEAR:
             close = light
     glow = Image.composite(light, close, far).point(GLOW_TABLE)
-    # The middle of a seen square is never left darker than FLOOR: the two rules differ on a few
-    # squares, and the edge may run right through a middle. Such a square gets a soft floor of
-    # light, whole, so that a line of them joins up.
-    spots, need = Image.new("L", size, 0), round(255 * FLOOR)
-    pen, pixels = ImageDraw.Draw(spots), glow.load()
-    for col, row in sorted(ground):
-        x, y = col * UNIT + UNIT // 2, row * UNIT + UNIT // 2
-        if sum(pixels[x + dx, y + dy] for dx in (-1, 0) for dy in (-1, 0)) < 4 * need:
-            half = UNIT // 2
-            pen.rectangle((x - half, y - half, x + half - 1, y + half - 1), fill=need)
-    if spots.getbbox():
-        spots = ImageChops.multiply(spots.filter(ImageFilter.BoxBlur(3)), air)
-        glow = ImageChops.lighter(glow, spots)
+    lamp = glow  # what the walls take their light from: the glow as it leaves the line
+    if (spots := _spots(glow, ground, air)) is not None:
+        lamp = ImageChops.lighter(glow, spots)
+    # The lit side of the line. The dark comes into it the way the light goes out, from the same
+    # line and round the same stops; what it leaves is added to the glow, which is `LINE` there:
+    # full light well inside, `LINE` on the line with the slope the glow leaves it with. One
+    # curve on one layer: no cut is made across free ground.
+    unseen = ImageChops.multiply(floor.point(UNSEEN), air)
+    dark = close = unseen
+    for done in range(1, IN_FAR + 1):
+        moved = ImageChops.multiply(dark.filter(blur), gain)
+        dark = ImageChops.lighter(unseen, ImageChops.add(moved, moved))
+        if done == IN_NEAR:
+            close = dark
+    inside = ImageChops.multiply(Image.composite(dark, close, far).point(SHADE_TABLE), air)
     # The walls: the light of the ground at their foot, and the cut ends of the faces fading.
-    foot = glow.point(FOOT_TABLE)
+    foot = lamp.point(FOOT_TABLE)
     up = _creep(_lean(foot, air, 0, -1), tall, 0, -1, UP * UNIT)
     up = ImageChops.lighter(up, _creep(up, mass, 0, -1, (UP_MASS - UP) * UNIT))
     down = _creep(_lean(foot, air, 0, 1), tall, 0, 1, round(DOWN_THIN * UNIT))
@@ -663,7 +697,7 @@ def _light(
         ends = ImageChops.lighter(held, ImageChops.multiply(ends.filter(blur), tall))
     # Not on the last pixel of a wall, unless lit ground touches it: enlarged, the picture would
     # show a hair of what lies past the wall.
-    beside = glow.point(LIT).filter(NEXT).point(ANY)
+    beside = lamp.point(LIT).filter(NEXT).point(ANY)
     walls = ImageChops.multiply(ImageChops.lighter(walls, ends), ImageChops.lighter(inner, beside))
     # Deep in a mass nothing borders a room: a roof, the rock around a cave take the light of the
     # walls shown beside them, fading.
@@ -671,7 +705,31 @@ def _light(
     roof = ImageChops.lighter(walls, held).reduce(UNIT // 2).filter(ImageFilter.MaxFilter(3))
     roof = ImageChops.multiply(roof.resize(size, Image.Resampling.BILINEAR), mass)
     walls = ImageChops.lighter(walls, roof)
-    return shade.tobytes(), ImageChops.lighter(glow, walls).tobytes()
+    # The ground: both sides of the line on one layer, evened once (the first pixel past a held
+    # line is a steep one), the free end of a thin wall filled from the ground around it.
+    lawn = ImageChops.add(glow, inside)
+    lawn = ImageChops.multiply(lawn.filter(EVEN), mend)
+    lawn = ImageChops.add(lawn, lawn)  # `mend` holds half
+    more = ImageChops.multiply(lawn.filter(EVEN), mend)
+    lawn = Image.composite(ImageChops.add(more, more), lawn, far)
+    if ends_at is not None:
+        fill = ImageChops.multiply(lawn.filter(FILL), share)
+        fill = ImageChops.add(fill, fill)  # `share` holds a quarter
+        lawn = Image.composite(ImageChops.add(fill, fill), lawn, ends_at)
+    if (spots := _spots(lawn, ground, air)) is not None:
+        lawn = ImageChops.lighter(lawn, spots)
+    glow = ImageChops.lighter(lawn, walls)
+    # shade: the same, and the stops that show white: in view, a wall shows whole up to its exact
+    # edge. Nothing is said of the stops out of view: away from what shows, `shade` is plain white.
+    # A block goes white where it shows; a thin wall only where it meets the ground in view.
+    shown = ImageChops.lighter(floor, stone).point(LIT)
+    around = shown.filter(NEXT).point(ANY)
+    band = ImageChops.multiply(white, ImageChops.invert(tall))
+    white = ImageChops.lighter(
+        ImageChops.multiply(band, floor.point(LIT)), ImageChops.multiply(tall, shown)
+    )
+    shade = ImageChops.lighter(ImageChops.lighter(glow, white), ImageChops.invert(around))
+    return shade.tobytes(), glow.tobytes()
 
 
 @lru_cache(maxsize=CACHED)

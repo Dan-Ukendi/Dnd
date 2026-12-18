@@ -407,6 +407,49 @@ def test_the_edge_widens_with_the_distance() -> None:
     assert max(abs(a - b) for a, b in itertools.pairwise(far)) <= 20
 
 
+FINE = 64  # pixels a square, as on a real picture (53 to 70): one pixel is a small step there
+SHADOW = Terrain(30, 16, frozenset({(6, 6), (7, 6), (6, 7), (7, 7)}))  # a pillar two by two
+
+
+def _fine(view: Sight, points: list[tuple[int, int]]) -> list[int]:
+    mask = sight_picture._mask(view, (view.cols * FINE, view.rows * FINE))
+    return [mask.getpixel(point) for point in points]
+
+
+def _across(y: float) -> list[tuple[int, int]]:
+    return [(x, int(y * FINE)) for x in range(4 * FINE, 26 * FINE)]
+
+
+def test_no_line_where_the_light_ends() -> None:
+    """Across the edge of what is seen the light fades: no pixel is more than 3 % brighter than
+    its neighbour on open ground (the hard cut was up to 38 %), 5 % right past a door frame."""
+    for y in (10.5, 13.5):  # across the two rays of the pillar's shadow, 4 and 7 squares away
+        values = _fine(look(SHADOW, (2, 3)), _across(y))
+        assert max(abs(a - b) for a, b in itertools.pairwise(values)) <= 8, y
+    door = terrain(" ".join(["." * 40] * 9), "v 20 0-3", "v 20 5-8")
+    points = [(22 * FINE + FINE // 2, y) for y in range(int(4.5 * FINE))]
+    for eye, most in (((2, 4), 8), ((18, 4), 13)):
+        values = _fine(look(door, eye), points)
+        assert max(abs(a - b) for a, b in itertools.pairwise(values)) <= most, eye
+
+
+def test_the_fade_is_one_smooth_slope() -> None:
+    """Across the shadow of the pillar the light only goes down into the shadow and up out of it,
+    and the slope never turns abruptly (no crease on the line)."""
+    for y in (10.5, 13.5):
+        values = _fine(look(SHADOW, (2, 3)), _across(y))
+        darkest = values.index(min(values))
+        assert min(values[0], values[-1]) >= 230 and values[darkest] <= 24, y
+        assert all(b <= a + 1 for a, b in itertools.pairwise(values[: darkest + 1])), y
+        assert all(b >= a - 1 for a, b in itertools.pairwise(values[darkest:])), y
+        smooth = [sum(values[i - 2 : i + 3]) / 5 for i in range(2, len(values) - 2)]
+        crease = max(
+            abs(smooth[i + 3] - 2 * smooth[i] + smooth[i - 3]) / 3
+            for i in range(3, len(smooth) - 3)
+        )
+        assert crease <= 1.5, (y, crease)
+
+
 def test_columns_never_darken_the_wall_behind_them() -> None:
     """A gallery: a wall, a walk, a row of columns. From anywhere the wall shows whole."""
     area = terrain(

@@ -56,9 +56,10 @@ def _base(battle_map: BattleMap) -> Image.Image:
 
 
 def _mask(sight: Sight, size: tuple[int, int]) -> Image.Image:
-    """255 where the picture shows, 0 where it is dark: what is in view, cut on the exact line
-    and dimmed by `shade` towards its far edges, and around it the `glow`. Nothing but `sight`
-    is read: the same sight gives the same bytes."""
+    """255 where the picture shows, 0 where it is dark: the ground is the `glow`, one smooth fade
+    on both sides of the edge (no cut on the line); the walls in view (`faces`, white in `shade`)
+    show whole up to their exact edge. Nothing but `sight` is read: the same sight gives the same
+    bytes."""
     width, height = size[0] / sight.cols, size[1] / sight.rows
     core = Image.new("L", size, 0)
     pen = ImageDraw.Draw(core)
