@@ -52,6 +52,7 @@ Services are under `app/services/`, templates under `app/templates/`, styles and
 | Episodes | `episodes.py` | `scenes/episodes.py`, `scenes/episode_import.py` | `episodes/` | `episodes.css` | `test_episodes` |
 | Shops | `shops.py` | `shops.py` | `shop/` | `shop.css`, `shop.js` | `test_shops` |
 | Monsters and encounters | `monsters.py` | `monsters/` | `monsters/` | `monsters.css` | `test_monsters` |
+| Rules database (PHB 2024 classes, spells, feats) | | `rules/`, `characters/rules_reference.py` | `components/rules_entry.html` | | `test_rules` |
 | Articles and sync with World Anvil | `dm.py` | `sync.py`, `articles.py`, `access.py` | `dm/` | `base.css` | `test_sync`, `test_bbcode`, `test_visibility` |
 | Automatic links | `links.py` | `linking.py` | `dm/` | `autolinks.css`, `links.js` | `test_linking`, `test_autolink_app` |
 | Hosted pictures and sheets | `media.py`, `dm.py` | `media.py`, `media_processing.py` | `dm/` | `dm-admin.css` | `test_media` |

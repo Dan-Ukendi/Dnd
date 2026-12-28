@@ -480,7 +480,10 @@ def build_tiles(dossier: Dossier, context: RenderContext) -> list[ActionTile]:
                     higher_label=higher_label,
                     higher_html=higher_html,
                     note_html=note_html,
-                    reference=action.definition,
+                    # the tile shows its own facts: the reference only adds rules text
+                    reference=action.definition
+                    if action.definition and action.definition.description
+                    else None,
                 )
             )
     return tiles

@@ -1305,6 +1305,9 @@ def build_dossier(
         for entry in combat.get("resources", [])
         if isinstance(entry, dict) and entry.get("name")
     ]
+    references = rules_reference.lookup_many(
+        object_session(character), ((action.name, action.category) for action in character.actions)
+    )
     by_kind: dict[str, list[ActionView]] = {}
     for action in character.actions:
         by_kind.setdefault(action.kind, []).append(
@@ -1324,7 +1327,9 @@ def build_dossier(
                 dice.split_dice(action.damage),
                 play_rules.spell_info(sheet, action),
                 play_rules.linked_resource(sheet, action),
-                rules_reference.lookup(action.name),
+                references.get(rules_reference.entry_key(action.name))
+                if rules_reference.is_spell_category(action.category)
+                else None,
                 action.kind,
                 action.text or "",
             )

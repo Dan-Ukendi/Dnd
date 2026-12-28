@@ -52,6 +52,7 @@ from app.services.places.structure_import import (
     load_structure_file,
     structure_files,
 )
+from app.services.rules.rules_import import import_rules, rules_files
 from app.services.scenes.episode_import import (
     EpisodeFileError,
     episode_files,
@@ -561,6 +562,19 @@ def cmd_import_monsters(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_import_rules(args: argparse.Namespace) -> int:
+    files = rules_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .json or .toml rules file found in %s", ", ".join(args.paths))
+        return 1
+    with get_session_factory()() as db:
+        lines = import_rules(db, files, dry_run=args.dry_run)
+        status = _print_report(lines, show_unchanged=args.verbose)
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
 def cmd_load_timeline(args: argparse.Namespace) -> int:
     with get_session_factory()() as db:
         try:
@@ -823,6 +837,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     monsters.set_defaults(handler=cmd_import_monsters)
+
+    rules = commands.add_parser(
+        "import-rules", help="Import the rules database: spells, classes, subclasses, feats"
+    )
+    rules.add_argument(
+        "paths", nargs="+", help="Folders or .json / .toml rules files, read in this order"
+    )
+    rules.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    rules.add_argument("--verbose", action="store_true", help="Also print the unchanged lines")
+    rules.set_defaults(handler=cmd_import_rules)
 
     timeline = commands.add_parser(
         "load-timeline", help="Insert the chronology events of the versioned dataset"

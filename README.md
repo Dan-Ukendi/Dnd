@@ -93,6 +93,7 @@ the image service.
 | `import-dossiers` * | dossiers of the played characters (only with `--with dossiers`) |
 | `import-episodes` * | episodes and their scenes |
 | `import-monsters` | Monster Manual stat blocks |
+| `import-rules` | rules database: classes and their tables, subclasses, spells, feats, options (`source/rules/data`, then `source/rules/homebrew`) |
 | `import-media`, `import-characters` | portraits, maps, sheets, first accounts (`media-manifest.toml`) |
 | `import-battle-maps` | library of battle maps, from a folder of downloaded packs |
 | `load-tier-images`, `load-token-icons` | pictures already painted: no paid call |

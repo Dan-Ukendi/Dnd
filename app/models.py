@@ -2268,3 +2268,257 @@ class EpisodeScenePerson(Base):
             if target is not None:
                 return getattr(target, attr)
         return ""
+
+
+# --------------------------------------------------------------------------------- rules database
+# PHB 2024 rules data (and the DM's homebrew), imported by `import-rules` from source/rules/
+# (git-ignored); read through app/services/rules/catalog.py. `summary` columns hold the condensed
+# extraction summaries (partly French): never rendered (DM decision Q1 pending); `description` and
+# `higher_levels` hold official / homebrew English text and are the only rules text a page shows.
+
+RULES_CASTERS = ("full", "half", "pact", "none")
+RULES_FEAT_CATEGORIES = ("origin", "general", "fighting_style", "epic_boon")
+
+
+class RulesSpell(Base):
+    """One spell (printed name = join key; `key` = slug of the name)."""
+
+    __tablename__ = "rules_spells"
+    __table_args__ = (
+        CheckConstraint("level BETWEEN 0 AND 9", name="ck_rules_spells_level"),
+        Index("ix_rules_spells_classes", "classes", postgresql_using="gin"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    level: Mapped[int] = mapped_column(Integer, index=True)
+    school: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    casting_time: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    range: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    components: Mapped[str] = mapped_column(Text, default="", server_default="")
+    duration: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    concentration: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    ritual: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    classes: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    area: Mapped[str] = mapped_column(Text, default="", server_default="")
+    save_or_attack: Mapped[str] = mapped_column(Text, default="", server_default="")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    higher_levels: Mapped[str] = mapped_column(Text, default="", server_default="")
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    higher_levels_summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    source: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+
+class RulesClass(Base):
+    """A class: Hit Point Die, spellcasting, preparation rules; levels and features as children."""
+
+    __tablename__ = "rules_classes"
+    __table_args__ = (
+        CheckConstraint(
+            "caster IN ('full', 'half', 'pact', 'none')", name="ck_rules_classes_caster"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(60), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
+    hit_die: Mapped[int] = mapped_column(Integer)
+    hp_level_1: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    hp_per_level: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    primary_ability: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    saving_throws: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    skill_choice: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    subclass_level: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    spellcasting_ability: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    caster: Mapped[str] = mapped_column(String(10), default="none", server_default="none")
+    counters: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    preparation: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    source: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+    levels: Mapped[list["RulesClassLevel"]] = relationship(
+        back_populates="rules_class",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="RulesClassLevel.level",
+    )
+    subclasses: Mapped[list["RulesSubclass"]] = relationship(
+        back_populates="rules_class",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="RulesSubclass.name",
+    )
+
+
+class RulesClassLevel(Base):
+    """A class table row: Proficiency Bonus, features, cantrips, prepared, slots, counters."""
+
+    __tablename__ = "rules_class_levels"
+    __table_args__ = (
+        UniqueConstraint("class_id", "level", name="uq_rules_class_levels_level"),
+        CheckConstraint("level BETWEEN 1 AND 20", name="ck_rules_class_levels_level"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    class_id: Mapped[int] = mapped_column(
+        ForeignKey("rules_classes.id", ondelete="CASCADE"), index=True
+    )
+    level: Mapped[int] = mapped_column(Integer)
+    proficiency_bonus: Mapped[int] = mapped_column(Integer)
+    features: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    cantrips: Mapped[int | None] = mapped_column(Integer)
+    prepared_spells: Mapped[int | None] = mapped_column(Integer)
+    spell_slots: Mapped[list[int]] = mapped_column(JSONB, default=list, server_default="[]")
+    pact_slots: Mapped[int | None] = mapped_column(Integer)
+    pact_slot_level: Mapped[int | None] = mapped_column(Integer)
+    counters: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict, server_default="{}")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+    rules_class: Mapped[RulesClass] = relationship(back_populates="levels")
+
+
+class RulesSubclass(Base):
+    """A subclass; `display_name` (homebrew) is what users read when set (« Oathbreaker »)."""
+
+    __tablename__ = "rules_subclasses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(160), unique=True)
+    class_id: Mapped[int] = mapped_column(
+        ForeignKey("rules_classes.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    display_name: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    feature_levels: Mapped[list[int]] = mapped_column(JSONB, default=list, server_default="[]")
+    always_prepared: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
+    spellcasting: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    source: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+    rules_class: Mapped[RulesClass] = relationship(back_populates="subclasses")
+
+    @property
+    def label(self) -> str:
+        return self.display_name or self.name
+
+
+class RulesFeature(Base):
+    """A class or subclass feature gained at a level, with the choices it opens (`choices`)."""
+
+    __tablename__ = "rules_features"
+    __table_args__ = (CheckConstraint("level BETWEEN 1 AND 20", name="ck_rules_features_level"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(260), unique=True)
+    class_id: Mapped[int] = mapped_column(
+        ForeignKey("rules_classes.id", ondelete="CASCADE"), index=True
+    )
+    subclass_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rules_subclasses.id", ondelete="CASCADE"), index=True
+    )
+    level: Mapped[int] = mapped_column(Integer)
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    name: Mapped[str] = mapped_column(String(160))
+    display_name: Mapped[str] = mapped_column(String(160), default="", server_default="")
+    action_cost: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    resource: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    recharge: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    choices: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    grants: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    source: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+    rules_class: Mapped[RulesClass] = relationship()
+    subclass: Mapped[RulesSubclass | None] = relationship()
+
+    @property
+    def label(self) -> str:
+        return self.display_name or self.name
+
+
+class RulesFeat(Base):
+    """A feat: category, prerequisites, Ability Score Increase, benefits and choices."""
+
+    __tablename__ = "rules_feats"
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('origin', 'general', 'fighting_style', 'epic_boon')",
+            name="ck_rules_feats_category",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(20))
+    prerequisite: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    prerequisites: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    repeatable: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    repeatable_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    ability_increase: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
+    benefits: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    choices: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    resources: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    source: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+
+class RulesOption(Base):
+    """An option a feature lets the character pick (Eldritch Invocation, Metamagic, Maneuver...)."""
+
+    __tablename__ = "rules_options"
+    __table_args__ = (UniqueConstraint("group", "name", name="uq_rules_options_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    group: Mapped[str] = mapped_column(String(60), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    class_name: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    parent_feature: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    min_level: Mapped[int | None] = mapped_column(Integer)
+    prerequisites: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    repeatable: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    choices: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    grants: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    source: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
