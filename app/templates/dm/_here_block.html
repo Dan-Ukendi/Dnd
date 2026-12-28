@@ -1,0 +1,10 @@
+{# Dashboard: where and when the party is (`here_page.summary`), one tap to the Here page. #}
+{% from "components/icons.html" import ui %}
+<section class="panel here-block reveal" aria-labelledby="here-block-title">
+  <div class="here-block__text">
+    <h2 class="panel__title here-block__title" id="here-block-title">Here</h2>
+    <p class="here-block__where">{% if here.place %}<strong>{{ here.label }}</strong>{% if here_since %} <span class="muted">{{ here_since }}</span>{% endif %}{% else %}<span class="muted">No place set for the party yet.</span>{% endif %}</p>
+    <p class="here-block__when">{{ ui("hourglass") }}{{ here.moment.label }}{% if here.episode %} · Episode {{ here.episode }} in play{% endif %}</p>
+  </div>
+  <a class="btn btn--primary" href="/mj/ici">{{ ui("compass") }}Here</a>
+</section>

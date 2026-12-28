@@ -19,6 +19,7 @@ from app.models import (
     SceneShowing,
     utcnow,
 )
+from app.services.here import present
 from app.services.scenes import scene_images as si
 from app.services.scenes.scene_images import SceneGenerationError
 from tests.factories import bare_numbers, csrf_token, login, make_article, make_character, make_user
@@ -574,11 +575,13 @@ def test_tonight_counter_and_recent_places(db: Session, client: TestClient) -> N
     old = _done(db, world["city"])
     old.created_at = utcnow() - si.TONIGHT_WINDOW * 2
     db.commit()
+    assert "Current place" not in client.get("/mj/scenes").text  # no present set yet
+    present.move_to(db, world["city"])
     page = client.get("/mj/scenes").text
     assert "2 images tonight, about $0.27" in page
     assert "2 images tonight, about $0.27" in client.get("/mj/scenes/archives").text
     assert bare_numbers(page) == []
-    # The places last used, newest first; the first one is where the party is.
+    # Where the party is (the present) first, then the places last used, newest first.
     recent = page.split('class="scene-recent"')[1].split("</p>")[0]
     assert recent.index("lieu=town") < recent.index("lieu=hall") < recent.index("lieu=vault")
     assert recent.count("Current place") == 1 and "The Vault · Test Hall" in recent
@@ -683,8 +686,9 @@ def test_places_are_a_dropdown_tree(db: Session, client: TestClient) -> None:
     assert "<html" not in partial and partial.lstrip().startswith("<div")
     assert 'id="scene-places"' in partial and "place-tree__node--selected" in partial
 
-    # With a scene made, the place is marked « Current place » but nothing is unfolded.
+    # Where the party is (the present) is marked « Current place » but nothing is unfolded.
     _done(db, world["room"])
+    present.move_to(db, world["room"])
     here = client.get("/mj/scenes").text
     assert " open>" not in _tree(here)
     assert not any(node.open for node in si.place_tree(db))

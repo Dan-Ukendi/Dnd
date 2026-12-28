@@ -56,6 +56,7 @@ from app.services.battle.movement import MoveError
 from app.services.battle.sight import Sight
 from app.services.characters import heroics
 from app.services.characters import play as play_rules
+from app.services.here import present
 from app.services.media_processing import MAX_UPLOAD_BYTES, MediaError
 from app.services.monsters import monsters as monster_rules
 from app.services.monsters.monsters import MonsterError
@@ -423,6 +424,7 @@ def _choose_map(request: Request, db: DbSession) -> Response:
     context.update(
         mode="places",
         recent=[(place, scenes.place_label(db, place)) for place in scenes.recent_places(db)],
+        here_place_id=present.place_id_of(db),
         unfinished=[_map_card(row) for row in maps.unfinished_free_maps(db)],
         **places,
     )

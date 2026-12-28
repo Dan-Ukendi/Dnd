@@ -31,7 +31,7 @@
       {% if recent %}
       <p class="scene-recent">
         {% for place, label in recent %}
-        <a class="scene-chip-link{% if loop.first %} scene-chip-link--current{% endif %}" href="/mj/combat/nouveau?lieu={{ place.key }}" title="{{ label }}" aria-label="Battle map: {{ label }}">{% if loop.first %}<span class="scene-chip-link__tag">Current place</span>{% endif %}{{ place.name }}</a>
+        <a class="scene-chip-link{% if here_place_id is not none and place.id == here_place_id %} scene-chip-link--current{% endif %}" href="/mj/combat/nouveau?lieu={{ place.key }}" title="{{ label }}" aria-label="Battle map: {{ label }}">{% if here_place_id is not none and place.id == here_place_id %}<span class="scene-chip-link__tag">Current place</span>{% endif %}{{ place.name }}</a>
         {% endfor %}
       </p>
       {% endif %}

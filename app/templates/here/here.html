@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import ui %}
+{% from "scenes/_macros.html" import desk_head, place_strip %}
+{% from "battle/_map_macros.html" import stock_list with context %}
+{% import "shop/_cards.html" as s with context %}
+{% block title %}Here{% endblock %}
+{% block main_attrs %}data-desk{% endblock %}
+
+{# The DM's Here page (`/mj/ici`, DM only): where and when the party is, then everything for that
+   place. Built by `services/here/here_page.py`; never a DM note nor a description. #}
+
+{% macro move_chip(place) -%}
+<form class="here-chip" method="post" action="/mj/ici/lieu">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="cle" value="{{ place.key }}">
+  <button type="submit" class="scene-chip-link" aria-label="We Are Here: {{ place.name }}">{{ place.name }}</button>
+</form>
+{%- endmacro %}
+
+{% macro chip_group(label, places, fold_id) -%}
+{% if places %}
+{% if places | length > 6 %}
+<details class="here-near__fold" id="{{ fold_id }}">
+  <summary>{{ label }} · {{ places | length }} places</summary>
+  <div class="here-near__chips">{% for other in places %}{{ move_chip(other) }}{% endfor %}</div>
+</details>
+{% else %}
+<div class="here-near__group"><span class="here-near__label">{{ label }}</span>{% for other in places %}{{ move_chip(other) }}{% endfor %}</div>
+{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{% block content %}
+{{ desk_head("Here", (page.label ~ (" · " ~ since if since else "")) if page.place else "Choose where the party is", [("Home", "/mj")]) }}
+
+<section class="here-top" aria-label="Where and when">
+  <div class="here-clock">
+    <p class="here-clock__moment">{{ ui("hourglass") }}<strong>{{ page.moment.label }}</strong>{% if page.episode %}<span class="pill pill--muted">Episode {{ page.episode }} in play</span>{% endif %}</p>
+    <div class="here-clock__buttons">
+      {% for how, words in (("part", "Next Part"), ("day", "Next Day"), ("dawn", "Long Rest: Next Dawn")) %}
+      <form method="post" action="/mj/ici/temps">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="quoi" value="{{ how }}">
+        <button type="submit" class="btn btn--small{% if loop.first %} btn--primary{% endif %}">{{ words }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    <div class="here-clock__more">
+      <details class="here-fold" id="here-clock-set">
+        <summary>Set the Clock</summary>
+        <form class="here-inline" method="post" action="/mj/ici/temps">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="quoi" value="set">
+          <label>Day <input type="number" name="jour" min="1" max="100000" value="{{ page.moment.day }}" required inputmode="numeric"></label>
+          <label>Part of the day
+            <select name="moment">
+              {% for part, words in day_parts %}<option value="{{ part }}"{% if part == page.moment.part %} selected{% endif %}>{{ words }}</option>{% endfor %}
+            </select>
+          </label>
+          <button type="submit" class="btn btn--small">Set</button>
+        </form>
+      </details>
+      <details class="here-fold" id="here-episode">
+        <summary>Episode in Play · {{ ("Episode " ~ page.episode) if page.episode else "none" }}</summary>
+        <form class="here-inline" method="post" action="/mj/ici/episode">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>Episode <input type="number" name="numero" min="1" max="10000" value="{{ page.episode or page.proposed_episode }}" inputmode="numeric"></label>
+          <button type="submit" class="btn btn--small">Set</button>
+        </form>
+        {% if page.episode %}
+        <form class="here-inline" method="post" action="/mj/ici/episode">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="numero" value="">
+          <button type="submit" class="btn btn--small btn--quiet">No Episode in Play</button>
+        </form>
+        {% endif %}
+      </details>
+    </div>
+  </div>
+
+  <div class="here-move">
+    <form class="here-move__search" method="get" action="/mj/ici" role="search">
+      <label class="visually-hidden" for="here-search">Move To: search a place</label>
+      <input id="here-search" type="search" name="q" value="{{ q }}" maxlength="100" autocomplete="off" placeholder="Move To: search a place…"
+        hx-get="/mj/ici" hx-trigger="input changed delay:300ms, search" hx-target="#here-places" hx-swap="outerHTML">
+      <button type="submit" class="btn btn--small">{{ ui("search") }}Move To</button>
+    </form>
+    {% include "here/_places.html" %}
+    {% if page.neighbours %}
+    {% set near = page.neighbours %}
+    <nav class="here-near" aria-label="Places next to the party">
+      {{ chip_group("Up", [near.parent] if near.parent else [], "here-near-up") }}
+      {{ chip_group("Inside", near.children, "here-near-inside") }}
+      {{ chip_group("Next to it", near.siblings, "here-near-siblings") }}
+    </nav>
+    {% endif %}
+    {% if page.can_undo %}
+    <form class="here-undo" method="post" action="/mj/ici/annuler" data-confirm="Undo the last move? Its footprint is deleted and the party goes back to the place before.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--small btn--quiet">{{ ui("sync") }}Undo Last Move</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+{% if page.place %}
+{% set place = page.place %}
+<div class="here-grid">
+  <section class="here-card" aria-labelledby="here-place-title">
+    <h2 class="here-card__title" id="here-place-title">{{ place.name }}</h2>
+    {% if page.path %}<p class="here-card__path">{% for ancestor in page.path %}<a href="/mj/lieux/{{ ancestor.key }}">{{ ancestor.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    <p class="here-links">
+      <a class="btn btn--small" href="/mj/lieux/{{ place.key }}">{{ ui("scroll") }}Place Page</a>
+      {% if page.city_map_href %}<a class="btn btn--small" href="{{ page.city_map_href }}">{{ ui("map") }}City Map</a>{% endif %}
+      <a class="btn btn--small" href="/mj/scenes?dans={{ place.key }}">{{ ui("expand") }}Scenes</a>
+    </p>
+  </section>
+
+  <section class="here-card" aria-labelledby="here-people">
+    <h2 class="here-card__title" id="here-people">People Here</h2>
+    {% if page.occupants or page.residents %}
+    <ul class="here-people">
+      {% for person in page.occupants %}
+      <li class="here-people__row{% if not person.present %} here-people__row--away{% endif %}">
+        {% if person.href %}<a href="{{ person.href }}">{{ person.name }}</a>{% else %}<span class="here-people__name">{{ person.name }}</span>{% endif %}
+        {% if person.detail %}<span class="here-people__detail">{{ person.detail }}</span>{% endif %}
+        {% if not person.present %}<span class="pill pill--muted">Not here right now</span>{% endif %}
+      </li>
+      {% endfor %}
+      {% for person in page.residents %}
+      <li class="here-people__row">
+        <a href="{{ person.href }}">{{ person.name }}</a>
+        {% if person.detail %}<span class="here-people__detail">{{ person.detail }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Nobody is recorded at this place.</p>
+    {% endif %}
+  </section>
+
+  <section class="here-card" aria-labelledby="here-display">
+    <h2 class="here-card__title" id="here-display">On the Display</h2>
+    {% if page.has_display_text %}
+    <div class="here-links">
+      {% if page.playing %}
+      <span class="pill pill--warn">Read Aloud is on the Display</span>
+      <form method="post" action="/mj/display/lieu/arreter">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="retour" value="/mj/ici">
+        <button type="submit" class="btn btn--small">Stop the Place Text</button>
+      </form>
+      {% else %}
+      <form method="post" action="/mj/display/lieu">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="cle" value="{{ place.key }}">
+        <input type="hidden" name="retour" value="/mj/ici">
+        <button type="submit" class="btn btn--small btn--primary">{{ ui("expand") }}Read Aloud on the Display</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if page.scenes %}
+    {{ place_strip(page.scenes, "/mj/ici") }}
+    {% else %}
+    <p class="muted">No picture of this place yet.</p>
+    {% endif %}
+    <p class="here-links"><a class="btn btn--small" href="/mj/scenes/nouvelle?lieu={{ place.key }}">New Scene</a></p>
+  </section>
+
+  {% if page.shops %}
+  <section class="here-card" aria-labelledby="here-shops">
+    <h2 class="here-card__title" id="here-shops">Shops Here</h2>
+    {% if page.shops.here %}
+    <ul class="shop-cards">
+      {% for card in page.shops.here %}{{ s.shop_card(card, "ici", False) }}{% endfor %}
+    </ul>
+    {% endif %}
+    <p class="here-links"><a href="{{ page.shops.href }}">{{ page.shops.total_label }} in and under this place</a></p>
+  </section>
+  {% endif %}
+
+  <section class="here-card" aria-labelledby="here-maps">
+    <h2 class="here-card__title" id="here-maps">Battle Maps</h2>
+    {% if page.battle_maps %}
+    <ul class="here-list">
+      {% for item in page.battle_maps %}
+      <li>
+        {% if item.status == "done" %}<a href="/mj/combat/nouveau?carte={{ item.id }}" aria-label="Use this map: {{ item.name }}">{{ item.name }}</a>
+        {% else %}<a href="/mj/combat/cartes/{{ item.id }}">{{ item.name }}</a> <span class="pill pill--muted">{{ "Generating" if item.status == "pending" else "Failed" }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if page.nearby_maps %}
+    <h3 class="here-card__sub">Maps of nearby places</h3>
+    {{ stock_list(page.nearby_maps) }}
+    {% endif %}
+    {% if not page.battle_maps and not page.nearby_maps %}<p class="muted">No battle map for this place yet.</p>{% endif %}
+    <p class="here-links"><a class="btn btn--small" href="/mj/combat/nouveau?lieu={{ place.key }}">{{ ui("map") }}New Battle Here</a></p>
+  </section>
+
+  <section class="here-card" aria-labelledby="here-encounters">
+    <h2 class="here-card__title" id="here-encounters">Prepared Encounters (any place)</h2>
+    {% if page.encounters %}
+    <ul class="here-list">
+      {% for encounter in page.encounters %}<li><a href="/mj/rencontres/{{ encounter.id }}">{{ encounter.name }}</a></li>{% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No prepared encounter waiting for a battle.</p>
+    {% endif %}
+    <p class="here-links"><a href="/mj/rencontres">All encounters</a></p>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

@@ -28,6 +28,7 @@ from app.routes import (
     dm,
     episodes,
     fiches,
+    here,
     level_up,
     links,
     lore,
@@ -274,6 +275,7 @@ def create_app() -> FastAPI:
     app.include_router(spells.dm_router)
     app.include_router(level_up.dm_router)
     app.include_router(rules.dm_router)
+    app.include_router(here.dm_router)
     app.include_router(place_maps.dm_router)
     app.include_router(place_maps.player_router)
     app.include_router(dm.router)

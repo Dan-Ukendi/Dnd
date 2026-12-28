@@ -18,6 +18,7 @@ from app.models import (
     PlaceVisual,
     SceneImage,
 )
+from app.services.here import present
 from app.services.places.structures import KIND_LABELS
 from app.services.scenes import episodes as episode_service
 from app.services.scenes import scene_images as scenes
@@ -279,6 +280,7 @@ def scene_list(
     context = _page(
         db,
         recent=[(place, scenes.place_label(db, place)) for place in scenes.recent_places(db)],
+        here_place_id=present.place_id_of(db),
         tonight=scenes.tonight(db),
         stored_count=count,
         **places,

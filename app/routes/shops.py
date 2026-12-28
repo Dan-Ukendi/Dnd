@@ -29,9 +29,11 @@ def _shop(db: DbSession, shop_id: int) -> Shop:
 
 def _back(origin: str) -> RedirectResponse:
     """Back to the page the button was on: a shop page (`retour=<shop id>`), a location page
-    (`retour=<place key>`, with `?par=type` kept) or the list."""
+    (`retour=<place key>`, with `?par=type` kept), the Here page (`retour=ici`) or the list."""
     key, _, view = origin.partition("?")
-    if origin.isdigit():
+    if origin == "ici":
+        target = "/mj/ici"
+    elif origin.isdigit():
         target = f"/mj/boutiques/{origin}"
     elif shop_rules.KEY_RE.match(key) and view in ("", "par=type"):
         target = f"/mj/boutiques/lieux/{origin}"

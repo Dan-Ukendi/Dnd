@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import CharacterVisual, Npc, Place, Role, SceneImage
+from app.services.here import present
 from app.services.scenes import scene_images as si
 from tests.factories import bare_numbers, make_character, make_user
 from tests.test_scene_images import SECRET, _monster
@@ -228,7 +229,9 @@ def test_second_round_search_reaches_parents_and_people(db: Session, client: Tes
         "hall",
         "vault",
     ]
-    _done(db, world["room"])
+    _done(db, world["room"])  # a scene alone moves nothing: the present does
+    assert next(row.place.key for row in si.search_places(db, "hall")) == "far-hall"
+    present.move_to(db, world["room"])
     assert [row.place.key for row in si.search_places(db, "hall")] == [
         "hall",
         "vault",
@@ -255,6 +258,7 @@ def test_tree_is_quiet_and_leads_to_the_party(db: Session, client: TestClient) -
     db.add(deep)
     db.commit()
     _done(db, deep)
+    present.move_to(db, deep)
     roots = si.place_tree(db)
     town = roots[0].children[0]
     # Inside a place, the order of `place_sort_key`; nothing is unfolded (DM rule: closed).

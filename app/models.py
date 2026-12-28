@@ -21,6 +21,8 @@
 - People groups: person_groups, person_group_members.
 - City Maps: place_maps, tier_map_images.
 - Episodes: episodes, episode_scenes, episode_scene_people.
+- Travel: travel_tables, journeys, journey_legs, journey_steps.
+- Here and Now: campaign_present, party_footprints.
 
 Conventions: text columns default to "" rather than NULL; an enumeration is a string with a named
 check (`ck_<table>_<what>`) that a Python tuple mirrors; `visibility` holds `mj` (hidden, the
@@ -2935,3 +2937,62 @@ class JourneyStep(Base):
     )
 
     journey: Mapped[Journey] = relationship(back_populates="steps")
+
+
+# --- Here and Now: the party's present and its footprints ----------------------------------------
+
+# 0069 (`app/services/here/present.py`): the seven parts of a campaign day, in order.
+DAY_PARTS = ("dawn", "morning", "midday", "afternoon", "dusk", "evening", "night")
+# What put the party at a place: the DM's « Move To » (later stages add their own sources).
+FOOTPRINT_SOURCES = ("move", "display", "scene", "battle", "journey")
+
+
+class CampaignPresent(Base):
+    """Single row (id = 1, 0069): where and when the party is now. DM only."""
+
+    __tablename__ = "campaign_present"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_campaign_present_single"),
+        CheckConstraint("day >= 1", name="ck_campaign_present_day"),
+        CheckConstraint(f"part IN ({_in(DAY_PARTS)})", name="ck_campaign_present_part"),
+        CheckConstraint("episode IS NULL OR episode >= 1", name="ck_campaign_present_episode"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL", name="fk_campaign_present_place_id")
+    )
+    place_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    day: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    part: Mapped[str] = mapped_column(String(10), default="morning", server_default="morning")
+    clock_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # « Episode in Play », set by the DM on `/mj/ici`; copied on every footprint.
+    episode: Mapped[int | None] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+
+class PartyFootprint(Base):
+    """One place the party stood in (0069), with the campaign moment it arrived."""
+
+    __tablename__ = "party_footprints"
+    __table_args__ = (
+        CheckConstraint(f"part IN ({_in(DAY_PARTS)})", name="ck_party_footprints_part"),
+        CheckConstraint(f"source IN ({_in(FOOTPRINT_SOURCES)})", name="ck_party_footprints_source"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL", name="fk_party_footprints_place_id"),
+        index=True,
+    )
+    # A snapshot: a deleted place still reads.
+    place_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    day: Mapped[int] = mapped_column(Integer)
+    part: Mapped[str] = mapped_column(String(10))
+    episode: Mapped[int | None] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(10), default="move", server_default="move")
+    arrived_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), index=True
+    )

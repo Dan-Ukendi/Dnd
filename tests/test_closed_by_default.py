@@ -39,6 +39,7 @@ from app.models import (
 )
 from app.services.battle import battle_monsters
 from app.services.characters.dossiers import import_dossier
+from app.services.here import present
 from app.services.lore.lore_import import import_lore, load_lore_file
 from app.services.maps.map_import import import_maps, load_map_file
 from app.services.monsters import monsters
@@ -68,6 +69,8 @@ class Page:
 
 
 PAGES: list[Page] = [
+    # Here and Now
+    Page("/mj/ici"),
     # Scene Images
     Page("/mj/scenes"),
     Page("/mj/scenes?haut=1"),
@@ -185,6 +188,7 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
     lilith = make_character(db, "Lilith Akkadien", make_user(db, "lilith"))
     import_dossier(db, copy.deepcopy(LILITH))  # spell sub-groups on /joueur/actions
     scene = _done(db, world["hall"])
+    present.move_to(db, world["hall"])  # the party is here: « Current place », /mj/ici
     scene.caption = "Three days later"
     scene.characters = [
         {"id": lilith.id, "name": lilith.name, "state": ["wounded"], "note": "limping"}

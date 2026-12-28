@@ -46,6 +46,7 @@ from app.models import (
     WaImage,
     utcnow,
 )
+from app.services.here import present
 from app.worldanvil.bbcode import ImageRef, RenderContext, render_text_blocks
 
 logger = logging.getLogger(__name__)
@@ -2060,14 +2061,17 @@ def picture_counts(db: Session) -> dict[int, int]:
 
 
 def recent_places(db: Session, limit: int = RECENT_PLACES) -> list[Place]:
-    """The places last used for a scene, newest first (the first is where the party is)."""
+    """The place where the party is (the present, when set) first, then the places last used
+    for a scene, newest first."""
     ids = db.scalars(
         select(SceneImage.place_id)
         .where(SceneImage.place_id.is_not(None))
         .order_by(SceneImage.id.desc())
         .limit(200)
     )
-    places = [db.get(Place, place_id) for place_id in list(dict.fromkeys(ids))[:limit]]
+    here_id = present.place_id_of(db)
+    first = [here_id] if here_id is not None else []
+    places = [db.get(Place, place_id) for place_id in list(dict.fromkeys([*first, *ids]))[:limit]]
     return [place for place in places if place is not None]
 
 
@@ -2215,16 +2219,7 @@ class PlaceNode:
     children: list["PlaceNode"]
     open: bool  # unfolded when the page opens
     selected: bool  # the place asked for with `?dans=<key>`
-    here: bool  # where the party is: the place of the latest scene
-
-
-def _latest_place_id(db: Session) -> int | None:
-    return db.scalar(
-        select(SceneImage.place_id)
-        .where(SceneImage.place_id.is_not(None))
-        .order_by(SceneImage.id.desc())
-        .limit(1)
-    )
+    here: bool  # where the party is: the present place (`here.present.place_id_of`)
 
 
 def _occupant_names(db: Session) -> dict[int, str]:
@@ -2252,7 +2247,7 @@ def search_places(db: Session, query: str) -> list[PlaceRow]:
         return []
     tree = _Tree(db)
     people = _occupant_names(db)
-    latest = _latest_place_id(db)
+    latest = present.place_id_of(db)
     current = tree.places.get(latest) if latest is not None else None
     home: set[int] = set()
     if current is not None:
@@ -2280,15 +2275,15 @@ def search_places(db: Session, query: str) -> list[PlaceRow]:
 def place_tree(db: Session, open_key: str = "", *, top: bool = False) -> list[PlaceNode]:
     """Every place as a nested dropdown tree: the territories, then what each one holds.
 
-    Children follow `place_sort_key`; the territory of the party comes first and the place of
-    the latest scene is marked `here`. Every node starts CLOSED (DM rule, 2026-12-05: only the
+    Children follow `place_sort_key`; the territory of the party comes first and the present
+    place (`here.present`) is marked `here`. Every node starts CLOSED (DM rule, 2026-12-05: only the
     user opens menus); the one exception is a link that targets a place, `open_key` (`?dans=`):
     the way down to that place and the place itself, which is `selected`, are unfolded. `top`
     (`?haut=1`, kept for old links) and an unknown key unfold nothing either.
     """
     del top  # every tree starts folded now; `?haut=1` keeps working as a no-op
     tree = _Tree(db)
-    latest = _latest_place_id(db)
+    latest = present.place_id_of(db)
     current = tree.places.get(latest) if latest is not None else None
     party = {current.id, *(place.id for place in tree.ancestors(current))} if current else set()
 

@@ -1,0 +1,24 @@
+{# « Move To » results of the Here page (`GET /mj/ici?q=` with `hx-target: here-places`): the
+   places found by `scene_images.search_places`, each with a « We Are Here » form. Nothing before
+   a search. #}
+<div id="here-places" class="here-places">
+  {% if found is not none %}
+  {% if found %}
+  <p class="here-places__count" role="status">{{ found | length }} place{{ "" if found | length == 1 else "s" }} found for « {{ q }} »</p>
+  <ul class="here-found">
+    {% for row in found[:30] %}
+    <li class="here-found__row">
+      <span class="here-found__name">{{ row.place.name }}<span class="here-found__path">{{ row.kind_label }}{% if row.path %} · {{ row.path }}{% endif %}</span></span>
+      <form method="post" action="/mj/ici/lieu">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="cle" value="{{ row.place.key }}">
+        <button type="submit" class="btn btn--small" aria-label="We Are Here: {{ row.place.name }}">We Are Here</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="here-places__count" role="status">No place found for « {{ q }} ». Accents and capitals do not matter.</p>
+  {% endif %}
+  {% endif %}
+</div>

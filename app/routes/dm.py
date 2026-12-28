@@ -31,6 +31,7 @@ from app.models import (
 )
 from app.presentation import in_section
 from app.routes import monde
+from app.routes.here import since_label
 from app.routes.lore import LORE_SECTION, artefact_fiche, lore_add_panel, lore_page_context
 from app.routes.personnage import PERSON_SECTION, dm_page_context
 from app.routes.structures import territory_response
@@ -57,6 +58,7 @@ from app.services.characters import characters as character_service
 from app.services.characters import dossiers as dossier_service
 from app.services.characters import guests as guest_service
 from app.services.characters.dossiers import build_dossier
+from app.services.here import here_page
 from app.services.media_processing import MAX_UPLOAD_BYTES, MediaError
 from app.services.people import person_tags as person_service
 from app.services.places import organisations as organisation_service
@@ -167,10 +169,17 @@ def dashboard(request: Request, db: DbSession, dm: CurrentDm) -> Response:
         ),
         "characters": db.scalar(select(func.count()).select_from(Character)),
     }
+    here = here_page.summary(db)
     return render(
         request,
         "dm/dashboard.html",
-        {"stats": stats, "section_counts": section_counts(db, dm), **_sync_context(request, db)},
+        {
+            "stats": stats,
+            "section_counts": section_counts(db, dm),
+            "here": here,
+            "here_since": since_label(here.since),
+            **_sync_context(request, db),
+        },
     )
 
 

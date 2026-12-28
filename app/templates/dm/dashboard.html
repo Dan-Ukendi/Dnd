@@ -5,6 +5,8 @@
 {% block content %}
 {{ page_head(APP_TITLE, eyebrow="Welcome, " ~ current_user.display_name, lead=APP_TAGLINE) }}
 
+{% include "dm/_here_block.html" %}
+
 <nav class="hub stagger" aria-label="Archive sections">
   {% for section in SECTIONS %}
   {% set count = section_counts.get(section.key, 0) %}
