@@ -357,3 +357,164 @@
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
 }
+
+/* ===== State of Play (`/mj/situation`, DM only): threads and clocks, Came Due, the feed ===== */
+
+.here-block__due {
+  margin: 0.25rem 0 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.here-block__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.here-to-situation {
+  margin: 0 0 0.75rem;
+}
+
+.situation-now,
+.thread-due-card,
+.situation-threads {
+  margin: 0 0 1rem;
+}
+
+.situation-now__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+  font-family: var(--font-ui);
+}
+
+.thread-due__list,
+.thread-steps,
+.situation-feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thread-due {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--gold-hair);
+}
+
+.thread-due:first-child {
+  border-top: 0;
+}
+
+.thread-due__head,
+.thread-due__text {
+  margin: 0 0 0.35rem;
+}
+
+.thread-due__when,
+.thread-card__when,
+.thread-card__asof,
+.situation-feed__at {
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.thread-card__asof--stale {
+  color: var(--gold-bright);
+}
+
+.thread-due__answers,
+.thread-steps__answers,
+.thread-steps__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.thread-steps__meta {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.situation__group {
+  margin: 0.9rem 0 0.5rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.thread-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 0.75rem;
+}
+
+.thread-card {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+}
+
+.thread-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.35rem;
+}
+
+.thread-card__name {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.thread-card__links,
+.thread-card__status,
+.thread-card__progress,
+.thread-card__next {
+  margin: 0 0 0.35rem;
+}
+
+.thread-card__progress,
+.thread-card__label {
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.thread-steps__row {
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--gold-hair);
+}
+
+.thread-steps__row--skipped .thread-steps__text {
+  opacity: 0.6;
+}
+
+.thread-steps__text {
+  margin: 0 0 0.3rem;
+}
+
+.situation-feed__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--gold-hair);
+}
+
+.situation-feed__row:first-child {
+  border-top: 0;
+}
+
+.situation-quests {
+  margin: 0 0 0.4rem;
+}

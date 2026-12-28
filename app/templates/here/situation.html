@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import ui %}
+{% from "components/structure_macros.html" import disclosure_toolbar %}
+{% from "scenes/_macros.html" import desk_head %}
+{% from "here/_due.html" import due_list %}
+{% from "here/_thread.html" import thread_card %}
+{% block title %}State of Play{% endblock %}
+{% block main_attrs %}data-desk{% endblock %}
+
+{# State of Play (`/mj/situation`, DM only for good): the campaign's status quo at a glance.
+   Built by `services/here/situation.py` (read only). Nothing of it reaches a player or the TV. #}
+
+{% block content %}
+{% set now = page.now %}
+{{ desk_head("State of Play", now.moment.label ~ ((" · " ~ now.label) if now.place else ""), [("Home", "/mj"), ("Here", "/mj/ici")]) }}
+
+<section class="here-card situation-now" aria-labelledby="situation-now-title">
+  <h2 class="here-card__title" id="situation-now-title">Where and When</h2>
+  <p class="situation-now__line">{{ ui("hourglass") }}<strong>{{ now.moment.label }}</strong>
+    {% if now.episode %}<span class="pill pill--muted">Episode {{ now.episode }} in play</span>{% endif %}</p>
+  <p class="situation-now__line">{{ ui("compass") }}{% if now.place %}<a href="/mj/lieux/{{ now.place.key }}">{{ now.label }}</a>{% if since %} <span class="muted">{{ since }}</span>{% endif %}{% else %}<span class="muted">No place set for the party yet.</span>{% endif %}</p>
+  {% if now.journey %}<p class="situation-now__line">Time follows the journey <a href="/mj/voyages/{{ now.journey.id }}">{{ now.journey.name }}</a>.</p>{% endif %}
+  <p class="here-links"><a class="btn btn--small btn--primary" href="/mj/ici">{{ ui("compass") }}Here</a>{% if page.last_episode %} <a class="btn btn--small" href="/mj/aventure/episodes/{{ page.last_episode.number }}">Last Episode: {{ page.last_episode.title or ("Episode " ~ page.last_episode.number) }}</a>{% endif %}</p>
+</section>
+
+{{ due_list(page.came_due, "/mj/situation", importances) }}
+
+<section class="here-card situation-threads" aria-labelledby="situation-threads-title">
+  <h2 class="here-card__title" id="situation-threads-title">Threads and Clocks</h2>
+  {% if page.groups %}
+  {{ disclosure_toolbar("situation-threads-list", "Steps of every thread") }}
+  <div id="situation-threads-list">
+    {% for group in page.groups %}
+    <h3 class="situation__group">{{ group.label }}</h3>
+    <div class="thread-cards">
+      {% for card in group.threads %}{{ thread_card(card, "/mj/situation", state_labels, page.last_episode.number if page.last_episode else none) }}{% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">No thread yet. Threads are written in <code>source/threads/*.toml</code> (see the template there) and loaded with <code>import-threads</code>.</p>
+  {% endif %}
+</section>
+
+<div class="here-grid">
+  <section class="here-card" aria-labelledby="situation-latest-title">
+    <h2 class="here-card__title" id="situation-latest-title">Latest</h2>
+    {% if page.latest %}
+    <ol class="situation-feed">
+      {% for item in page.latest %}
+      <li class="situation-feed__row">
+        <span class="pill pill--muted">{{ item.kind }}</span>
+        <a href="{{ item.href }}">{{ item.text }}</a>
+        <time class="situation-feed__at" datetime="{{ item.at.isoformat() }}">{{ item.at | datetime_fr }}</time>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="muted">Nothing recorded yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="here-card" aria-labelledby="situation-party-title">
+    <h2 class="here-card__title" id="situation-party-title">The Party</h2>
+    {% if page.party %}
+    <ul class="here-people">
+      {% for member in page.party %}
+      <li class="here-people__row">
+        <a href="{{ member.href }}">{{ member.name }}</a>
+        {% if member.level %}<span class="here-people__detail">Level {{ member.level }}</span>{% endif %}
+        {% if member.level_up_waiting %}<span class="pill pill--warn">Level Up waiting</span>{% endif %}
+        {% if member.inspiration %}<span class="pill pill--ok">Heroic Inspiration</span>{% endif %}
+        {% if member.concentration %}<span class="pill pill--muted">Concentration: {{ member.concentration }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No active player character.</p>
+    {% endif %}
+  </section>
+
+  <section class="here-card" aria-labelledby="situation-quests-title">
+    <h2 class="here-card__title" id="situation-quests-title">Quests and Leads</h2>
+    {% if page.quests %}
+    {% for row in page.quests %}
+    <details class="here-fold situation-quests" id="quetes-{{ loop.index }}">
+      <summary>{{ row.name }} · Episode {{ row.episode }} · {{ row.summary }}</summary>
+      {% if row.quests %}<h3 class="here-card__sub">Quests and Commitments</h3>
+      <ul class="here-list">{% for item in row.quests %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+      {% if row.leads %}<h3 class="here-card__sub">Leads and Questions</h3>
+      <ul class="here-list">{% for item in row.leads %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+      <p class="here-links"><a href="{{ row.href }}">Journal of {{ row.name }}, Episode {{ row.episode }}</a></p>
+    </details>
+    {% endfor %}
+    {% else %}
+    <p class="muted">No quest or lead in the newest journals.</p>
+    {% endif %}
+  </section>
+
+  <section class="here-card" aria-labelledby="situation-chronicle-title">
+    <h2 class="here-card__title" id="situation-chronicle-title">Latest in the Chronicle</h2>
+    {% if page.chronicle %}
+    <ul class="situation-feed">
+      {% for event in page.chronicle %}
+      <li class="situation-feed__row">
+        {% if event.session %}<span class="here-people__detail">Episode {{ event.session }}</span>{% endif %}
+        <a href="/mj/chronologie/evenements/{{ event.id }}">{{ event.title }}</a>
+        <span class="pill {{ 'pill--ok' if event.visibility == 'joueurs' else 'pill--muted' }}">{{ "Revealed to Players" if event.visibility == "joueurs" else "DM Only" }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No chronicle event yet.</p>
+    {% endif %}
+    <p class="here-links"><a href="/mj/chronologie?vue=chronique">The whole chronicle</a></p>
+  </section>
+</div>
+{% endblock %}

@@ -7,12 +7,12 @@ import json
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from sqlalchemy import Select, delete, or_, select
+from sqlalchemy import Select, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import text as text_tools
@@ -298,6 +298,61 @@ def load_seed(db: Session, dataset: list[EventData] | None = None) -> SeedReport
             report.unchanged += 1
     db.commit()
     return report
+
+
+def add_app_event(
+    db: Session,
+    *,
+    code: str,
+    title: str,
+    summary: str = "",
+    start_year: int = CURRENT_YEAR,
+    importance: str = Importance.MINOR,
+    origin: str = Origin.ADDITION,
+    visibility: str = EventVisibility.DM,
+    chronicle: bool = True,
+    session: int | None = None,
+    place: str | None = None,
+) -> TimelineEvent:
+    """THE one way the app itself creates a chronology event (today: a thread step the DM filed
+    from State of Play, code `CLK-<step id>`). Validated like a seed row; `modified_by_dm` so
+    `load_seed` never touches it (it skips such rows and never deletes), and it has no
+    `wa_history_id`, so the WA sync never matches nor removes it. A chronicle event goes last
+    of its session. Hidden (`mj`) by default. Flushed, not committed (the caller commits).
+    Raises `ChronologyError` (`duplicate_code` when the code is taken)."""
+    data = validate_event_data(
+        {
+            "code": code,
+            "title": title[:MAX_TITLE].strip(),
+            "summary": summary,
+            "start_year": start_year,
+            "importance": importance,
+            "origin": origin,
+            "visibility": visibility,
+            "chronicle": chronicle,
+            "session": session,
+            "place": (place or "")[:MAX_PLACE],
+        }
+    )
+    if db.scalar(select(TimelineEvent.id).where(TimelineEvent.code == data.code)) is not None:
+        raise ChronologyError("duplicate_code")
+    order = 0
+    if data.chronicle:
+        last = db.scalar(
+            select(func.max(TimelineEvent.sort_order)).where(
+                TimelineEvent.chronicle.is_(True),
+                TimelineEvent.session.is_(None)
+                if data.session is None
+                else TimelineEvent.session == data.session,
+            )
+        )
+        order = min((last or 0) + 1, MAX_SORT_ORDER)
+    event = TimelineEvent(code=data.code, modified_by_dm=True)
+    apply_content(event, data)
+    _apply_app_fields(event, replace(data, order=order))
+    db.add(event)
+    db.flush()
+    return event
 
 
 @dataclass(frozen=True)

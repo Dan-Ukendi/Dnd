@@ -1,4 +1,5 @@
-"""Here and Now (DM only): the party's present place, the campaign clock, the Here page."""
+"""Here and Now (DM only): the party's present place, the campaign clock, the Here page, and
+State of Play (`/mj/situation`: threads and clocks, what came due, the latest of the campaign)."""
 
 from datetime import datetime
 from typing import Annotated
@@ -10,8 +11,8 @@ from jinja2.runtime import Context
 from sqlalchemy import select
 
 from app.deps import CurrentDm, DbSession
-from app.models import DAY_PARTS, Place
-from app.services.here import here_page, present
+from app.models import DAY_PARTS, Place, WorldThreadStep
+from app.services.here import here_page, present, situation, threads
 from app.services.here.present import PART_LABELS, HereError
 from app.services.scenes import scene_images
 from app.templating import DISPLAY_TIMEZONE, flash, is_htmx, render, templates
@@ -19,6 +20,7 @@ from app.templating import DISPLAY_TIMEZONE, flash, is_htmx, render, templates
 dm_router = APIRouter(prefix="/mj")
 
 HERE = "/mj/ici"
+SITUATION = "/mj/situation"
 PLACES_TARGET = "here-places"
 HERE_ERROR_MESSAGES = {
     "bad_day": f"The day must be a whole number from 1 to {present.MAX_DAY}.",
@@ -28,6 +30,13 @@ HERE_ERROR_MESSAGES = {
     "nothing_to_undo": "There is no move to undo.",
     "bad_source": "Unknown source.",
     "no_suggestion": "There is no suggested move to answer.",
+}
+THREAD_ERROR_MESSAGES = {
+    "bad_action": "Unknown answer.",
+    "bad_importance": "Choose an importance.",
+    "not_settled": "This step is still waiting: there is nothing to reopen.",
+    "already_settled": "This step was already answered: reopen it first.",
+    "not_filed": "The step could not be filed in the chronology.",
 }
 Short = Annotated[str, Form(max_length=20)]
 
@@ -63,6 +72,8 @@ def here(request: Request, db: DbSession, dm: CurrentDm, q: str = "") -> Respons
         page=page,
         since=since_label(page.since),
         day_parts=[(part, PART_LABELS[part]) for part in DAY_PARTS],
+        importances=threads.IMPORTANCE_CHOICES,
+        state_labels=threads.STATE_LABELS,
     )
     return render(request, "here/here.html", context)
 
@@ -135,11 +146,11 @@ def here_episode(request: Request, db: DbSession, dm: CurrentDm, numero: Short =
     return RedirectResponse(HERE, status_code=303)
 
 
-def _back(retour: str) -> str:
-    """Where an answer to the bar returns: the local DM page it was on, else Here."""
+def _back(retour: str, default: str = HERE) -> str:
+    """Where an answer returns: the local DM page it was on, else `default` (Here)."""
     if retour.startswith("/mj/") and "//" not in retour and "\\" not in retour:
         return retour
-    return HERE
+    return default
 
 
 @dm_router.post("/ici/suggestion")
@@ -175,6 +186,56 @@ def here_players(request: Request, db: DbSession, dm: CurrentDm, valeur: Short) 
     else:
         flash(request, "The players no longer see the time and place.", "success")
     return RedirectResponse(HERE, status_code=303)
+
+
+@dm_router.get("/situation")
+def state_of_play(request: Request, db: DbSession, dm: CurrentDm) -> Response:
+    """State of Play: where and when, what came due, every thread, the latest of the campaign."""
+    page = situation.build(db)
+    return render(
+        request,
+        "here/situation.html",
+        {
+            "page": page,
+            "since": since_label(page.now.since),
+            "importances": threads.IMPORTANCE_CHOICES,
+            "state_labels": threads.STATE_LABELS,
+        },
+    )
+
+
+@dm_router.post("/situation/etapes/{step_id}")
+def settle_step(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    step_id: int,
+    quoi: Short,
+    importance: Short = "mineur",
+    retour: Annotated[str, Form(max_length=300)] = "",
+) -> Response:
+    """The DM's answer to a thread step: `quoi` = file | happened | skip | reopen (else 400);
+    unknown step 404. Nothing is filed without this tap."""
+    step = db.get(WorldThreadStep, step_id)
+    if step is None:
+        raise HTTPException(status_code=404)
+    if quoi not in threads.SETTLE_ACTIONS:
+        raise HTTPException(status_code=400)
+    back = _back(retour, SITUATION)
+    try:
+        threads.settle(db, step, quoi, importance)
+    except threads.ThreadError as exc:
+        # Refused before anything changed (no rollback: it would expire the page's user).
+        flash(request, THREAD_ERROR_MESSAGES.get(exc.code, "Not possible."), "error")
+        return RedirectResponse(back, status_code=303)
+    done = {
+        "file": "Filed in the chronology, hidden from the players.",
+        "happened": "Marked as happened.",
+        "skip": "Dismissed.",
+        "reopen": "Reopened: the step is waiting again.",
+    }
+    flash(request, f"« {step.thread.name} »: {done[quoi]}", "success")
+    return RedirectResponse(back, status_code=303)
 
 
 @pass_context

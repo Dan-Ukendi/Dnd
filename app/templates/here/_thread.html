@@ -1,0 +1,69 @@
+{# One thread card (`threads.ThreadView`), DM only: kind, links, the DM's status line « as of
+   Episode N », progress, next step, then every step in a CLOSED fold `#fil-<key>` with the
+   DM's answers. `retour` = the page to come back to. #}
+{% macro step_answer(step, how, words, retour, quiet=False) -%}
+<form method="post" action="/mj/situation/etapes/{{ step.id }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="quoi" value="{{ how }}">
+  <input type="hidden" name="retour" value="{{ retour }}">
+  <button type="submit" class="btn btn--compact{% if quiet %} btn--quiet{% endif %}">{{ words }}</button>
+</form>
+{%- endmacro %}
+
+{% macro thread_card(card, retour, state_labels, latest_episode=none) -%}
+{% set thread = card.thread %}
+<article class="thread-card" aria-labelledby="fil-title-{{ thread.key }}">
+  <header class="thread-card__head">
+    <h3 class="thread-card__name" id="fil-title-{{ thread.key }}">{{ thread.name }}</h3>
+    <span class="pill pill--muted">{{ card.kind_label }}</span>
+    {% if card.due_ids %}<span class="pill pill--warn">Came Due</span>{% endif %}
+  </header>
+  {% if thread.organisation or thread.place %}
+  <p class="thread-card__links">
+    {% if thread.organisation %}<a href="/mj/organisations/{{ thread.organisation.key }}">{{ thread.organisation.name }}</a>{% endif %}
+    {% if thread.organisation and thread.place %} · {% endif %}
+    {% if thread.place %}<a href="/mj/lieux/{{ thread.place.key }}">{{ thread.place.name }}</a>{% endif %}
+  </p>
+  {% endif %}
+  {% if thread.status %}
+  <p class="thread-card__status">{{ thread.status }}{% if thread.as_of_episode %} <span class="thread-card__asof{% if latest_episode and thread.as_of_episode < latest_episode %} thread-card__asof--stale{% endif %}">as of Episode {{ thread.as_of_episode }}</span>{% endif %}</p>
+  {% else %}
+  <p class="thread-card__status muted">No status line written yet.</p>
+  {% endif %}
+  {% if card.progress %}<p class="thread-card__progress">{{ card.progress }}</p>{% endif %}
+  {% if card.next_step %}
+  <p class="thread-card__next"><span class="thread-card__label">Next step</span> {{ card.next_step.text }} <span class="thread-card__when">{{ card.next_due }}</span></p>
+  {% elif thread.steps %}
+  <p class="thread-card__next muted">Every step is answered.</p>
+  {% endif %}
+  {% if thread.steps %}
+  <details class="place-card place-fold thread-card__steps" id="fil-{{ thread.key }}">
+    <summary>{{ card.fold_label }}</summary>
+    <ol class="thread-steps">
+      {% for step in thread.steps %}
+      <li class="thread-steps__row thread-steps__row--{{ step.state }}">
+        <p class="thread-steps__text">{{ step.text }}</p>
+        <p class="thread-steps__meta">
+          <span class="pill {{ 'pill--ok' if step.state == 'happened' else 'pill--muted' }}">{{ state_labels[step.state] }}</span>
+          {% if step.due_day %}<span>Due Day {{ step.due_day }} · {{ step.due_part | capitalize }}</span>{% else %}<span>No date: you tick it</span>{% endif %}
+          {% if step.id in card.due_ids %}<span class="pill pill--warn">Came Due</span>{% endif %}
+          {% if step.event_id %}<a href="/mj/chronologie/evenements/{{ step.event_id }}">In the chronology</a>{% endif %}
+        </p>
+        <div class="thread-steps__answers">
+          {% if step.state == "waiting" %}
+          {{ step_answer(step, "happened", "It Happened", retour) }}
+          {{ step_answer(step, "skip", "Dismiss", retour, True) }}
+          {% else %}
+          {{ step_answer(step, "reopen", "Reopen", retour, True) }}
+          {% endif %}
+          {% if step.state != "skipped" and not step.event_id %}
+          {{ step_answer(step, "file", "File in the Chronology", retour) }}
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </details>
+  {% endif %}
+</article>
+{%- endmacro %}

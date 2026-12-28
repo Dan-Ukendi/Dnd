@@ -392,13 +392,29 @@ def _step_travel(db: Session, files: list[Path]) -> list[ImportLine]:
         raise _StepError(str(exc)) from exc
 
 
+def _step_threads(db: Session, files: list[Path]) -> list[ImportLine]:
+    """Threads and clocks (`source/threads`); the `*.template.toml` file is skipped here."""
+    from app.services.here.thread_import import (
+        ThreadFileError,
+        import_threads,
+        load_thread_file,
+        thread_files,
+    )
+
+    try:
+        documents = [load_thread_file(path) for path in thread_files(files)]
+        return import_threads(db, documents, dry_run=False) if documents else []
+    except ThreadFileError as exc:
+        raise _StepError(str(exc)) from exc
+
+
 def _step_dossiers(db: Session, files: list[Path]) -> list[ImportLine]:
     return _import_dossier_files(db, files, replace_relations=False, replace_events=False)
 
 
 # THE order of `import-all`: each step reads what the previous ones wrote. Structures first (places,
 # NPCs, organisations), then what points at them; dossiers (optional) come before the episodes,
-# whose quotes are checked against the characters' journals.
+# whose quotes are checked against the characters' journals. Threads last (nothing reads them).
 IMPORT_ALL_STEPS: tuple[_Step, ...] = (
     _Step("structures", ("structures", "npcs"), _step_structures),
     _Step("scenes", ("scenes",), _step_scenes),
@@ -410,6 +426,7 @@ IMPORT_ALL_STEPS: tuple[_Step, ...] = (
     _Step("travel", ("rules/travel",), _step_travel),
     _Step("dossiers", ("dossiers",), _step_dossiers, default=False),
     _Step("episodes", ("episodes",), _step_episodes),
+    _Step("threads", ("threads",), _step_threads),
 )
 
 
@@ -676,6 +693,33 @@ def cmd_import_groups(args: argparse.Namespace) -> int:
         with get_session_factory()() as db:
             status = _print_report(import_groups(db, documents, dry_run=args.dry_run))
     except GroupFileError as exc:
+        logger.error("%s", exc)
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
+def cmd_import_threads(args: argparse.Namespace) -> int:
+    """The DM's threads and clocks (`source/threads`, never a `*.template.toml`)."""
+    from app.services.here.thread_import import (
+        ThreadFileError,
+        import_threads,
+        load_thread_file,
+        thread_files,
+    )
+
+    files = thread_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error(
+            "No .toml thread file found in %s (templates are skipped)", ", ".join(args.paths)
+        )
+        return 1
+    try:
+        documents = [load_thread_file(path) for path in files]
+        with get_session_factory()() as db:
+            status = _print_report(import_threads(db, documents, dry_run=args.dry_run))
+    except ThreadFileError as exc:
         logger.error("%s", exc)
         return 1
     if args.dry_run:
@@ -955,9 +999,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     travel.set_defaults(handler=cmd_import_travel)
+
+    threads = commands.add_parser(
+        "import-threads",
+        help="Import the DM's threads and clocks for State of Play (TOML, source/threads)",
+    )
+    threads.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    threads.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    threads.set_defaults(handler=cmd_import_threads)
     import_all = commands.add_parser(
         "import-all",
-        help="Import structures, scenes, lore, groups, maps, shops and episodes (and with "
+        help="Import structures, scenes, lore, groups, maps, obstacles, shops, travel, episodes "
+        "and threads (and with "
         "--with dossiers the dossiers) in one all-or-nothing run; monsters, media, "
         "characters, tier pictures and battle maps are NOT part of it",
     )

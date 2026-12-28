@@ -3,6 +3,8 @@
 {% from "scenes/_macros.html" import desk_head, place_strip %}
 {% from "battle/_map_macros.html" import stock_list with context %}
 {% import "shop/_cards.html" as s with context %}
+{% from "here/_due.html" import due_list %}
+{% from "here/_thread.html" import thread_card %}
 {% block title %}Here{% endblock %}
 {% block main_attrs %}data-desk{% endblock %}
 
@@ -40,6 +42,9 @@
 
 {% block content %}
 {{ desk_head("Here", (page.label ~ (" · " ~ since if since else "")) if page.place else "Choose where the party is", [("Home", "/mj")]) }}
+<p class="here-links here-to-situation"><a class="btn btn--small btn--primary" href="/mj/situation">{{ ui("scroll") }}State of Play</a>{% if page.came_due %} <span class="pill pill--warn">{{ page.came_due | length }} came due</span>{% endif %}</p>
+
+{% if page.came_due %}{{ due_list(page.came_due, "/mj/ici", importances) }}{% endif %}
 
 <section class="here-top" aria-label="Where and when">
   <div class="here-clock">
@@ -257,6 +262,15 @@
     </ol>
   </details>
   {% endif %}
+</section>
+{% endif %}
+
+{% if page.threads_here %}
+<section class="here-card" aria-labelledby="here-threads-title">
+  <h2 class="here-card__title" id="here-threads-title">Threads Here</h2>
+  <div class="thread-cards">
+    {% for card in page.threads_here %}{{ thread_card(card, "/mj/ici", state_labels) }}{% endfor %}
+  </div>
 </section>
 {% endif %}
 {% endblock %}

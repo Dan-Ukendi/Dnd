@@ -92,6 +92,7 @@ the image service.
 | `import-shops` * | shop catalogues |
 | `import-dossiers` * | dossiers of the played characters (only with `--with dossiers`) |
 | `import-episodes` * | episodes and their scenes |
+| `import-threads` * | the DM's threads and clocks for State of Play (`source/threads`; templates skipped) |
 | `import-monsters` | Monster Manual stat blocks |
 | `import-rules` | rules database: classes and their tables, subclasses, spells, feats, options (`source/rules/data`, then `source/rules/homebrew`) |
 | `import-media`, `import-characters` | portraits, maps, sheets, first accounts (`media-manifest.toml`) |

@@ -1,0 +1,43 @@
+{# One step that came due (`threads.DueStep`), on State of Play and on the Here page (DM only).
+   The DM answers it: File in the Chronology (a hidden event), It Happened, Dismiss. Nothing is
+   filed without this tap. `retour` = the page to come back to. #}
+{% macro due_row(item, retour, importances) -%}
+<li class="thread-due">
+  <p class="thread-due__head"><a href="/mj/situation#fil-{{ item.thread.key }}">{{ item.thread.name }}</a> <span class="thread-due__when">came due {{ item.due_label }}</span></p>
+  <p class="thread-due__text">{{ item.step.text }}</p>
+  <div class="thread-due__answers">
+    <form class="here-inline" method="post" action="/mj/situation/etapes/{{ item.step.id }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="quoi" value="file">
+      <input type="hidden" name="retour" value="{{ retour }}">
+      <label>Importance
+        <select name="importance">
+          {% for value, words in importances %}<option value="{{ value }}">{{ words }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="btn btn--small btn--primary">File in the Chronology</button>
+    </form>
+    {% for how, words in (("happened", "It Happened"), ("skip", "Dismiss")) %}
+    <form method="post" action="/mj/situation/etapes/{{ item.step.id }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="quoi" value="{{ how }}">
+      <input type="hidden" name="retour" value="{{ retour }}">
+      <button type="submit" class="btn btn--small{% if how == 'skip' %} btn--quiet{% endif %}">{{ words }}</button>
+    </form>
+    {% endfor %}
+  </div>
+</li>
+{%- endmacro %}
+
+{% macro due_list(items, retour, importances) -%}
+<section class="here-card thread-due-card" aria-labelledby="came-due-title">
+  <h2 class="here-card__title" id="came-due-title">Came Due</h2>
+  {% if items %}
+  <ul class="thread-due__list">
+    {% for item in items %}{{ due_row(item, retour, importances) }}{% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">Nothing came due: no dated step of a thread is past the clock.</p>
+  {% endif %}
+</section>
+{%- endmacro %}

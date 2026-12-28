@@ -36,6 +36,8 @@ from app.models import (
     Role,
     Shop,
     TokenIcon,
+    WorldThread,
+    WorldThreadStep,
 )
 from app.services.battle import battle_monsters
 from app.services.characters.dossiers import import_dossier
@@ -69,8 +71,9 @@ class Page:
 
 
 PAGES: list[Page] = [
-    # Here and Now
+    # Here and Now; State of Play (a thread with steps: its steps fold is closed)
     Page("/mj/ici"),
+    Page("/mj/situation"),
     # Scene Images
     Page("/mj/scenes"),
     Page("/mj/scenes?haut=1"),
@@ -189,6 +192,14 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
     import_dossier(db, copy.deepcopy(LILITH))  # spell sub-groups on /joueur/actions
     scene = _done(db, world["hall"])
     present.move_to(db, world["hall"])  # the party is here: « Current place », /mj/ici
+    thread = WorldThread(
+        key="test-plan", name="Test Plan", kind="faction", place_id=world["city"].id
+    )
+    thread.steps = [
+        WorldThreadStep(position=1, text="It comes due.", due_day=1, due_part="dawn"),
+        WorldThreadStep(position=2, text="Counted."),
+    ]
+    db.add(thread)  # State of Play and Here: a came-due row, a thread card, its closed fold
     scene.caption = "Three days later"
     scene.characters = [
         {"id": lilith.id, "name": lilith.name, "state": ["wounded"], "note": "limping"}

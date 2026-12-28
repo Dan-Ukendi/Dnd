@@ -3021,3 +3021,101 @@ class PartyFootprint(Base):
     arrived_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now(), index=True
     )
+
+
+# --- Here and Now: threads and clocks (0072, `app/services/here/threads.py`) ----------------------
+
+# What a thread is (labels in `threads.KIND_LABELS`): a faction's plan, a deadline, a festival or a
+# plot thread. A clock is a thread with steps; a thread may be a status line alone.
+THREAD_KINDS = ("faction", "deadline", "festival", "thread")
+# The DM's answer to a step (the only thing stored about it): « came due » is never stored, it is
+# computed at render time from the campaign clock.
+THREAD_STEP_STATES = ("waiting", "happened", "skipped")
+
+
+class WorldThread(Base):
+    """A background plot the DM keeps in view on State of Play (0072). Imported only
+    (`import-threads`, `source/threads/*.toml`); DM only for good: no visibility column."""
+
+    __tablename__ = "world_threads"
+    __table_args__ = (
+        CheckConstraint(f"kind IN ({_in(THREAD_KINDS)})", name="ck_world_threads_kind"),
+        CheckConstraint(
+            "as_of_episode IS NULL OR as_of_episode >= 1", name="ck_world_threads_as_of_episode"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(12))
+    # The DM's status line and the episode it was written for (« as of Episode 2 »).
+    status: Mapped[str] = mapped_column(Text, default="", server_default="")
+    as_of_episode: Mapped[int | None] = mapped_column(Integer)
+    organisation_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "organisations.id", ondelete="SET NULL", name="fk_world_threads_organisation_id"
+        ),
+        index=True,
+    )
+    place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL", name="fk_world_threads_place_id"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    source_file: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
+    )
+
+    organisation: Mapped[Organisation | None] = relationship()
+    place: Mapped[Place | None] = relationship()
+    steps: Mapped[list["WorldThreadStep"]] = relationship(
+        back_populates="thread",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="WorldThreadStep.position",
+    )
+
+
+class WorldThreadStep(Base):
+    """One step of a thread (0072): its text is the DM's (required: a step with no text cannot
+    exist, so it can never fire). A dated step comes due when the clock reaches `due_day` /
+    `due_part`; an undated one is counted, the DM ticks it. `state`, `settled_at` and `event_id`
+    are the DM's answer, kept by every re-import."""
+
+    __tablename__ = "world_thread_steps"
+    __table_args__ = (
+        UniqueConstraint("thread_id", "position", name="uq_world_thread_steps_thread_id_position"),
+        CheckConstraint(
+            "(due_day IS NULL) = (due_part IS NULL) AND (due_day IS NULL OR due_day >= 1)",
+            name="ck_world_thread_steps_due",
+        ),
+        CheckConstraint(
+            f"due_part IS NULL OR due_part IN ({_in(DAY_PARTS)})",
+            name="ck_world_thread_steps_due_part",
+        ),
+        CheckConstraint(
+            f"state IN ({_in(THREAD_STEP_STATES)})", name="ck_world_thread_steps_state"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    thread_id: Mapped[int] = mapped_column(
+        ForeignKey("world_threads.id", ondelete="CASCADE", name="fk_world_thread_steps_thread_id"),
+        index=True,
+    )
+    position: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    due_day: Mapped[int | None] = mapped_column(Integer)
+    due_part: Mapped[str | None] = mapped_column(String(10))
+    state: Mapped[str] = mapped_column(String(10), default="waiting", server_default="waiting")
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The chronology event this step was filed as (`CLK-<id>`); the event outlives the step.
+    event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("timeline_events.id", ondelete="SET NULL", name="fk_world_thread_steps_event_id")
+    )
+
+    thread: Mapped[WorldThread] = relationship(back_populates="steps")

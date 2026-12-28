@@ -1,10 +1,15 @@
-{# Dashboard: where and when the party is (`here_page.summary`), one tap to the Here page. #}
+{# Dashboard: where and when the party is and how many thread steps came due
+   (`here_page.summary`), one tap to the Here page or to State of Play. #}
 {% from "components/icons.html" import ui %}
 <section class="panel here-block reveal" aria-labelledby="here-block-title">
   <div class="here-block__text">
     <h2 class="panel__title here-block__title" id="here-block-title">Here</h2>
     <p class="here-block__where">{% if here.place %}<strong>{{ here.label }}</strong>{% if here_since %} <span class="muted">{{ here_since }}</span>{% endif %}{% else %}<span class="muted">No place set for the party yet.</span>{% endif %}</p>
     <p class="here-block__when">{{ ui("hourglass") }}{{ here.moment.label }}{% if here.episode %} · Episode {{ here.episode }} in play{% endif %}</p>
+    {% if here.came_due %}<p class="here-block__due"><a href="/mj/situation">{{ here.came_due }} {{ "thing" if here.came_due == 1 else "things" }} came due</a></p>{% endif %}
   </div>
-  <a class="btn btn--primary" href="/mj/ici">{{ ui("compass") }}Here</a>
+  <div class="here-block__buttons">
+    <a class="btn btn--primary" href="/mj/ici">{{ ui("compass") }}Here</a>
+    <a class="btn btn--primary" href="/mj/situation">{{ ui("scroll") }}State of Play</a>
+  </div>
 </section>

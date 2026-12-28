@@ -173,6 +173,7 @@ def test_step_order_is_written_once() -> None:
         "travel",
         "dossiers",
         "episodes",
+        "threads",
     ]
 
 

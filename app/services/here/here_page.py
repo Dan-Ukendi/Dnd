@@ -23,7 +23,7 @@ from app.models import (
 from app.services import shops
 from app.services.battle import battle_maps
 from app.services.battle.battle_maps import StockMap
-from app.services.here import present
+from app.services.here import present, threads
 from app.services.here.present import Moment
 from app.services.maps import place_maps
 from app.services.scenes import scene_images
@@ -75,6 +75,10 @@ class HerePage:
     footprints: list["FootprintRow"] = field(default_factory=list)
     show_players: bool = False
     player_line: present.PlayerLine | None = None
+    # Stage 4: the steps that came due (first on the page) and the threads tied to the place or
+    # an ancestor (last).
+    came_due: list[threads.DueStep] = field(default_factory=list)
+    threads_here: list[threads.ThreadView] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -178,8 +182,13 @@ def build(db: Session) -> HerePage:
     row = present.read(db)
     place = db.get(Place, row.place_id) if row.place_id is not None else None
     newest = db.scalar(select(func.max(Episode.number)))
+    moment = present.moment_of(row)
     common = {
-        "moment": present.moment_of(row),
+        "moment": moment,
+        "came_due": threads.came_due(db, moment),
+        "threads_here": [
+            threads.view(thread, moment) for thread in threads.threads_here(db, place)
+        ],
         "since": row.place_set_at if place is not None else None,
         "episode": row.episode,
         "proposed_episode": (newest or 0) + 1,
@@ -237,6 +246,7 @@ class HereSummary:
     moment: Moment
     since: datetime | None
     episode: int | None
+    came_due: int = 0  # how many thread steps came due (stage 4)
 
 
 def summary(db: Session) -> HereSummary:
@@ -248,4 +258,5 @@ def summary(db: Session) -> HereSummary:
         present.moment_of(row),
         row.place_set_at if place is not None else None,
         row.episode,
+        threads.came_due_count(db),
     )
