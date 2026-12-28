@@ -10,15 +10,19 @@
 {% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}
 {%- endmacro %}
 
+{% macro here_pill(key) -%}
+{% if map.is_here(key) %} <span class="pill pill--ok">{{ map.here_label }}</span>{% elif map.is_visited(key) %} <span class="pill pill--muted">Visited</span>{% endif %}
+{%- endmacro %}
+
 {% macro spot_line(spot) -%}
-{{ link_or_text(spot.href, spot.label) }}{% if not map.player %}{% if spot.people %}<span class="citymap-place__people"> · {{ spot.people | join(", ") }}</span>{% endif %}{% if not spot.stated %} <span class="pill pill--muted">Position not stated in the lore</span>{% endif %}{% if spot.secret %} <span class="pill pill--warn">Secret</span>{% endif %}{% endif %}
+{{ link_or_text(spot.href, spot.label) }}{{ here_pill(spot.key) }}{% if not map.player %}{% if spot.people %}<span class="citymap-place__people"> · {{ spot.people | join(", ") }}</span>{% endif %}{% if not spot.stated %} <span class="pill pill--muted">Position not stated in the lore</span>{% endif %}{% if spot.secret %} <span class="pill pill--warn">Secret</span>{% endif %}{% endif %}
 {%- if spot.inner %}<ul class="citymap-sub citymap-sub--inner">{% for text in spot.inner %}<li>{{ text }}</li>{% endfor %}</ul>{% endif %}
 {%- endmacro %}
 
 {% macro spot_shape(spot) -%}
-{% set cls = "citymap-inset__spot" ~ (" citymap-inset__spot--text" if spot.is_text else "") ~ (" citymap-inset__spot--suggested" if not spot.stated else "") ~ (" citymap-inset__spot--secret" if spot.secret else "") %}
+{% set cls = "citymap-inset__spot" ~ (" citymap-inset__spot--here" if map.is_here(spot.key) else "") ~ (" citymap-inset__spot--visited" if map.is_visited(spot.key) else "") ~ (" citymap-inset__spot--text" if spot.is_text else "") ~ (" citymap-inset__spot--suggested" if not spot.stated else "") ~ (" citymap-inset__spot--secret" if spot.secret else "") %}
 {% if spot.href %}<a class="{{ cls }}" href="{{ spot.href }}">{% else %}<g class="{{ cls }} citymap__node--plain">{% endif %}
-  <title>{{ spot.tooltip }}</title>
+  <title>{{ spot.tooltip }}{% if map.is_here(spot.key) %} · {{ map.here_label }}{% elif map.is_visited(spot.key) %} · Visited{% endif %}</title>
   {% if spot.is_text %}<rect x="{{ spot.x - 4 }}" y="{{ spot.y - 4 }}" width="8" height="8"></rect>{% else %}<circle cx="{{ spot.x }}" cy="{{ spot.y }}" r="5"></circle>{% endif %}
   <text x="{{ spot.text_x }}" y="{{ spot.text_y }}" text-anchor="{{ spot.anchor }}">{{ spot.label }}</text>
 {% if spot.href %}</a>{% else %}</g>{% endif %}
@@ -40,7 +44,7 @@
 {% macro node_item(node) -%}
 <li class="citymap-place{% if not node.stated %} citymap-place--suggested{% endif %}{% if node.secret %} citymap-place--secret{% endif %}" data-citymap-place="{{ node.key }}">
   <div class="citymap-place__head">
-    {% if node.href %}<a class="citymap-place__name" href="{{ node.href }}">{{ node.name }}</a>{% else %}<span class="citymap-place__name">{{ node.name }}</span>{% endif %}
+    {% if node.href %}<a class="citymap-place__name" href="{{ node.href }}">{{ node.name }}</a>{% else %}<span class="citymap-place__name">{{ node.name }}</span>{% endif %}{{ here_pill(node.key) }}
     {% if not map.player %}
     <span class="pill">{{ node.kind_label }}</span>
     {% if not node.stated %}<span class="pill pill--muted">Position not stated in the lore</span>{% endif %}
@@ -222,9 +226,10 @@
 
         <g class="citymap__nodes">
           {% for node in map.nodes %}
-          {% set cls = "citymap__node" ~ (" citymap__node--suggested" if not node.stated else "") ~ (" citymap__node--secret" if node.secret else "") %}
+          {% set cls = "citymap__node" ~ (" citymap__node--here" if map.is_here(node.key) else "") ~ (" citymap__node--visited" if map.is_visited(node.key) else "") ~ (" citymap__node--suggested" if not node.stated else "") ~ (" citymap__node--secret" if node.secret else "") %}
           {% if node.href %}<a class="{{ cls }}" href="{{ node.href }}" data-citymap-node="{{ node.key }}">{% else %}<g class="{{ cls }} citymap__node--plain" data-citymap-node="{{ node.key }}">{% endif %}
-            <title>{{ node.tooltip }}</title>
+            <title>{{ node.tooltip }}{% if map.is_here(node.key) %} · {{ map.here_label }}{% elif map.is_visited(node.key) %} · Visited{% endif %}</title>
+            {% if map.is_here(node.key) %}<circle class="citymap__here-ring" cx="{{ node.x }}" cy="{{ node.y }}" r="13"></circle>{% endif %}
             <circle cx="{{ node.x }}" cy="{{ node.y }}" r="6"></circle>
             <text x="{{ node.label_x }}" y="{{ node.label_y }}" text-anchor="{{ node.anchor }}">{{ node.label }}</text>
           {% if node.href %}</a>{% else %}</g>{% endif %}
@@ -240,6 +245,8 @@
         <li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="citymap-legend__stated" cx="20" cy="8" r="5"></circle></svg>Place, position stated in the lore</li>
         {% if map.has_suggested %}<li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="citymap-legend__suggested" cx="20" cy="8" r="5"></circle></svg>Position not stated in the lore (invented; hover for why)</li>{% endif %}
         {% endif %}
+        {% if map.here_key %}<li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="citymap-legend__here" cx="20" cy="8" r="6"></circle></svg>{{ map.here_label }}</li>{% endif %}
+        {% if map.any_visited %}<li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="citymap-legend__visited" cx="20" cy="8" r="5"></circle></svg>Visited</li>{% endif %}
         {% for kind, label in map.legend_links %}
         <li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><path class="citymap__link citymap__link--{{ kind }}" d="{% if kind == 'ladder' %}M2 8 L8 3 L14 13 L20 3 L26 13 L32 3 L38 8{% else %}M2 8 L38 8{% endif %}"></path></svg>{{ label }}</li>
         {% endfor %}

@@ -30,6 +30,14 @@
 {% endif %}
 {%- endmacro %}
 
+{% macro footprint_row(step) -%}
+<li class="here-steps__row">
+  <span class="here-steps__when">{{ step.moment }}{% if step.episode %} · Episode {{ step.episode }}{% endif %}</span>
+  {% if step.href %}<a href="{{ step.href }}">{{ step.name }}</a>{% else %}<span>{{ step.name }}</span>{% endif %}
+  {% if step.source %}<span class="here-people__detail">{{ step.source }}</span>{% endif %}
+</li>
+{%- endmacro %}
+
 {% block content %}
 {{ desk_head("Here", (page.label ~ (" · " ~ since if since else "")) if page.place else "Choose where the party is", [("Home", "/mj")]) }}
 
@@ -102,6 +110,26 @@
     </form>
     {% endif %}
   </div>
+</section>
+
+<section class="here-card here-players" aria-labelledby="here-players-title">
+  <h2 class="here-card__title" id="here-players-title">What the Players See</h2>
+  {% if page.show_players %}
+  <p class="here-players__state"><span class="pill pill--ok">Shown to the players</span> Phones and the idle TV read: <strong>{{ page.player_line.text if page.player_line else "" }}</strong></p>
+  <form method="post" action="/mj/ici/joueurs">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="valeur" value="0">
+    <button type="submit" class="btn btn--small">Hide the Time and Place</button>
+  </form>
+  {% else %}
+  <p class="here-players__state"><span class="pill pill--muted">Hidden from the players</span> Their phones and the TV show nothing of the present.</p>
+  <form method="post" action="/mj/ici/joueurs" data-confirm="Show the time and place to the players, on their phones and on the idle TV? They see a place only once you reveal it and every place above it.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="valeur" value="1">
+    <button type="submit" class="btn btn--small">Show the Time and Place to Players</button>
+  </form>
+  {% endif %}
+  <p class="here-card__sub">Players see the time, and a place only once you reveal it and every place above it. Their maps then mark where the party is and the places it visited, among the places their map already shows.</p>
 </section>
 
 {% if page.place %}
@@ -213,5 +241,22 @@
     <p class="here-links"><a href="/mj/rencontres">All encounters</a></p>
   </section>
 </div>
+{% endif %}
+
+{% if page.footprints %}
+<section class="here-card here-steps" aria-labelledby="here-footprints-title">
+  <h2 class="here-card__title" id="here-footprints-title">Footprints</h2>
+  <ol class="here-steps__list">
+    {% for step in page.footprints[:5] %}{{ footprint_row(step) }}{% endfor %}
+  </ol>
+  {% if page.footprints | length > 5 %}
+  <details class="here-fold" id="here-footprints-older">
+    <summary>Older Footprints · {{ page.footprints | length - 5 }} {{ "place" if page.footprints | length == 6 else "places" }}</summary>
+    <ol class="here-steps__list">
+      {% for step in page.footprints[5:] %}{{ footprint_row(step) }}{% endfor %}
+    </ol>
+  </details>
+  {% endif %}
+</section>
 {% endif %}
 {% endblock %}

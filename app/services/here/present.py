@@ -14,6 +14,7 @@ While a journey is linked (`campaign_present.journey_id`), Travel drives the clo
 ABSOLUTELY from the journey after every travel action, undo included (`follow_journey`).
 """
 
+import hashlib
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -411,3 +412,120 @@ def followed_journey(db: Session) -> Journey | None:
     """The journey the clock follows now (reads only)."""
     journey_id = db.scalar(select(CampaignPresent.journey_id).where(CampaignPresent.id == 1))
     return db.get(Journey, journey_id) if journey_id is not None else None
+
+
+# --- What the players (phones, idle TV) and the player maps may see -----------------------------
+
+
+def set_show_players(db: Session, on: bool) -> None:
+    """The DM switch « Show the time and place to players » (OFF by default)."""
+    get(db).show_players = on
+    db.commit()
+
+
+def players_see(db: Session) -> bool:
+    """True when the DM switch is on (reads only, never creates the row)."""
+    return bool(db.scalar(select(CampaignPresent.show_players).where(CampaignPresent.id == 1)))
+
+
+@dataclass(frozen=True)
+class PlayerLine:
+    """The one line players and the idle TV get: « Dusk, Day 14 · Place » or « Dusk, Day 14 »."""
+
+    moment: str  # « Dusk, Day 14 »
+    place: str  # the name of a place every player may see; '' = time only
+
+    @property
+    def text(self) -> str:
+        return f"{self.moment} · {self.place}" if self.place else self.moment
+
+    @property
+    def digest(self) -> str:
+        """A short digest of the text (the TV key: one swap per real change)."""
+        return hashlib.sha256(self.text.encode("utf-8")).hexdigest()[:10]
+
+
+def _chain(db: Session, place: Place | None) -> list[Place]:
+    """The place, then its ancestors, nearest first (a loop in the data stops the walk)."""
+    out: list[Place] = []
+    seen: set[int] = set()
+    while place is not None and place.id not in seen:
+        seen.add(place.id)
+        out.append(place)
+        place = db.get(Place, place.parent_id) if place.parent_id is not None else None
+    return out
+
+
+def player_line(db: Session) -> PlayerLine | None:
+    """THE owner of what a player (and the idle TV) learns of the present. None while the DM
+    switch is off. The place is the first of [present place, its ancestors nearest first] that
+    `_World.place_visible` lets a non-DM viewer see (it reads only `Place.visibility` up the
+    chain, so the answer is the same for every player and for the TV); with none, time only.
+    Never `Place.location`, `gm_notes`, a description, a hidden name, a suggestion or a source.
+    Reads only."""
+    row = db.get(CampaignPresent, 1)
+    if row is None or not row.show_players:
+        return None
+    moment = moment_of(row)
+    label = ""
+    place = db.get(Place, row.place_id) if row.place_id is not None else None
+    if place is not None:
+        from app.services.places.structures import Viewer, _World  # heavy: only when on
+        from app.worldanvil.bbcode import RenderContext
+
+        world = _World(
+            db,
+            Viewer(dm=False),
+            RenderContext(
+                resolve_article=lambda _wa_id: None,
+                resolve_article_url=lambda _url: None,
+                resolve_image=lambda _id: None,
+                player_mode=True,
+            ),
+        )
+        visible = next((p for p in _chain(db, place) if world.place_visible(p)), None)
+        label = visible.name if visible is not None else ""
+    return PlayerLine(moment=f"{moment.part_label}, Day {moment.day}", place=label)
+
+
+@dataclass(frozen=True)
+class MapMarks:
+    """The « You are here » pin and the « Visited » marks of a map, among the markers shown."""
+
+    here_key: str = ""
+    visited: frozenset[str] = frozenset()
+
+
+def map_marks(db: Session, keys: set[str], *, dm: bool) -> MapMarks:
+    """`keys` = the place keys of the markers ALREADY shown to that viewer (the map's own
+    allow-list stays the owner of what is drawn: this only marks some of them). `here_key` =
+    the first of [present place, its ancestors] whose key is in `keys`; `visited` = the keys
+    in `keys` of every footprint's place and its ancestors. For a non-DM viewer: nothing while
+    the DM switch is off. Reads only."""
+    if not keys:
+        return MapMarks()
+    row = db.get(CampaignPresent, 1)
+    if row is None or (not dm and not row.show_players):
+        return MapMarks()
+    places = {
+        pid: (key, parent)
+        for pid, key, parent in db.execute(select(Place.id, Place.key, Place.parent_id))
+    }
+
+    def chain(place_id: int | None) -> list[str]:
+        out: list[str] = []
+        seen: set[int] = set()
+        while place_id is not None and place_id in places and place_id not in seen:
+            seen.add(place_id)
+            key, parent = places[place_id]
+            out.append(key)
+            place_id = parent
+        return out
+
+    here_key = next((key for key in chain(row.place_id) if key in keys), "")
+    visited: set[str] = set()
+    for place_id in set(
+        db.scalars(select(PartyFootprint.place_id).where(PartyFootprint.place_id.is_not(None)))
+    ):
+        visited.update(key for key in chain(place_id) if key in keys)
+    return MapMarks(here_key=here_key, visited=frozenset(visited))

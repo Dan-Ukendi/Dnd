@@ -44,6 +44,7 @@ from app.models import (
     TierMapImage,
     utcnow,
 )
+from app.services.here import present
 from app.services.maps import place_maps, tier_fabric
 from app.services.maps.map_import import FORBIDDEN_PUBLIC, NAME_RE
 from app.services.places.structures import Viewer
@@ -1505,6 +1506,11 @@ class TierPage:
     dm_missing: bool = False
     # The place key a place page asked to point at (`?lieu=`): that marker is ringed and named.
     focus: str = ""
+    # Here and Now (`present.map_marks`, over the markers shown): the marker of the party's place
+    # (« You are here » / « The party is here ») and the markers of the places it visited.
+    here_key: str = ""
+    visited: frozenset[str] = frozenset()
+    here_label: str = ""
     _places: dict[str, dict[str, LabelPlace]] = field(default_factory=dict, repr=False)
 
     def label_place(self, marker: MarkerView) -> LabelPlace:
@@ -1537,6 +1543,20 @@ class TierPage:
     @property
     def dots(self) -> list[MarkerView]:
         return [m for m in self.markers if not m.important]
+
+    @property
+    def here_marker(self) -> MarkerView | None:
+        """The marker of the party's place (drawn on top), when it is one of the markers shown."""
+        if not self.here_key:
+            return None
+        return next((m for m in self.markers if m.key == self.here_key), None)
+
+    def is_visited(self, marker: MarkerView) -> bool:
+        return bool(marker.key) and marker.key in self.visited
+
+    @property
+    def any_visited(self) -> bool:
+        return any(self.is_visited(m) for m in self.markers)
 
     @property
     def focus_marker(self) -> MarkerView | None:
@@ -1676,6 +1696,11 @@ def tier_page(
         following=neighbour((index or 0) + 1) if index is not None else None,
         focus=focus if focus and any(m.key == focus for m in marks) else "",
     )
+    # The pins follow the viewer of the MARKERS (the DM's player preview reads like a player).
+    marks_of = present.map_marks(db, {m.key for m in marks if m.key}, dm=marker_viewer.dm)
+    page.here_key = marks_of.here_key
+    page.visited = marks_of.visited
+    page.here_label = "The party is here" if marker_viewer.dm else "You are here"
     if not player:
         page.cards = version_cards(db, row, config)
         page.missing_count = len(missing(db, row))

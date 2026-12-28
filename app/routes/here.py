@@ -164,6 +164,34 @@ def here_suggestion_answer(
     return RedirectResponse(_back(retour), status_code=303)
 
 
+@dm_router.post("/ici/joueurs")
+def here_players(request: Request, db: DbSession, dm: CurrentDm, valeur: Short) -> Response:
+    """The switch « Show the time and place to players » (`valeur` 1 | 0, else 400)."""
+    if valeur not in ("1", "0"):
+        raise HTTPException(status_code=400)
+    present.set_show_players(db, valeur == "1")
+    if valeur == "1":
+        flash(request, "The players now see the time, and a place only once revealed.", "success")
+    else:
+        flash(request, "The players no longer see the time and place.", "success")
+    return RedirectResponse(HERE, status_code=303)
+
+
+@pass_context
+def player_here(context: Context) -> present.PlayerLine | None:
+    """The place / time line of a PLAYER page (None for the DM, a visitor, without a session,
+    or while the DM switch is off). Read at page load; never polled."""
+    request = context.get("request")
+    user = getattr(getattr(request, "state", None), "user", None)
+    db = getattr(getattr(request, "state", None), "db", None)
+    if user is None or db is None or user.is_dm:
+        return None
+    return present.player_line(db)
+
+
+templates.env.globals["player_here"] = player_here
+
+
 @pass_context
 def here_suggestion(context: Context) -> present.Suggestion | None:
     """The move waiting for « We Are Here / Not Now », for the DM only (None for a player, a

@@ -26,6 +26,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models import MAP_VISIBILITIES, Npc, Place, PlaceMap, Position, utcnow
+from app.services.here import present
 from app.services.places.structures import KIND_LABELS, Viewer, _World
 
 if TYPE_CHECKING:
@@ -331,10 +332,25 @@ class CityMap:
     plot_top: int = PLOT_TOP
     plot_bottom: int = PLOT_BOTTOM
     ring_size: int = RING_SIZE
+    # Here and Now (`present.map_marks`, over the nodes and spots shown): the party's place and
+    # the places it visited.
+    here_key: str = ""
+    visited: frozenset[str] = frozenset()
+    here_label: str = ""
 
     @property
     def given(self) -> bool:
         return self.visibility == "joueurs"
+
+    def is_here(self, key: str) -> bool:
+        return bool(key) and key == self.here_key
+
+    def is_visited(self, key: str) -> bool:
+        return bool(key) and key in self.visited and key != self.here_key
+
+    @property
+    def any_visited(self) -> bool:
+        return any(key != self.here_key for key in self.visited)
 
 
 # ----------------------------------------------------------------------------- rows
@@ -1095,7 +1111,12 @@ def build_map(
     journey = _journey(journey_data, places, links_of) if journey_data else None
     title = player_title(row, place) if player else row.title or f"City Map of {place.name}"
     count = len(nodes) + sum(len(n.spots) for n in nodes)
+    shown = {n.key for n in nodes} | {s.key for n in nodes for s in n.spots if s.key}
+    marks = present.map_marks(db, shown, dm=not player)
     return CityMap(
+        here_key=marks.here_key,
+        visited=marks.visited,
+        here_label="You are here" if player else "The party is here",
         place=place,
         title=title,
         crumbs=_crumbs(db, place, links_of),

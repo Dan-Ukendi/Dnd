@@ -12,7 +12,7 @@ import hashlib
 import io
 import logging
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Protocol, Self
 
@@ -1816,6 +1816,9 @@ class DisplayState:
     focus: tuple[int, int] | None
     scene: SceneImage | None  # the scene flagged « on display », whatever the mode
     place: PlaceScreen | None = None  # mode "place": a place's Display text on the TV
+    # Modes "idle" and "generic" only: the players' place / time line (`present.player_line`,
+    # '' while the DM switch is off). Its digest is part of `key`, so the TV swaps once per change.
+    here: str = ""
 
     @property
     def focus_text(self) -> str:
@@ -1859,12 +1862,17 @@ def display_state(db: Session) -> DisplayState:
             return state("reel", key, [_slide(db, scene) for scene in reel], REEL_INTERVAL)
     if shown is not None:
         return state("scene", f"scene-{shown.id}", [_slide(db, shown)])
+    # The idle and generic screens carry the players' line (same switch, same rule as the
+    # phones); computed from the row at every poll, since Travel moves the clock.
+    line = present.player_line(db)
+    here = line.text if line is not None else ""
+    suffix = f"-h{line.digest}" if line is not None else ""
     idle = idle_scenes(db)
     if idle:
-        key = "idle-" + "-".join(str(scene.id) for scene in idle)
+        key = "idle-" + "-".join(str(scene.id) for scene in idle) + suffix
         slides = [Slide(scene.id, scene_label(db, scene), "", "") for scene in idle]
-        return state("idle", key, slides, IDLE_INTERVAL if len(idle) > 1 else 0)
-    return state("generic", "generic", [])
+        return replace(state("idle", key, slides, IDLE_INTERVAL if len(idle) > 1 else 0), here=here)
+    return replace(state("generic", "generic" + suffix, []), here=here)
 
 
 # --- Library: gallery, storage, cleanup -------------------------------------------------------

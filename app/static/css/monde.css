@@ -1115,3 +1115,48 @@ a.citymap-inset__spot:focus text {
   padding-left: 0.7rem;
   font-size: 1rem;
 }
+
+/* Here and Now on the maps: the party's place (« You are here » / « The party is here ») and the
+   places it visited, only among the markers the viewer already sees (`present.map_marks`). */
+.tiermap__here-ring,
+.citymap__here-ring,
+.tiermap__legend-here,
+.citymap-legend__here {
+  fill: none;
+  stroke: #7fe0a8;
+  stroke-width: 3;
+}
+
+.tiermap__here-label {
+  fill: #7fe0a8;
+  font-size: 15px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: rgba(14, 13, 12, 0.92);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.tiermap__mark--here .tiermap__label {
+  visibility: visible;
+}
+
+.tiermap__mark--visited .tiermap__centre,
+.tiermap__legend-visited,
+.citymap__node--visited circle,
+.citymap-legend__visited,
+.citymap-inset__spot--visited circle {
+  stroke: #7fe0a8;
+  stroke-width: 2.5;
+}
+
+.tiermap__legend-visited,
+.citymap-legend__visited {
+  fill: rgba(240, 230, 210, 0.9);
+}
+
+.citymap__node--here circle,
+.citymap-inset__spot--here circle {
+  stroke: #7fe0a8;
+  stroke-width: 3;
+}

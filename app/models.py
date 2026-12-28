@@ -2990,6 +2990,9 @@ class CampaignPresent(Base):
     journey_id: Mapped[int | None] = mapped_column(
         ForeignKey("journeys.id", ondelete="SET NULL", name="fk_campaign_present_journey_id")
     )
+    # 0071: the DM switch « Show the time and place to players » (phones and the idle TV); OFF
+    # by default. The label they get is owned by `present.player_line`.
+    show_players: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
     )

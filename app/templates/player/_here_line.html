@@ -1,0 +1,5 @@
+{# The party's moment (and a place only once the DM revealed it) on a player page: rendered only
+   while the DM switch « Show the time and place to players » is on (`player_here()` ->
+   `present.player_line`, the one owner of the label). #}
+{% set here = player_here() %}
+{% if here %}<p class="here-line" role="status"><span class="here-line__label">Now</span> {{ here.text }}</p>{% endif %}

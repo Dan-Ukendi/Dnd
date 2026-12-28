@@ -4,12 +4,15 @@
    it is done or failed the answer replaces this whole block once (HX-Retarget #tier-map). #}
 {% macro mark(m, link=True) -%}
 {% set focus = page.focus and m.key == page.focus %}
-{% set cls = "tiermap__mark tiermap__mark--" ~ ("vignette" if m.important or focus else "dot") ~ (" tiermap__mark--dm" if m.dm_only and not page.player else "") ~ (" tiermap__mark--secret" if m.secret else "") ~ (" tiermap__mark--moved" if m.moved and not page.player and not preview else "") ~ (" tiermap__mark--picked" if page.move == m.id else "") ~ (" tiermap__mark--focus" if focus else "") %}
+{% set here = page.here_key and m.key == page.here_key %}
+{% set visited = page.is_visited(m) and not here %}
+{% set cls = "tiermap__mark tiermap__mark--" ~ ("vignette" if m.important or focus else "dot") ~ (" tiermap__mark--here" if here else "") ~ (" tiermap__mark--visited" if visited else "") ~ (" tiermap__mark--dm" if m.dm_only and not page.player else "") ~ (" tiermap__mark--secret" if m.secret else "") ~ (" tiermap__mark--moved" if m.moved and not page.player and not preview else "") ~ (" tiermap__mark--picked" if page.move == m.id else "") ~ (" tiermap__mark--focus" if focus else "") %}
 {% set x = page.mark_x(m) %}{% set y = page.mark_y(m) %}
 {% set at = page.label_place(m) %}
 {% set href = (page.url(deplacer=m.id) if page.move else m.href) if link else none %}
 {% if href %}<a class="{{ cls }}" href="{{ href }}" data-tiermap-marker="{{ m.id }}">{% else %}<g class="{{ cls }}" data-tiermap-marker="{{ m.id }}">{% endif %}
-  <title>{{ m.tooltip }}</title>
+  <title>{{ m.tooltip }}{% if here %} · {{ page.here_label }}{% elif visited %} · Visited{% endif %}</title>
+  {% if here %}<circle class="tiermap__here-ring" cx="{{ x }}" cy="{{ y }}" r="22"></circle><text class="tiermap__here-label" x="{{ x }}" y="{{ y - 28 }}" text-anchor="middle">{{ page.here_label }}</text>{% endif %}
   {% if m.important or focus %}<circle class="tiermap__ring" cx="{{ x }}" cy="{{ y }}" r="{{ 18 if focus else 13 }}"></circle>{% endif %}
   <circle class="tiermap__centre" cx="{{ x }}" cy="{{ y }}" r="{{ 4 if m.important or focus else 6 }}"></circle>
   <text class="tiermap__label" x="{{ at.x }}" y="{{ at.y }}" text-anchor="{{ at.anchor }}">{{ m.label }}</text>
@@ -20,8 +23,10 @@
 <svg class="tiermap__svg" viewBox="0 0 1000 {{ page.overlay_height }}" role="img" aria-labelledby="tiermap-title">
   <title id="tiermap-title">Illustrated map of {{ page.name }}</title>
   <image href="{{ page.image_url }}" x="0" y="0" width="1000" height="{{ page.overlay_height }}" preserveAspectRatio="none"></image>
-  {% for m in page.dots %}{% if not page.focus or m.key != page.focus %}{{ mark(m, link) }}{% endif %}{% endfor %}
-  {% for m in page.vignettes %}{% if not page.focus or m.key != page.focus %}{{ mark(m, link) }}{% endif %}{% endfor %}
+  {% set here_m = page.here_marker if page.here_marker and page.here_marker != page.focus_marker else none %}
+  {% for m in page.dots %}{% if (not page.focus or m.key != page.focus) and m != here_m %}{{ mark(m, link) }}{% endif %}{% endfor %}
+  {% for m in page.vignettes %}{% if (not page.focus or m.key != page.focus) and m != here_m %}{{ mark(m, link) }}{% endif %}{% endfor %}
+  {% if here_m %}{{ mark(here_m, link) }}{% endif %}
   {% if page.focus_marker %}{{ mark(page.focus_marker, link) }}{% endif %}
 </svg>
 {%- endmacro %}
@@ -50,6 +55,8 @@
   <ul class="citymap-legend tiermap__legend">
     <li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="tiermap__legend-ring" cx="20" cy="8" r="6"></circle></svg>Landmark painted on the map</li>
     <li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="tiermap__legend-dot" cx="20" cy="8" r="4"></circle></svg>Other place (point at it for its name)</li>
+    {% if page.here_marker %}<li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="tiermap__legend-here" cx="20" cy="8" r="6"></circle></svg>{{ page.here_label }}</li>{% endif %}
+    {% if page.any_visited %}<li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="tiermap__legend-visited" cx="20" cy="8" r="4"></circle></svg>Visited</li>{% endif %}
     {% if not page.player and page.version == "dm" %}
     <li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="tiermap__legend-dm" cx="20" cy="8" r="4"></circle></svg>DM only</li>
     {% if page.secrets %}<li><svg class="citymap-legend__swatch" viewBox="0 0 40 16" aria-hidden="true"><circle class="tiermap__legend-secret" cx="20" cy="8" r="4"></circle></svg>Secret</li>{% endif %}
@@ -67,7 +74,7 @@
     <div class="citymap-tier__body">
       <ul class="citymap-sub">
         {% for m in page.markers %}
-        <li>{% if m.href %}<a href="{{ m.href }}">{{ m.label }}</a>{% else %}{{ m.label }}{% endif %}{% if m.important %} <span class="pill">Landmark</span>{% endif %}
+        <li>{% if m.href %}<a href="{{ m.href }}">{{ m.label }}</a>{% else %}{{ m.label }}{% endif %}{% if m.important %} <span class="pill">Landmark</span>{% endif %}{% if page.here_key and m.key == page.here_key %} <span class="pill pill--ok">{{ page.here_label }}</span>{% elif page.is_visited(m) %} <span class="pill pill--muted">Visited</span>{% endif %}
           {% if not page.player %}{% if m.dm_only and page.version == "dm" %} <span class="pill pill--muted">DM Only</span>{% endif %}{% if m.secret %} <span class="pill pill--warn">Secret</span>{% endif %}{% if m.moved %} <span class="pill pill--muted">Moved by hand</span>{% endif %}
           {% if m.moved and page.move %}
           <form class="tiermap__putback" method="post" action="{{ page.base }}/marqueurs/retirer">

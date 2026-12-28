@@ -17,6 +17,7 @@
   </figure>
   {% endfor %}
   {% if state.mode == "idle" %}<p class="display__corner">{{ APP_TITLE }}</p>{% endif %}
+  {% if state.here and state.mode == "idle" %}<p class="display__here">{{ state.here }}</p>{% endif %}
   {% else %}
   <div class="display__generic">
     <span class="display__motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
@@ -25,5 +26,6 @@
     <span class="display__rule" aria-hidden="true"></span>
     <p class="display__tagline">{{ APP_TAGLINE }}</p>
   </div>
+  {% if state.here and state.mode == "generic" %}<p class="display__here">{{ state.here }}</p>{% endif %}
   {% endif %}
 </div>

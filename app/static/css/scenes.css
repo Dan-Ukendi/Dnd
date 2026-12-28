@@ -1059,6 +1059,23 @@ form.is-pending button[type="submit"] {
   font-size: clamp(1rem, 2vw, 1.8rem);
 }
 
+/* The players' place / time line (Here and Now switch), idle and generic screens only: top left,
+   across from the corner title (the idle caption holds the lower left). No animation. */
+.display__here {
+  --u: min(1vh, 0.5625vw);
+  position: absolute;
+  top: calc(var(--u) * 4);
+  left: calc(var(--u) * 6);
+  max-width: 60%;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: calc(var(--u) * 2.6);
+  letter-spacing: var(--tracking-wide);
+  color: var(--gold-bright);
+  opacity: 0.85;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
+}
+
 .display__corner {
   position: absolute;
   top: 4vh;

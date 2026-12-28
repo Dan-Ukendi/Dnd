@@ -4,7 +4,7 @@ A read-only view. Never reads `gm_notes`, `Place.description` nor `Npc.descripti
 shows names, titles, spots and activities, shops, pictures, maps and encounters.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy import func, select
@@ -70,6 +70,22 @@ class HerePage:
     encounters: list[Encounter]
     city_map_href: str
     journey: Journey | None = None  # the journey whose days the clock follows (Travel)
+    # Stage 3: the places the party stood in (newest first), the player switch and what the
+    # players see now (None while the switch is off).
+    footprints: list["FootprintRow"] = field(default_factory=list)
+    show_players: bool = False
+    player_line: present.PlayerLine | None = None
+
+
+@dataclass(frozen=True)
+class FootprintRow:
+    """One footprint on the Here page: « Day 14 · Dusk · Episode 2 · Place »."""
+
+    moment: str  # « Day 14 · Dusk »
+    episode: int | None
+    name: str
+    href: str | None  # the DM place page; None when the place was deleted
+    source: str  # « moved here », « shown on the Display »…
 
 
 def _ancestors(db: Session, place: Place) -> list[Place]:
@@ -127,6 +143,37 @@ def _scenes(db: Session, place: Place) -> list[SceneRow]:
     ]
 
 
+FOOTPRINTS_LIMIT = 20
+FOOTPRINT_SOURCES_LABELS = {
+    "move": "moved here",
+    "display": "shown on the Display",
+    "scene": "scene sent to the Display",
+    "battle": "battle started",
+    "journey": "journey arrived",
+}
+
+
+def footprint_rows(db: Session, limit: int = FOOTPRINTS_LIMIT) -> list[FootprintRow]:
+    """The last footprints, newest first (DM only)."""
+    rows = present.footprints(db, limit)
+    ids = {row.place_id for row in rows if row.place_id is not None}
+    keys = (
+        {pid: key for pid, key in db.execute(select(Place.id, Place.key).where(Place.id.in_(ids)))}
+        if ids
+        else {}
+    )
+    return [
+        FootprintRow(
+            moment=present.Moment(row.day, row.part).label,
+            episode=row.episode,
+            name=row.place_name,
+            href=f"/mj/lieux/{keys[row.place_id]}" if row.place_id in keys else None,
+            source=FOOTPRINT_SOURCES_LABELS.get(row.source, ""),
+        )
+        for row in rows
+    ]
+
+
 def build(db: Session) -> HerePage:
     row = present.read(db)
     place = db.get(Place, row.place_id) if row.place_id is not None else None
@@ -139,6 +186,9 @@ def build(db: Session) -> HerePage:
         "can_undo": bool(present.footprints(db, 1)),
         "encounters": prepared_encounters(db),
         "journey": present.followed_journey(db),
+        "footprints": footprint_rows(db),
+        "show_players": bool(row.show_players),
+        "player_line": present.player_line(db),
     }
     if place is None:
         return HerePage(

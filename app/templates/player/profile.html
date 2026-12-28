@@ -29,6 +29,7 @@
   <div class="frieze" aria-hidden="true"></div>
 </header>
 {% if portrait %}{{ media_viewer("visionneuse-" ~ portrait.id, portrait) }}{% endif %}
+{% include "player/_here_line.html" %}
 {% set waiting = level_up_waiting() %}
 {% if waiting %}{% import "components/level_up.html" as lu with context %}{{ lu.banner(waiting) }}{% endif %}
 

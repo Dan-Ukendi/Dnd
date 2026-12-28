@@ -298,3 +298,62 @@
   gap: 0.4rem;
   margin: 0;
 }
+
+/* What the players see (switch) and the Footprints list of the Here page. */
+
+.here-players,
+.here-steps {
+  margin: 0 0 1rem;
+}
+
+.here-players__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  margin: 0 0 0.5rem;
+  font-family: var(--font-ui);
+}
+
+.here-steps__list {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-ui);
+}
+
+.here-steps__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+}
+
+.here-steps__when {
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+}
+
+/* PLAYER pages: the party's moment (and a revealed place), shown only while the DM switch is on. */
+
+.here-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.here-line__label {
+  color: var(--gold-bright);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
