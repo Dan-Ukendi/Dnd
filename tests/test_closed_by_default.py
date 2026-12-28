@@ -95,6 +95,9 @@ PAGES: list[Page] = [
     Page("/mj/rencontres/{encounter}"),
     # Shops
     Page("/mj/boutiques"),
+    # DM rules search (empty book table in tests: the page and an unanswered query)
+    Page("/mj/regles"),
+    Page("/mj/regles?q=Fireball"),
     Page("/mj/boutiques/lieux/town"),
     Page("/mj/boutiques/lieux/town?par=type"),
     # Player

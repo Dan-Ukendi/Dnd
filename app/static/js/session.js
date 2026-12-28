@@ -125,6 +125,19 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// DM rules search (header field): the answer is swapped into the « Rules Search » sheet, which
+// then opens over the page the DM is on.
+document.addEventListener("htmx:afterSwap", (event) => {
+  const target = event.detail && event.detail.target;
+  if (!(target instanceof Element) || target.id !== "rules-sheet-body") {
+    return;
+  }
+  const dialog = document.getElementById("rules-sheet");
+  if (dialog instanceof HTMLDialogElement) {
+    openSheet(dialog, document.getElementById("rules-quick-q"));
+  }
+});
+
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && document.querySelector("dialog.sheet[open]")) {
     closeSheets();

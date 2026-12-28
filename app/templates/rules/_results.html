@@ -1,0 +1,9 @@
+{% from "rules/_macros.html" import passage %}
+<div id="rules-results" class="rules-results">
+  {% if q %}
+  <p class="rules-results__count">{{ passages | length }} passage{{ "s" if passages | length != 1 }} for « {{ q }} »</p>
+  {% for p in passages %}{{ passage(p, long_passage) }}{% else %}
+  <p class="muted">Nothing found. Try the printed English name, or fewer words.</p>
+  {% endfor %}
+  {% endif %}
+</div>

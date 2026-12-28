@@ -1,0 +1,20 @@
+{# A rules passage (app/services/rules/search.py Passage), quoted as stored. DM ONLY. A long passage
+   folds closed. #}
+{% macro passage(p, long_passage) -%}
+<article class="rules-passage{% if p.exact %} rules-passage--exact{% endif %}">
+  <header class="rules-passage__head">
+    <h3 class="rules-passage__name">{{ p.title }}</h3>
+    <p class="rules-passage__meta"><span class="pill pill--muted">{{ p.kind_label }}</span> {{ p.where }}{% if p.subtitle %} · {{ p.subtitle }}{% endif %}</p>
+    {% if p.also_known_as %}<p class="rules-passage__aka">Player's Handbook name: {{ p.also_known_as | join(", ") }}</p>{% endif %}
+    {% if p.trail %}<p class="rules-passage__trail">{{ p.trail }}</p>{% endif %}
+  </header>
+  {% if p.text | length > long_passage %}
+  <details class="rules-passage__fold">
+    <summary>Read the passage · {{ p.words }} words</summary>
+    <div class="rules-passage__text">{{ p.text }}</div>
+  </details>
+  {% else %}
+  <div class="rules-passage__text">{{ p.text }}</div>
+  {% endif %}
+</article>
+{%- endmacro %}

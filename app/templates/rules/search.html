@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb, page_head %}
+{% from "components/icons.html" import ui %}
+{% block title %}Rules Search{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Rules Search", "")]) }}
+{{ page_head("Rules Search", eyebrow="Rules", lead="Spells, conditions, rules, magic items, feats and class features in the rules books, with their book and page.") }}
+<form class="rules-search" method="get" action="/mj/regles" role="search"
+  hx-get="/mj/regles" hx-target="#rules-results" hx-swap="outerHTML" hx-push-url="true">
+  <div class="search-field">
+    {{ ui("search") }}
+    <label class="visually-hidden" for="rules-q">Search the rules</label>
+    <input id="rules-q" type="search" name="q" value="{{ q }}" maxlength="200" placeholder="Fireball, Grappled, Short Rest…" autocomplete="off">
+  </div>
+  <div class="rules-search__filters">
+    <label class="visually-hidden" for="rules-book">Book</label>
+    <select id="rules-book" name="book">
+      <option value="">All books</option>
+      {% for value, label in books %}<option value="{{ value }}"{% if value == book %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <label class="visually-hidden" for="rules-kind">Kind</label>
+    <select id="rules-kind" name="kind">
+      <option value="">All kinds</option>
+      {% for value, label in kinds %}<option value="{{ value }}"{% if value == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn--primary">Search</button>
+  </div>
+</form>
+{% include "rules/_results.html" %}
+{% endblock %}

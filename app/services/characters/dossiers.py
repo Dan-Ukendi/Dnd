@@ -1308,7 +1308,11 @@ def build_dossier(
         if isinstance(entry, dict) and entry.get("name")
     ]
     references = rules_reference.lookup_many(
-        object_session(character), ((action.name, action.category) for action in character.actions)
+        object_session(character),
+        ((action.name, action.category) for action in character.actions),
+        rules_reference.class_names(
+            str((profile.combat or {}).get("sheet", {}).get("class_level") or "") if profile else ""
+        ),
     )
     by_kind: dict[str, list[ActionView]] = {}
     for action in character.actions:
@@ -1329,9 +1333,7 @@ def build_dossier(
                 dice.split_dice(action.damage),
                 play_rules.spell_info(sheet, action),
                 play_rules.linked_resource(sheet, action),
-                references.get(rules_reference.entry_key(action.name))
-                if rules_reference.is_spell_category(action.category)
-                else None,
+                references.get(rules_reference.entry_key(action.name)),
                 action.kind,
                 action.text or "",
             )

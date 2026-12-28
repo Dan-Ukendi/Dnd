@@ -2,7 +2,8 @@
 
 Names are the printed English names (the join keys); a subclass is also found by its display
 name (« Oathbreaker » = the Oath of Vengeance). Pages show `label` (display name or name) and
-never the `summary` columns (condensed extraction notes, partly French).
+never the `summary` columns (condensed extraction notes, partly French); rules texts reach pages
+through `app/services/characters/rules_reference.py` (official text, else `english_summary`).
 """
 
 from __future__ import annotations
@@ -193,6 +194,13 @@ def get_option(db: Session, group: str, name: str) -> RulesOption | None:
 # --------------------------------------------------------------------------------------- feats
 def get_feat(db: Session, name: str) -> RulesFeat | None:
     return db.scalar(select(RulesFeat).where(RulesFeat.key == text.slug(name)))
+
+
+def feats_by_name(db: Session, names: Iterable[str]) -> list[RulesFeat]:
+    keys = {text.slug(name) for name in names if name}
+    if not keys:
+        return []
+    return list(db.scalars(select(RulesFeat).where(RulesFeat.key.in_(keys))))
 
 
 def feats(db: Session, category: str | None = None) -> list[RulesFeat]:

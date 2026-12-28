@@ -229,3 +229,35 @@
   font-style: italic;
 }
 
+
+/* Rules texts (rules_reference.RulesEntry): the SRD mark, the « Summary » label, the closed fold
+   under a dossier's own text. */
+.rules-entry__label {
+  margin: 0.25rem 0 0;
+  font-size: var(--text-small);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.rules-entry__mark {
+  margin: 0.35rem 0 0;
+  font-size: var(--text-small);
+  color: var(--parchment-dim);
+}
+
+.rules-entry__mark a {
+  color: inherit;
+}
+
+.rules-entry__fold {
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--gold-hair);
+  padding-top: 0.4rem;
+}
+
+.rules-entry__fold-title {
+  cursor: pointer;
+  font-size: var(--text-small);
+  color: var(--parchment-dim);
+}

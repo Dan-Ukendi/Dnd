@@ -432,12 +432,17 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
   </dl>
   {% endif %}
   {{ record(t, cid) }}
-  {# The effect is read as soon as the sheet opens: nothing here is folded. #}
-  {% if t.rules_html | trim or t.reference %}
+  {# The effect is read as soon as the sheet opens: only a second, rules text is folded. #}
+  {% if t.rules_html | trim %}
   <section class="sheet-text">
     <h3 class="sheet-text__title">Effect</h3>
-    {% if t.reference %}{% with entry = t.reference %}{% include "components/rules_entry.html" %}{% endwith %}{% endif %}
-    {% if t.rules_html | trim %}<div class="prose">{{ t.rules_html }}</div>{% endif %}
+    <div class="prose">{{ t.rules_html }}</div>
+    {% if t.reference %}{% with entry = t.reference, text_only = true, folded = true %}{% include "components/rules_entry.html" %}{% endwith %}{% endif %}
+  </section>
+  {% elif t.reference %}
+  <section class="sheet-text">
+    <h3 class="sheet-text__title">{{ "Summary" if t.reference.text_kind == "summary" else "Effect" }}</h3>
+    {% with entry = t.reference, text_only = true, labelled = true %}{% include "components/rules_entry.html" %}{% endwith %}
   </section>
   {% endif %}
   {% if t.higher_html | trim %}

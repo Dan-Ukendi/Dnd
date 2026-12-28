@@ -1,8 +1,11 @@
 """View model of the Spells page (player `/joueur/sorts`, DM `/mj/personnages/<id>/sorts`).
 
-Facts only come from `rules_spells` (casting time, range, components, duration, school, Ritual,
-Concentration); the rules effect text is empty for every PHB spell, so the effect shown is the
-dossier action's own text when there is one. `summary` columns are never read here.
+Facts come from `rules_spells` (the printed casting time with its Reaction trigger, range, the
+printed components with the material, duration, school, Ritual, Concentration). The text: the
+dossier action's own text wins as the « Effect » when there is one (the DM's wording, homebrew
+included), and the rules text (SRD 5.2.1 or summary) then sits below it in a closed fold;
+without dossier text the rules entry is the effect (official text with its « SRD 5.2.1 » mark,
+else the « Summary », else facts only). `summary` columns are never read here.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from markupsafe import Markup
 from sqlalchemy.orm import Session
 
 from app.models import Character, CharacterAction, CharacterSpell, RulesSpell
+from app.services.characters import rules_reference
 from app.services.characters import session as session_view
 from app.services.characters import spells as spell_rules
 from app.services.rules import catalog
@@ -39,6 +43,7 @@ class SpellEntry:
     higher_label: str | None = None
     higher_html: Markup = field(default_factory=Markup)
     note_html: Markup = field(default_factory=Markup)
+    rules: rules_reference.RulesEntry | None = None
     resolved: bool = True
     can_prepare: bool = False
     can_unprepare: bool = False
@@ -108,10 +113,11 @@ def _facts(spell: RulesSpell | None, action: CharacterAction | None) -> list[tup
         facts = [("Range", metric(action.range))] if action is not None and action.range else []
         return facts
     facts = []
+    data = spell.data or {}
     for label, value in (
-        ("Casting Time", spell.casting_time),
+        ("Casting Time", str(data.get("casting_time_printed") or spell.casting_time)),
         ("Range", metric(spell.range) if spell.range else ""),
-        ("Components", spell.components),
+        ("Components", metric(str(data.get("components_printed") or spell.components))),
         ("Duration", spell.duration),
     ):
         if value:
@@ -207,6 +213,7 @@ def build_spells(
             higher_label=higher_label,
             higher_html=higher,
             note_html=note,
+            rules=rules_reference.entry_of(spell) if spell is not None else None,
             resolved=spell is not None,
             can_prepare=can_prepare,
             can_unprepare=can_unprepare,

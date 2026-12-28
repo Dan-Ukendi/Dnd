@@ -48,6 +48,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy import text as text_sql
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -2422,9 +2423,12 @@ class EpisodeScenePerson(Base):
 
 # --------------------------------------------------------------------------------- rules database
 # PHB 2024 rules data (and the DM's homebrew), imported by `import-rules` from source/rules/
-# (git-ignored); read through app/services/rules/catalog.py. `summary` columns hold the condensed
-# extraction summaries (partly French): never rendered (DM decision Q1 pending); `description` and
-# `higher_levels` hold official / homebrew English text and are the only rules text a page shows.
+# (git-ignored); read through app/services/rules/catalog.py. `summary` / `higher_levels_summary`
+# hold the condensed extraction notes (partly French): NEVER rendered. `description` and
+# `higher_levels` hold official text (SRD 5.2.1, `data.text_source`) or homebrew English text;
+# `english_summary` / `english_higher_levels` hold an original English summary (the summaries file
+# `source/rules/homebrew/phb-summaries.toml`) for entries without official text, shown under
+# « Summary ».
 
 RULES_CASTERS = ("full", "half", "pact", "none")
 RULES_FEAT_CATEGORIES = ("origin", "general", "fighting_style", "epic_boon")
@@ -2457,6 +2461,8 @@ class RulesSpell(Base):
     higher_levels: Mapped[str] = mapped_column(Text, default="", server_default="")
     summary: Mapped[str] = mapped_column(Text, default="", server_default="")
     higher_levels_summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    english_summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    english_higher_levels: Mapped[str] = mapped_column(Text, default="", server_default="")
     source: Mapped[str] = mapped_column(String(80), default="", server_default="")
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(
@@ -2560,6 +2566,7 @@ class RulesSubclass(Base):
     )
     spellcasting: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    english_summary: Mapped[str] = mapped_column(Text, default="", server_default="")
     source: Mapped[str] = mapped_column(String(80), default="", server_default="")
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(
@@ -2599,6 +2606,7 @@ class RulesFeature(Base):
     recharge: Mapped[str] = mapped_column(String(120), default="", server_default="")
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    english_summary: Mapped[str] = mapped_column(Text, default="", server_default="")
     choices: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
     grants: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     source: Mapped[str] = mapped_column(String(80), default="", server_default="")
@@ -2641,6 +2649,7 @@ class RulesFeat(Base):
     )
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    english_summary: Mapped[str] = mapped_column(Text, default="", server_default="")
     source: Mapped[str] = mapped_column(String(80), default="", server_default="")
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(
@@ -2668,7 +2677,55 @@ class RulesOption(Base):
     repeatable: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    english_summary: Mapped[str] = mapped_column(Text, default="", server_default="")
     choices: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
     grants: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     source: Mapped[str] = mapped_column(String(80), default="", server_default="")
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+
+# ------------------------------------------------------------------------------- rules passages
+# Searchable passages of the rules books (`import-rule-chunks`, from
+# source/rules/books/*/chunks.jsonl, git-ignored). DM only: Tasha's Cauldron text is private
+# book text and never reaches a player page.
+RULES_CHUNK_SEARCH_SQL = (
+    "setweight(to_tsvector('english'::regconfig, coalesce(name, '')), 'A') || "
+    "setweight(to_tsvector('english'::regconfig, coalesce(path_text, '') || ' ' || "
+    "coalesce(subtitle, '') || ' ' || coalesce(\"group\", '')), 'B') || "
+    "setweight(to_tsvector('english'::regconfig, coalesce(text, '')), 'C')"
+)
+
+
+class RulesChunk(Base):
+    """One rules passage of a book (a spell, feat, feature, rule section, table or stat block)."""
+
+    __tablename__ = "rules_chunks"
+    __table_args__ = (
+        Index("ix_rules_chunks_search", "search", postgresql_using="gin"),
+        Index("ix_rules_chunks_name_lower", func.lower(text_sql("name"))),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chunk_id: Mapped[str] = mapped_column(String(200), unique=True)
+    book: Mapped[str] = mapped_column(String(60), index=True)
+    source: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    edition: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    chapter: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    path: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    path_text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    kind: Mapped[str] = mapped_column(String(40), default="", server_default="", index=True)
+    group: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    subtitle: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    page_start: Mapped[int | None] = mapped_column(Integer)
+    page_end: Mapped[int | None] = mapped_column(Integer)
+    part: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    parts: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    player_safe: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    ref: Mapped[str | None] = mapped_column(String(200))
+    # room for a future embedding (no extension, provider or API today)
+    embedding: Mapped[list[float] | None] = mapped_column(JSONB)
+    search: Mapped[str | None] = mapped_column(
+        TSVECTOR, Computed(RULES_CHUNK_SEARCH_SQL, persisted=True)
+    )

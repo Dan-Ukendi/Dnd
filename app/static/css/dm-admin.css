@@ -363,3 +363,70 @@ input[type="file"]:focus-visible {
   align-content: start;
 }
 
+
+/* DM rules search: header field, /mj/regles, passages (also in the « Rules Search » sheet). */
+.rules-quick {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 1 1 10rem;
+  max-width: 18rem;
+}
+
+.rules-quick input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0.6rem;
+}
+
+.rules-quick__go {
+  display: inline-flex;
+  padding: 0.35rem;
+  background: none;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  color: inherit;
+}
+
+.rules-search {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.rules-search__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.rules-results__count {
+  color: var(--parchment-dim);
+}
+
+.rules-passage {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--gold-hair);
+}
+
+.rules-passage__name {
+  margin: 0;
+}
+
+.rules-passage__meta,
+.rules-passage__aka,
+.rules-passage__trail {
+  margin: 0.15rem 0 0;
+  font-size: var(--text-small);
+  color: var(--parchment-dim);
+}
+
+.rules-passage__text {
+  margin-top: 0.5rem;
+  white-space: pre-line;
+}
+
+.rules-passage__fold > summary {
+  cursor: pointer;
+  margin-top: 0.4rem;
+}

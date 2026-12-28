@@ -2358,3 +2358,19 @@ button.is-pending::after {
   color: var(--warning);
   font-size: var(--text-small);
 }
+
+/* Level Up: « Rules » button of an option or a feature gained, the feature fold of a step. */
+.levelup-rules {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: 0.25rem;
+}
+
+.levelup-card__rules {
+  margin: 0.5rem 0;
+}
+
+.levelup-card__rules > summary {
+  cursor: pointer;
+  color: var(--parchment-dim);
+}

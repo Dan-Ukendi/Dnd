@@ -2,7 +2,18 @@
    (`dm/character_level_up.html`). Import with context (forms need csrf_token):
    {% import "components/level_up.html" as lu with context %}
    Context: plan, index (0 = overview, 1..total = a step, total + 1 = review), total, step,
-   preview, character, flow_url; `dm` shows the DM-only lines of the review. #}
+   preview, character, flow_url; `dm` shows the DM-only lines of the review.
+   Rules texts (components/rules_entry.html): a feature gained and an option offered open their
+   entry in a bottom sheet (« Rules » button); the feature behind a step folds closed under it. #}
+{% import "components/session.html" as s with context %}
+
+{% macro rules_button(id, name) -%}
+<button type="button" class="btn btn--small btn--quiet levelup-rules" data-sheet-open="{{ id }}" aria-label="Rules of {{ name }}">Rules</button>
+{%- endmacro %}
+
+{% macro rules_sheet(id, entry) -%}
+{% call s.bottom_sheet(id, entry.name) %}{% with entry = entry %}{% include "components/rules_entry.html" %}{% endwith %}{% endcall %}
+{%- endmacro %}
 
 {% macro banner(level) -%}
 <a class="levelup-banner" href="/joueur/niveau">
@@ -25,8 +36,9 @@
 <section class="levelup-card" aria-labelledby="levelup-gains">
   <h2 class="levelup-card__title" id="levelup-gains">What level {{ plan.level }} gives you</h2>
   <dl class="levelup-facts">
-    {% for g in plan.gains %}<div><dt>{{ g.label }}</dt><dd>{{ g.value }}</dd></div>{% endfor %}
+    {% for g in plan.gains %}<div><dt>{{ g.label }}</dt><dd>{{ g.value }}{% if g.entry and g.entry.has_text %} {{ rules_button("levelup-gain-" ~ loop.index, g.entry.name) }}{% endif %}</dd></div>{% endfor %}
   </dl>
+  {% for g in plan.gains %}{% if g.entry and g.entry.has_text %}{{ rules_sheet("levelup-gain-" ~ loop.index, g.entry) }}{% endif %}{% endfor %}
 </section>
 <section class="levelup-card" aria-labelledby="levelup-steps">
   <h2 class="levelup-card__title" id="levelup-steps">Your choices</h2>
@@ -72,6 +84,7 @@
     <input type="{{ 'radio' if st.count == 1 else 'checkbox' }}" name="pick" value="{{ o.value }}"{% if o.value in picked %} checked{% endif %}>
     <span class="levelup-option__label">{{ o.label }}</span>
     {{ option_note(o) }}
+    {% if o.entry %}{{ rules_button("levelup-option-" ~ loop.index, o.label) }}{% endif %}
   </label>
   {% endfor %}
 </fieldset>
@@ -113,6 +126,12 @@
   <p class="levelup-card__eyebrow">Step {{ index }} of {{ total }}{% if st.source %} · {{ st.source }}{% endif %}</p>
   <h2 class="levelup-card__title" id="levelup-step-title">{{ st.title }}</h2>
   <p class="levelup-card__prompt">{{ st.prompt }}</p>
+  {% if st.entry and st.entry.has_text %}
+  <details class="levelup-card__rules">
+    <summary>{{ st.entry.name }}: what it does</summary>
+    {% with entry = st.entry, text_only = true %}{% include "components/rules_entry.html" %}{% endwith %}
+  </details>
+  {% endif %}
   {% if st.done %}<p class="levelup-card__answer">Your choice: {{ st.summary }}</p>{% endif %}
   <form class="levelup-form" method="post" action="/jeu/{{ character.id }}/niveau/etape">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -124,6 +143,7 @@
       <button type="submit" class="btn btn--primary">Save and continue</button>
     </div>
   </form>
+  {% if st.form == "pick" %}{% for o in st.options %}{% if o.entry %}{{ rules_sheet("levelup-option-" ~ loop.index, o.entry) }}{% endif %}{% endfor %}{% endif %}
 </section>
 {%- endmacro %}
 

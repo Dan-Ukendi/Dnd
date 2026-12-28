@@ -228,8 +228,9 @@
       {% if action.uses %}<div><dt>Uses</dt><dd>{{ action.uses }}</dd></div>{% endif %}
     </dl>
     {% endif %}
-    {% if action.definition %}{% with entry = action.definition %}{% include "components/rules_entry.html" %}{% endwith %}{% endif %}
+    {# The dossier's own text wins; the rules text then waits in a closed fold under it. #}
     {% if action.html | trim %}<div class="prose">{{ action.html }}</div>{% endif %}
+    {% if action.definition %}{% with entry = action.definition, folded = action.html | trim | length > 0 %}{% include "components/rules_entry.html" %}{% endwith %}{% endif %}
     {% if action.id and action.spell and action.spell.options %}
     {% set options = action.spell.options %}
     {% set url = "/jeu/" ~ cid ~ "/sorts/" ~ action.id %}

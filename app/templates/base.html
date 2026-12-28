@@ -58,6 +58,15 @@
   <header class="site-header">
     <div class="site-header__inner">
       <a class="brand" href="/">{{ emblem() }}<span>{{ APP_TITLE }}</span></a>
+      {% if current_user and current_user.is_dm %}
+      {# DM rules search: the answer opens in the « Rules Search » sheet, the page stays. #}
+      <form class="rules-quick" method="get" action="/mj/regles" role="search"
+        hx-get="/mj/regles" hx-target="#rules-sheet-body" hx-swap="innerHTML">
+        <label class="visually-hidden" for="rules-quick-q">Search the rules</label>
+        <input id="rules-quick-q" type="search" name="q" maxlength="200" placeholder="Rules…" autocomplete="off" required>
+        <button type="submit" class="rules-quick__go" aria-label="Search the rules">{{ ui("search") }}</button>
+      </form>
+      {% endif %}
       {% if current_user %}
       <nav class="nav{% if current_user.is_dm %} nav--dm{% endif %}" aria-label="Main navigation">
         {% if current_user.is_dm %}
@@ -68,6 +77,7 @@
         <a href="/mj/monstres" {% if path.startswith("/mj/monstres") or path.startswith("/mj/rencontres") %}aria-current="page"{% endif %}>{{ ui("sword") }}Monsters</a>
         <a href="/mj/scenes" {% if path.startswith("/mj/scenes") or path.startswith("/mj/display") %}aria-current="page"{% endif %}>{{ ui("portrait") }}Scenes</a>
         <a href="/mj/boutiques" {% if path.startswith("/mj/boutiques") %}aria-current="page"{% endif %}>{{ ui("pouch") }}Shops</a>
+        <a href="/mj/regles" {% if path.startswith("/mj/regles") %}aria-current="page"{% endif %}>{{ ui("scroll") }}Rules</a>
         <a href="/mj/joueurs" {% if path.startswith("/mj/joueurs") %}aria-current="page"{% endif %}>{{ ui("users") }}Players</a>
         <a href="/mj/personnages" {% if path.startswith("/mj/personnages") %}aria-current="page"{% endif %}>{{ ui("mask") }}Player Characters</a>
         {% else %}
@@ -95,6 +105,17 @@
     {{ flash_message(pop_flash()) }}
     {% block content %}{% endblock %}
   </main>
+  {% if current_user and current_user.is_dm %}
+  <dialog class="sheet sheet--rules" id="rules-sheet" aria-labelledby="rules-sheet-title">
+    <div class="sheet__panel">
+      <div class="sheet__head">
+        <h2 class="sheet__title" id="rules-sheet-title">Rules Search</h2>
+        <button type="button" class="sheet__close" data-sheet-close aria-label="Close">{{ ui("close") }}</button>
+      </div>
+      <div class="sheet__body" id="rules-sheet-body"></div>
+    </div>
+  </dialog>
+  {% endif %}
   {% if current_user %}
   <footer class="site-footer">
     <a href="/credits"{% if request.url.path == "/credits" %} aria-current="page"{% endif %}>Credits and Licenses</a>

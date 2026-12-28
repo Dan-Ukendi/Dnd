@@ -56,10 +56,17 @@
   <p class="muted">This spell is not in the rules database yet.</p>
   {% endif %}
   <div class="spell-sheet__change">{{ change_form(v, e) }}</div>
+  {# The dossier's own text wins as the Effect; the rules text then waits in a closed fold. #}
   {% if e.effect_html | trim %}
   <section class="sheet-text">
     <h3 class="sheet-text__title">Effect</h3>
     <div class="prose">{{ e.effect_html }}</div>
+    {% if e.rules and e.rules.has_text %}{% with entry = e.rules, text_only = true, folded = true %}{% include "components/rules_entry.html" %}{% endwith %}{% endif %}
+  </section>
+  {% elif e.rules and e.rules.has_text %}
+  <section class="sheet-text">
+    <h3 class="sheet-text__title">{{ "Summary" if e.rules.text_kind == "summary" else "Effect" }}</h3>
+    {% with entry = e.rules, text_only = true, labelled = true %}{% include "components/rules_entry.html" %}{% endwith %}
   </section>
   {% endif %}
   {% if e.higher_html | trim %}

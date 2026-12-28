@@ -7,6 +7,14 @@ given; an entry whose key was already read (same spell, class, `class` + subclas
 merged by level + name. That is how a homebrew file renames a printed subclass (`display_name`)
 or adds a subclass without repeating the book.
 
+A SUMMARIES file (top-level `kind = "summaries"`, or a file name ending in `summaries`, such as
+`source/rules/homebrew/phb-summaries.toml`) adds nothing: each of its entries names an entry of
+the run (spell, feat, `group` + option, `class` + subclass with `features` by level + name) and
+gives its original English `summary` (-> `english_summary`), for a spell an optional
+`higher_levels` (-> `english_higher_levels`) and a `reference` (-> `data.summary_reference`).
+An empty `summary` (and `higher_levels`) is skipped: facts only; a name that matches nothing in
+the run is an error.
+
 All-or-nothing: every entry is checked first; one invalid entry fails the run and nothing is
 written. Idempotent by key (created / updated / unchanged); a class or subclass that lists its
 `levels` / `features` owns them (rows absent from the run are deleted), one that does not list
@@ -137,6 +145,19 @@ def _merge_features(old: list[dict], new: list[dict]) -> list[dict]:
     return merged
 
 
+def is_summaries(path: Path, data: dict[str, Any]) -> bool:
+    """A summaries file: `kind = "summaries"` at the top, or a stem ending in « summaries »."""
+    return data.get("kind") == "summaries" or path.stem.casefold().endswith("summaries")
+
+
+@dataclass
+class _Summary:
+    kind: str
+    key: str
+    entry: dict[str, Any]
+    where: str
+
+
 @dataclass
 class Bundle:
     """Every entry of the run, merged by key, with the source of each."""
@@ -144,6 +165,55 @@ class Bundle:
     entries: dict[str, dict[str, dict[str, Any]]] = field(
         default_factory=lambda: {kind: {} for kind in LISTS}
     )
+    summaries: list[_Summary] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+    def add_summaries(self, data: dict[str, Any], file_name: str) -> None:
+        for kind in LISTS:
+            items = data.get(kind, [])
+            if not isinstance(items, list):
+                raise RulesFileError(f"{file_name}: '{kind}' must be a list")
+            for index, entry in enumerate(items, start=1):
+                if not isinstance(entry, dict):
+                    raise RulesFileError(f"{file_name}: {kind}[{index}] is not a table")
+                try:
+                    key = _entry_key(kind, entry)
+                except RulesFileError as exc:
+                    raise RulesFileError(f"{file_name}: {kind}[{index}]: {exc}") from exc
+                where = f"{file_name}: {kind}[{index}] « {entry['name']} »"
+                self.summaries.append(_Summary(kind, key, entry, where))
+
+    def apply_summaries(self) -> None:
+        """Write each summary onto the entry it names (after every file of the run is read)."""
+        for item in self.summaries:
+            target = self.entries[item.kind].get(item.key)
+            if target is None:
+                known = [e["name"] for e in self.entries[item.kind].values()]
+                self.errors.append(
+                    f"{item.where}: no such {item.kind[:-1]} in this run"
+                    f"{text.suggest(str(item.entry['name']), known)}"
+                )
+                continue
+            _set_summary(target, item.entry, spell=item.kind == "spells")
+            for index, feature in enumerate(item.entry.get("features") or [], start=1):
+                if not isinstance(feature, dict) or not feature.get("name"):
+                    self.errors.append(f"{item.where}: features[{index}] needs a 'name'")
+                    continue
+                found = [
+                    f
+                    for f in target.get("features") or []
+                    if text.slug(f.get("name")) == text.slug(feature["name"])
+                    and (feature.get("level") is None or f.get("level") == feature.get("level"))
+                ]
+                if len(found) != 1:
+                    names = [f.get("name", "") for f in target.get("features") or []]
+                    self.errors.append(
+                        f"{item.where}: features[{index}] « {feature['name']} »"
+                        f"{' level ' + str(feature['level']) if feature.get('level') else ''}"
+                        f": no such feature{text.suggest(str(feature['name']), names)}"
+                    )
+                    continue
+                _set_summary(found[0], feature, spell=False)
 
     def add(self, data: dict[str, Any], source: str, file_name: str) -> None:
         for kind in LISTS:
@@ -167,12 +237,29 @@ class Bundle:
                     current["features"] = _merge_features(current.get("features") or [], features)
 
 
+def _set_summary(target: dict[str, Any], entry: dict[str, Any], *, spell: bool) -> None:
+    summary = str(entry.get("summary") or "").strip()
+    higher = str(entry.get("higher_levels") or "").strip() if spell else ""
+    if not summary and not higher:
+        return
+    if summary:
+        target["english_summary"] = summary
+    if higher:
+        target["english_higher_levels"] = higher
+    if entry.get("reference"):
+        target["data"] = {**(target.get("data") or {}), "summary_reference": entry["reference"]}
+
+
 def load_bundle(files: Iterable[Path]) -> Bundle:
     bundle = Bundle()
     for path in files:
         data = load_file(path)
+        if is_summaries(path, data):
+            bundle.add_summaries(data, path.name)
+            continue
         source = str(data.get("source") or path.stem)
         bundle.add(data, source, path.name)
+    bundle.apply_summaries()
     return bundle
 
 
@@ -346,6 +433,8 @@ def _spell_values(entry: dict[str, Any]) -> dict[str, Any]:
         "higher_levels": entry.get("higher_levels", ""),
         "summary": entry.get("summary", ""),
         "higher_levels_summary": entry.get("higher_levels_summary", ""),
+        "english_summary": entry.get("english_summary", ""),
+        "english_higher_levels": entry.get("english_higher_levels", ""),
         "source": entry.get("source", ""),
         "data": entry.get("data", {}),
     }
@@ -423,6 +512,7 @@ def _feature_values(
         "recharge": feature.get("recharge", ""),
         "description": feature.get("description", ""),
         "summary": feature.get("summary", ""),
+        "english_summary": feature.get("english_summary", ""),
         "choices": list(feature.get("choices", [])),
         "grants": dict(feature.get("grants", {})),
         "source": feature.get("source") or source,
@@ -520,6 +610,7 @@ def _write_subclasses(
             ("always_prepared", []),
             ("spellcasting", {}),
             ("description", ""),
+            ("english_summary", ""),
             ("source", ""),
             ("data", {}),
         ):
@@ -570,6 +661,7 @@ def _write_feats(db: Session, bundle: Bundle, lines: list[ImportLine]) -> None:
             "resources": list(entry.get("resources", [])),
             "description": entry.get("description", ""),
             "summary": entry.get("summary", ""),
+            "english_summary": entry.get("english_summary", ""),
             "source": entry.get("source", ""),
             "data": dict(entry.get("data", {})),
         }
@@ -595,6 +687,7 @@ def _write_options(db: Session, bundle: Bundle, lines: list[ImportLine]) -> None
             "repeatable": bool(entry.get("repeatable", False)),
             "description": entry.get("description", ""),
             "summary": entry.get("summary", ""),
+            "english_summary": entry.get("english_summary", ""),
             "choices": list(entry.get("choices", [])),
             "grants": dict(entry.get("grants", {})),
             "source": entry.get("source", ""),
@@ -613,7 +706,7 @@ def import_rules(db: Session, files: list[Path], *, dry_run: bool = False) -> li
     except RulesFileError as exc:
         return [ImportLine("failed", "rules files", str(exc))]
     known_classes = set(db.scalars(select(RulesClass.name)))
-    errors = validate(bundle, known_classes)
+    errors = bundle.errors + validate(bundle, known_classes)
     if errors:
         return [ImportLine("failed", "rules files", error) for error in errors]
     lines: list[ImportLine] = []

@@ -1,0 +1,10 @@
+{# Header search answer, swapped into the « Rules Search » bottom sheet (base.html). #}
+{% from "rules/_macros.html" import passage %}
+{% if q %}
+<p class="rules-results__count">{{ passages | length }} best passage{{ "s" if passages | length != 1 }} for « {{ q }} » · <a href="/mj/regles?q={{ q | urlencode }}">Open the full search</a></p>
+{% for p in passages %}{{ passage(p, long_passage) }}{% else %}
+<p class="muted">Nothing found. Try the printed English name, or fewer words.</p>
+{% endfor %}
+{% else %}
+<p class="muted">Type a spell, condition, rule, magic item, feat or feature.</p>
+{% endif %}

@@ -38,6 +38,7 @@ from app.models import (
     utcnow,
 )
 from app.services.characters import level_patch as lp
+from app.services.characters import rules_reference
 from app.services.characters import spells as spell_rules
 from app.services.characters.rolls import ABILITIES, SKILLS
 from app.services.rules import catalog
@@ -190,6 +191,7 @@ class Choice:
     value: str
     label: str
     note: str = ""
+    entry: rules_reference.RulesEntry | None = None
 
 
 @dataclass
@@ -207,6 +209,7 @@ class Step:
     datalist: list[str] = field(default_factory=list)
     data: dict[str, Any] = field(default_factory=dict)
     answer: dict[str, Any] | None = None
+    entry: rules_reference.RulesEntry | None = None
 
     @property
     def done(self) -> bool:
@@ -253,6 +256,7 @@ class Step:
 class Gain:
     label: str
     value: str
+    entry: rules_reference.RulesEntry | None = None
 
 
 @dataclass
@@ -496,9 +500,10 @@ def _spell_options(
     schools: list[str] | None = None,
     ritual: bool | None = None,
     exclude: set[str] | None = None,
+    cantrips: bool = False,
 ) -> list[Choice]:
     found: dict[str, Any] = {}
-    low = level if level is not None else 1
+    low = level if level is not None else (0 if cantrips else 1)
     high = level if level is not None else (max_level if max_level is not None else 9)
     for name in lists or [_class_list(ctx)]:
         for spell in catalog.spells_for_class(
@@ -732,6 +737,8 @@ def _options(
             schools=list(choice.get("schools") or []),
             ritual=choice.get("ritual"),
             exclude=exclude,
+            # « a cantrip or a spell for which you have spell slots » (Magical Discoveries)
+            cantrips=bool(choice.get("include_cantrips")),
         )
     return []
 
@@ -1208,6 +1215,7 @@ def build_plan(db: Session, character: Character, record: CharacterLevelUp | Non
     _feat_replace_steps(ctx)
     _spell_steps(ctx)
     gains, notes = _gains(ctx, features)
+    _attach_rules(ctx, features)
     return Plan(
         record=record,
         character=character,
@@ -1221,6 +1229,46 @@ def build_plan(db: Session, character: Character, record: CharacterLevelUp | Non
         gains=gains,
         notes=notes,
     )
+
+
+def _attach_rules(ctx: _Ctx, features: list[RulesFeature]) -> None:
+    """The rules entry of every step's feature and of every option offered (read in a sheet)."""
+    by_label = {feature.label: feature for feature in features}
+    spell_values: list[str] = []
+    feat_values: list[str] = []
+    for step in ctx.steps:
+        feature = by_label.get(step.source)
+        if feature is not None:
+            step.entry = rules_reference.entry_of_feature(feature)
+        kind = step.data.get("kind")
+        if kind in ("cantrip", "spell"):
+            spell_values += [choice.value for choice in step.options]
+        elif kind == "feat":
+            feat_values += [c.value for c in step.options if not c.value.startswith("option:")]
+    spells = catalog.spells_by_name(ctx.db, spell_values)
+    feats = {feat.name: feat for feat in catalog.feats_by_name(ctx.db, feat_values)}
+    for step in ctx.steps:
+        kind = step.data.get("kind")
+        group = str((step.data.get("choice") or {}).get("group") or "")
+        for choice in step.options:
+            entry = None
+            if kind in ("cantrip", "spell"):
+                spell = spells.get(catalog.spell_lookup_key(choice.value))
+                entry = rules_reference.entry_of(spell) if spell else None
+            elif kind == "feat" and choice.value.startswith("option:"):
+                _, option_group, name = choice.value.split(":", 2)
+                option = catalog.get_option(ctx.db, option_group, name)
+                entry = rules_reference.entry_of_option(option) if option else None
+            elif kind == "feat":
+                feat = feats.get(choice.value)
+                entry = rules_reference.entry_of_feat(feat) if feat else None
+            elif kind == "option" and group:
+                option = catalog.get_option(ctx.db, group, choice.value)
+                entry = rules_reference.entry_of_option(option) if option else None
+            elif kind == "subclass":
+                sub = catalog.get_subclass(ctx.db, ctx.rules_class.name, choice.value)
+                entry = rules_reference.entry_of_subclass(sub) if sub else None
+            choice.entry = entry if entry is not None and entry.has_text else None
 
 
 # ------------------------------------------------------------------------------------ gains
@@ -1246,7 +1294,13 @@ def _gains(ctx: _Ctx, features: list[RulesFeature]) -> tuple[list[Gain], list[st
     for feature in features:
         facts = feature_facts(feature)
         label = feature.label + (" (subclass)" if feature.subclass_id else "")
-        gains.append(Gain("Feature", f"{label}{' · ' + facts if facts else ''}"))
+        gains.append(
+            Gain(
+                "Feature",
+                f"{label}{' · ' + facts if facts else ''}",
+                rules_reference.entry_of_feature(feature),
+            )
+        )
     old_slots, new_slots = _slots(ctx, old), _slots(ctx, new)
     for index, count in enumerate(new_slots):
         before = old_slots[index] if index < len(old_slots) else 0

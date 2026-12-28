@@ -569,7 +569,7 @@ def build_tiles(
                 note_html=note_html,
                 # the tile shows its own facts: the reference only adds rules text
                 reference=action.definition
-                if action.definition and action.definition.description
+                if action.definition and action.definition.has_text
                 else None,
                 cast_url=cast_url,
                 **_concentration_of(play, action),

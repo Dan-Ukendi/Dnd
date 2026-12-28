@@ -52,6 +52,7 @@ from app.services.places.structure_import import (
     load_structure_file,
     structure_files,
 )
+from app.services.rules.chunks_import import chunk_files, import_rule_chunks
 from app.services.rules.rules_import import import_rules, rules_files
 from app.services.scenes.episode_import import (
     EpisodeFileError,
@@ -575,6 +576,19 @@ def cmd_import_rules(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_import_rule_chunks(args: argparse.Namespace) -> int:
+    files = chunk_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .jsonl passages file found in %s", ", ".join(args.paths))
+        return 1
+    with get_session_factory()() as db:
+        lines = import_rule_chunks(db, files, dry_run=args.dry_run)
+        status = _print_report(lines)
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
 def cmd_load_timeline(args: argparse.Namespace) -> int:
     with get_session_factory()() as db:
         try:
@@ -849,6 +863,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rules.add_argument("--verbose", action="store_true", help="Also print the unchanged lines")
     rules.set_defaults(handler=cmd_import_rules)
+
+    chunks = commands.add_parser(
+        "import-rule-chunks",
+        help="Import the searchable rules passages of the books (chunks.jsonl), DM only",
+    )
+    chunks.add_argument(
+        "paths", nargs="+", help="Folders (every chunks.jsonl below them) or .jsonl files"
+    )
+    chunks.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    chunks.set_defaults(handler=cmd_import_rule_chunks)
 
     timeline = commands.add_parser(
         "load-timeline", help="Insert the chronology events of the versioned dataset"

@@ -1,11 +1,32 @@
-{# Reference definition of a spell, feature or weapon (app/services/characters/rules_reference.py). Expects `entry`. #}
+{# A rules entry (spell, feature, feat, option, subclass): app/services/characters/rules_reference.py.
+   Expects `entry`. Optional: `text_only` (no facts: the sheet shows its own), `folded` (the text in a
+   closed fold: the dossier's own text already shows as the Effect and wins), `labelled` (the caller's
+   heading already says « Summary »).
+   ONE text: the official text (SRD 5.2.1 text carries a discreet mark linking to the credit), else the
+   original English « Summary », else facts only. #}
+{% macro body(entry, labelled) -%}
+{% if entry.text_kind == "summary" and not labelled %}<p class="rules-entry__label">Summary</p>{% endif %}
+{% for paragraph in entry.text_paragraphs %}<p class="rules-entry__text">{{ paragraph | metric }}</p>{% endfor %}
+{% if entry.higher_text %}<p class="rules-entry__text"><strong>{{ entry.higher_label }}.</strong> {{ entry.higher_text | metric }}</p>{% endif %}
+{% if entry.mark %}<p class="rules-entry__mark"><a href="{{ entry.credit_url }}">{{ entry.mark }}</a></p>
+{% elif entry.source %}<p class="rules-entry__source">{{ entry.source }}</p>{% endif %}
+{%- endmacro %}
 <div class="rules-entry">
-  {% if entry.facts %}
+  {% if not text_only and entry.facts %}
   <dl class="rules-entry__facts">
     {% for label, value in entry.facts %}<div><dt>{{ label }}</dt><dd>{{ value | metric }}</dd></div>{% endfor %}
   </dl>
   {% endif %}
-  {% if entry.description %}<p class="rules-entry__text">{{ entry.description | metric }}</p>{% endif %}
-  {% if entry.higher_levels %}<p class="rules-entry__text"><strong>Using a Higher-Level Spell Slot.</strong> {{ entry.higher_levels | metric }}</p>{% endif %}
-  {% if entry.source %}<p class="rules-entry__source">{{ entry.source }}</p>{% endif %}
+  {% if entry.has_text %}
+  {% if folded %}
+  <details class="rules-entry__fold">
+    <summary class="rules-entry__fold-title">{% if entry.text_kind == "summary" %}Rules summary{% elif entry.is_srd %}Official text · SRD 5.2.1{% else %}Rules text{% endif %}</summary>
+    {{ body(entry, false) }}
+  </details>
+  {% else %}
+  {{ body(entry, labelled) }}
+  {% endif %}
+  {% elif not text_only and entry.source %}
+  <p class="rules-entry__source">{{ entry.source }}</p>
+  {% endif %}
 </div>
