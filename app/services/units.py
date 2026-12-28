@@ -55,3 +55,14 @@ def metric(text: str | None) -> str:
     )
     text = FEET_RE.sub(_converter(feet_to_metres, "m"), text)
     return POUNDS_RE.sub(_converter(pounds_to_kilograms, "kg"), text)
+
+
+def fahrenheit_to_celsius(fahrenheit: float) -> float:
+    return (fahrenheit - 32) * 5 / 9
+
+
+def temperature_label(fahrenheit: float | None) -> str:
+    """« 75 °F (24 °C) »: degrees as printed (the DMG prints Fahrenheit), Celsius in brackets."""
+    if fahrenheit is None:
+        return ""
+    return f"{fahrenheit:g} °F ({round(fahrenheit_to_celsius(fahrenheit))} °C)"

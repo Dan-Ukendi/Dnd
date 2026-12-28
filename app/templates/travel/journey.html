@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import breadcrumb %}
+{% import "travel/_macros.html" as tm with context %}
+{% set journey = view.journey %}
+{% set base = "/mj/voyages/" ~ journey.id %}
+{% set settings = journey.settings %}
+{% set enc = settings.encounters or {} %}
+{% set nd = settings.next_day or {} %}
+{% block title %}{{ journey.name }}{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Travel", "/mj/voyages"), (journey.name, "")]) }}
+<header class="travel-head">
+  <p class="eyebrow">Journey</p>
+  <h1 class="page-title">{{ journey.name }}</h1>
+  <p class="travel-head__route">{{ tm.place_or_text(journey.origin_place, journey.origin_text) }} → {{ tm.place_or_text(journey.destination_place, journey.destination_text) }}</p>
+  {% set leg = view.current_leg %}
+  <p class="travel-head__where">Day {{ journey.day }}{% if leg %} · Leg {{ leg.position }} of {{ journey.legs | length }} · {{ view.data.terrains[leg.terrain].name if view.data else leg.terrain }}{% endif %}</p>
+  <div class="travel-meter">
+    <meter min="0" max="{{ view.total_miles }}" value="{{ journey.miles_done }}" aria-label="Miles travelled"></meter>
+    <span class="travel-meter__text">{{ tm.miles(journey.miles_done) }} of {{ tm.miles(view.total_miles) }}</span>
+  </div>
+</header>
+{% if not view.data %}{{ tm.not_loaded() }}{% else %}
+{% include "travel/_play.html" %}
+{% endif %}
+
+<details class="travel-fold" id="party">
+  <summary>Party · {{ journey.party | selectattr("kind", "equalto", "character") | list | length }} characters{% if view.tired %} · Exhaustion: {% for t in view.tired %}{{ t.name }} {{ t.exhaustion }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</summary>
+  <ul class="travel-party">
+    {% for t in journey.party %}
+    <li class="travel-party__item">
+      <p class="travel-party__name">{{ t.name }} · {{ {"character": "Character", "mount": "Mount", "companion": "Companion"}[t.kind] }}{% if t.kind == "character" %} · level {{ t.level }}{% endif %} · {{ t.size }} · Speed {{ (t.speed_ft ~ " ft.") | metric }}</p>
+      <p class="travel-party__meta">{% if t.kind == "character" %}Survival {{ "%+d" | format(t.survival) }} · Perception {{ "%+d" | format(t.perception) }} · Passive Perception {{ t.passive_perception }} · {% endif %}Constitution save {{ "%+d" | format(t.con_save or 0) }} · Exhaustion level {{ t.exhaustion or 0 }}{% if t.exhaustion_locked %} (locked until a full day's food and water: {{ t.exhaustion_locked }}){% endif %}{% if t.days_without_food %} · Days without food: {{ t.days_without_food }}{% endif %}</p>
+      <form class="travel-answer--row" method="post" action="{{ base }}/voyageurs/{{ t.id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--small" name="exhaustion" value="plus">Exhaustion +1</button>
+        <button type="submit" class="btn btn--small" name="exhaustion" value="moins">Exhaustion −1</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+
+{% if journey.supplies.tracked %}
+<details class="travel-fold" id="supplies">
+  <summary>Supplies · {{ "%g" | format(journey.supplies.rations_days or 0) }} days of Rations</summary>
+  <p>Rations: {{ "%g" | format(journey.supplies.rations_days or 0) }} days · Water: {{ "%g" | format(journey.supplies.water_gallons or 0) }} gallons · Feed: {{ "%g" | format(journey.supplies.feed_days or 0) }} days</p>
+  <form class="form form--inline" method="post" action="{{ base }}/vivres">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field"><label for="sup-rations">Rations (days, + or −)</label><input id="sup-rations" type="number" name="rations" step="0.5" inputmode="decimal"></div>
+    <div class="field"><label for="sup-water">Water (gallons, + or −)</label><input id="sup-water" type="number" name="eau" step="0.5" inputmode="decimal"></div>
+    <div class="field"><label for="sup-feed">Feed (days, + or −)</label><input id="sup-feed" type="number" name="fourrage" step="0.5" inputmode="decimal"></div>
+    <div class="field"><label for="sup-reason">Reason</label><input id="sup-reason" type="text" name="raison" maxlength="200" placeholder="Bought at the inn, Goodberry…"></div>
+    <button type="submit" class="btn">Adjust Supplies</button>
+  </form>
+</details>
+{% endif %}
+
+<details class="travel-fold" id="route">
+  <summary>Route · {{ journey.legs | length }} {{ "leg" if journey.legs | length == 1 else "legs" }} · {{ tm.miles(view.total_miles) }}</summary>
+  <ol class="travel-legs">
+    {% for leg in journey.legs %}
+    <li class="travel-legs__item travel-legs__item--{{ leg.status }}">
+      <p><strong>Leg {{ leg.position }}{% if leg.label %}: {{ leg.label }}{% endif %}</strong> · {{ view.data.terrains[leg.terrain].name if view.data else leg.terrain }} · {{ tm.miles(leg.length) }}{% if leg.delay_percent %} (planned {{ tm.miles(leg.miles) }}, lost: +{{ leg.delay_percent }} %){% endif %} · {{ {"planned": "Planned", "current": "On the way", "done": "Done"}[leg.status] }}{% if leg.status == "current" %} · {{ tm.miles(leg.miles_done) }} done{% endif %}</p>
+      <p class="travel-legs__meta">{% if leg.road %}Good road · {% endif %}{% if leg.altitude_high %}10,000 ft. or higher · {% endif %}{% if leg.hidden_destination %}Hidden destination · {% endif %}{% if leg.vehicle %}{{ "Land vehicle" if leg.vehicle == "land" else leg.vehicle }} · {% endif %}{{ "Drinking water along the way" if leg.water_available else "No drinking water along the way" }}{% if leg.forage %} · Forage: {{ leg.forage.food_lb }} lb. of food and {{ leg.forage.water_gal }} gallons of water per day{% endif %}{% if leg.end_place or leg.end_text %} · Ends at {{ tm.place_or_text(leg.end_place, leg.end_text) }}{% endif %}</p>
+      {% if leg.status == "planned" %}
+      <form method="post" action="{{ base }}/troncons/{{ leg.id }}" data-confirm="Remove leg {{ leg.position }}?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="supprimer" value="1">
+        <button type="submit" class="btn btn--small btn--quiet">Remove This Leg</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if view.data %}
+  <form class="form" method="post" action="{{ base }}/troncons">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <fieldset class="travel-leg-form">
+      <legend>Add a leg</legend>
+      {% with prefix="", values={}, index="add" %}{% include "travel/_leg_fields.html" %}{% endwith %}
+    </fieldset>
+    <button type="submit" class="btn">Add the Leg</button>
+  </form>
+  {% endif %}
+</details>
+
+{% if view.days %}
+<details class="travel-fold" id="days">
+  <summary>Days · {{ view.days | length }} finished</summary>
+  {% for day in view.days %}
+  <details class="travel-fold travel-fold--day" id="day-{{ day.number }}">
+    <summary>Day {{ day.number }}{% if day.terrains %} · {{ day.terrains }}{% endif %}{% if day.miles_label %} · {{ day.miles_label }}{% endif %} · {{ day.steps | length }} steps</summary>
+    <ol class="travel-lines">{% for item in day.steps %}{{ tm.step_line(item) }}{% endfor %}</ol>
+  </details>
+  {% endfor %}
+</details>
+{% endif %}
+
+{% if view.data and journey.status == "active" %}
+<details class="travel-fold" id="tools">
+  <summary>Tracking, notes</summary>
+  <form class="form form--inline" method="post" action="{{ base }}/pistage" hx-post="{{ base }}/pistage" hx-target="#journey-play" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field"><label for="track-who">Who tracks</label>
+      <select id="track-who" name="qui">{% for t in journey.party if t.kind == "character" %}<option value="{{ t.id }}">{{ t.name }} · Survival {{ "%+d" | format(t.survival) }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="track-mode">Roll</label>
+      <select id="track-mode" name="avantage"><option value="normal">Normal</option><option value="advantage">Advantage (several tracks)</option><option value="disadvantage">Disadvantage (a busy area)</option></select></div>
+    <button type="submit" class="btn">Ask for a Tracking Check</button>
+  </form>
+  <form class="form" method="post" action="{{ base }}/note" hx-post="{{ base }}/note" hx-target="#journey-play" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field"><label for="journey-note">Note</label><textarea id="journey-note" name="texte" rows="2" maxlength="2000" required></textarea></div>
+    <button type="submit" class="btn">Add a Note</button>
+  </form>
+</details>
+{% endif %}
+
+{% if view.data %}
+<details class="travel-fold" id="settings">
+  <summary>Settings · {{ settings.travel_hours }} hours a day · encounters {{ chances[chance] }}</summary>
+  <form class="form" method="post" action="{{ base }}/modifier">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field"><label for="set-name">Name</label><input id="set-name" type="text" name="nom" maxlength="100" value="{{ journey.name }}" required></div>
+    {% with data=view.data, values={}, form_settings=settings, party=journey.party %}{% include "travel/_settings_fields.html" %}{% endwith %}
+    <button type="submit" class="btn btn--primary">Save the Settings</button>
+  </form>
+  <div class="travel-answer--row">
+    {% if journey.status == "active" %}
+    <form method="post" action="{{ base }}/terminer" data-confirm="Abandon {{ journey.name }}?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--quiet">Abandon the Journey</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{{ base }}/supprimer" data-confirm="Delete {{ journey.name }} and its log?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--danger">Delete the Journey</button>
+    </form>
+  </div>
+</details>
+{% endif %}
+{% endblock %}

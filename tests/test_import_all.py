@@ -170,6 +170,7 @@ def test_step_order_is_written_once() -> None:
         "maps",
         "obstacles",
         "shops",
+        "travel",
         "dossiers",
         "episodes",
     ]

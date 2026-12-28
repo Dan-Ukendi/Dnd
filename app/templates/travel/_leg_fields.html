@@ -1,0 +1,38 @@
+{# One leg's fields. `prefix` = "t1_"… in the New Journey form, "" when adding a leg;
+   `values` = prefilled values (route preset); `index` makes the ids unique. #}
+{% set v = values or {} %}
+<div class="travel-grid">
+  <div class="field"><label for="leg-label-{{ index }}">Label</label><input id="leg-label-{{ index }}" type="text" name="{{ prefix }}label" maxlength="120" value="{{ v.get(prefix ~ 'label', '') }}"></div>
+  <div class="field"><label for="leg-terrain-{{ index }}">Terrain</label>
+    <select id="leg-terrain-{{ index }}" name="{{ prefix }}terrain">
+      <option value="">Choose</option>
+      {% for key in terrains %}<option value="{{ key }}"{% if v.get(prefix ~ 'terrain') == key %} selected{% endif %}>{{ data.terrains[key].name if data and key in data.terrains else key }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label for="leg-distance-{{ index }}">Distance</label><input id="leg-distance-{{ index }}" type="number" name="{{ prefix }}distance" min="0" max="10000" step="0.5" inputmode="decimal" value="{{ v.get(prefix ~ 'distance', '') }}"></div>
+  <div class="field"><label for="leg-unit-{{ index }}">Distance in</label>
+    <select id="leg-unit-{{ index }}" name="{{ prefix }}unite"><option value="miles">Miles</option><option value="jours">Days at the chosen pace</option></select></div>
+  <div class="field"><label for="leg-region-{{ index }}">Region (picks your tables and seasons)</label>
+    <select id="leg-region-{{ index }}" name="{{ prefix }}region">
+      <option value="">None</option>
+      {% for place in places %}<option value="{{ place.id }}"{% if v.get(prefix ~ 'region') == place.id %} selected{% endif %}>{{ place.name }} · {{ place.kind }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label for="leg-end-{{ index }}">Ends at (place)</label>
+    <select id="leg-end-{{ index }}" name="{{ prefix }}fin">
+      <option value="">None</option>
+      {% for place in places %}<option value="{{ place.id }}">{{ place.name }} · {{ place.kind }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label for="leg-end-text-{{ index }}">Or ends at (free text)</label><input id="leg-end-text-{{ index }}" type="text" name="{{ prefix }}fin_texte" maxlength="200"></div>
+  <div class="field"><label for="leg-vehicle-{{ index }}">Vehicle</label>
+    <select id="leg-vehicle-{{ index }}" name="{{ prefix }}vehicule">
+      <option value="">None</option>
+      <option value="land">Land vehicle (pace as usual)</option>
+      {% if data %}{% for name, vessel in data.vessels.items() %}<option value="{{ name }}">{{ name }} · {{ "%g" | format(vessel.mph) }} miles per hour</option>{% endfor %}{% endif %}
+    </select></div>
+</div>
+<div class="travel-checks">
+  <label class="check"><input type="checkbox" name="{{ prefix }}route" value="1"{% if v.get(prefix ~ 'route') %} checked{% endif %}> Good road</label>
+  <label class="check"><input type="checkbox" name="{{ prefix }}altitude" value="1"{% if v.get(prefix ~ 'altitude') %} checked{% endif %}> 10,000 ft. or higher</label>
+  <label class="check"><input type="checkbox" name="{{ prefix }}cache" value="1"{% if v.get(prefix ~ 'cache') %} checked{% endif %}> Hidden destination (Search check)</label>
+  <label class="check"><input type="checkbox" name="{{ prefix }}eau" value="1"{% if v.get(prefix ~ 'eau', True) %} checked{% endif %}> Drinking water along the way</label>
+  <label class="check"><input type="checkbox" name="{{ prefix }}courant" value="1"> Downstream (Keelboat, Rowboat)</label>
+</div>

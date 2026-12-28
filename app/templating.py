@@ -41,7 +41,7 @@ from app.presentation import (
 from app.sections import ADVENTURE_KEY, SECTIONS, SECTIONS_BY_KEY, section_of
 from app.security import get_csrf_token
 from app.services.places.world import category_label
-from app.services.units import metric
+from app.services.units import metric, temperature_label
 
 APP_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = APP_DIR / "templates"
@@ -49,7 +49,7 @@ STATIC_DIR = APP_DIR / "static"
 
 # The one place to bump after a CSS / JS change: templates read it as the Jinja global of the same
 # name and `/sw.js` substitutes it for `__ASSET_VERSION__` (cache name and precache URLs).
-ASSET_VERSION = "87"
+ASSET_VERSION = "88"
 DISPLAY_TIMEZONE = ZoneInfo("Europe/Paris")
 FLASH_SESSION_KEY = "flash"
 
@@ -215,6 +215,7 @@ templates.env.filters.update(
         "section_of": section_of,
         "boost": boost,
         "metric": metric,
+        "temperature": temperature_label,
     }
 )
 templates.env.globals.update(

@@ -1,0 +1,39 @@
+{# The journey settings (New Journey form and the journey's Settings fold). `form_settings` =
+   journeys.settings; `data` = TravelData; `party` = travellers. Every default the DM may change. #}
+{% set s = form_settings %}
+{% set e = s.encounters %}
+{% set n = s.next_day %}
+<fieldset class="travel-set">
+  <legend>Days</legend>
+  <div class="travel-grid">
+    <div class="field"><label for="set-hours">Travel hours per day</label><input id="set-hours" type="number" name="heures" min="1" max="24" value="{{ s.travel_hours }}" inputmode="numeric"></div>
+    <div class="field"><label for="set-season">Season</label>
+      <select id="set-season" name="saison"><option value="">None</option>{% for season in data.seasons %}<option value="{{ season.key }}"{% if season.key == s.season %} selected{% endif %}>{{ season.name }}{% if season.normal_temperature_f is not none %} · {{ season.normal_temperature_f | temperature }}{% endif %}</option>{% endfor %}</select></div>
+    <div class="field"><label for="set-temperature">Normal temperature for the season (°F)</label><input id="set-temperature" type="number" name="temperature" min="-80" max="160" step="1" value="{{ '' if s.normal_temperature_f is none else '%g' | format(s.normal_temperature_f) }}" inputmode="numeric"></div>
+    <div class="field"><label for="set-slow">Slow pace when the slowest Speed is at most (ft.)</label><input id="set-slow" type="number" name="lent_ft" min="0" max="120" step="5" value="{{ s.slow_at_ft or 15 }}" inputmode="numeric"></div>
+  </div>
+  <label class="check"><input type="checkbox" name="route_sans_navigation" value="1"{% if s.road_exempt_navigation %} checked{% endif %}> No navigation check on a good road</label>
+  <label class="check"><input type="checkbox" name="vivres" value="1"{% if journey is defined and journey.supplies.tracked %} checked{% endif %}> Track food and water</label>
+</fieldset>
+<fieldset class="travel-set">
+  <legend>Encounters</legend>
+  <label class="check"><input type="checkbox" name="tables" value="1"{% if e.use_tables %} checked{% endif %}> Use my road tables{% if not data.tables %} (none imported yet){% endif %}</label>
+  <div class="travel-grid">
+    <div class="field"><label for="set-chance">Chance of an encounter per day when no table of mine fits</label>
+      <select id="set-chance" name="chance">{% for key, label in chances.items() %}<option value="{{ key }}"{% if key == chance %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="set-difficulty">Difficulty of a drawn encounter</label>
+      <select id="set-difficulty" name="difficulte">{% for key, label in difficulties.items() %}<option value="{{ key }}"{% if key == e.difficulty %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="set-per">Most creatures per character in a draw</label><input id="set-per" type="number" name="par_personnage" min="1" max="20" value="{{ e.per_character or 2 }}" inputmode="numeric"></div>
+  </div>
+  <label class="check"><input type="checkbox" name="tout_habitat" value="1"{% if e.include_any %} checked{% endif %}> Include creatures of habitat Any</label>
+  <label class="check"><input type="checkbox" name="exclure_cr" value="1"{% if e.exclude_above_level %} checked{% endif %}> Leave out creatures whose CR is above the party's level</label>
+  <label class="check"><input type="checkbox" name="exclure_legendaire" value="1"{% if e.exclude_legendary %} checked{% endif %}> Leave out Legendary creatures</label>
+  <label class="check"><input type="checkbox" name="nuit" value="1"{% if e.night_roll %} checked{% endif %}> Also roll during the night</label>
+</fieldset>
+<fieldset class="travel-set">
+  <legend>Next Day</legend>
+  <label class="check"><input type="checkbox" name="arret_hostile" value="1"{% if n.stop_on_hostile %} checked{% endif %}> Stop on a hostile encounter</label>
+  <label class="check"><input type="checkbox" name="jets_auto" value="1"{% if n.app_rolls %} checked{% endif %}> Roll the players' checks for me</label>
+  <div class="field"><label for="set-push">Hours to push on at the end of the march</label>
+    <select id="set-push" name="pousser">{% for hours in range(0, 5) %}<option value="{{ hours }}"{% if hours == (n.push_hours or 0) %} selected{% endif %}>{{ "None: make camp" if hours == 0 else hours ~ (" hour" if hours == 1 else " hours") }}</option>{% endfor %}</select></div>
+</fieldset>

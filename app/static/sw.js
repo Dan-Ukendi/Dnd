@@ -20,6 +20,7 @@ const PRECACHE = [
   "/static/css/session.css?v=__ASSET_VERSION__",
   "/static/css/shop.css?v=__ASSET_VERSION__",
   "/static/css/monsters.css?v=__ASSET_VERSION__",
+  "/static/css/travel.css?v=__ASSET_VERSION__",
   "/static/css/scenes.css?v=__ASSET_VERSION__",
   "/static/css/episodes.css?v=__ASSET_VERSION__",
   "/static/css/dictation.css?v=__ASSET_VERSION__",

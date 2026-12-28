@@ -9,6 +9,7 @@ answer to a search or filter the user set, and the Expand all / Collapse all but
 """
 
 import copy
+import random
 import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -42,6 +43,9 @@ from app.services.lore.lore_import import import_lore, load_lore_file
 from app.services.maps.map_import import import_maps, load_map_file
 from app.services.monsters import monsters
 from app.services.scenes import scene_images as si
+from app.services.travel import engine as travel_engine
+from app.services.travel import journeys as travel_journeys
+from app.services.travel import travel_data, travel_import
 from tests.factories import app_js, login, make_article, make_character, make_user
 from tests.test_chronology import seed as seed_timeline
 from tests.test_lore_import import LORE_FILE
@@ -51,6 +55,7 @@ from tests.test_place_map import _place as _map_place
 from tests.test_player_session import LILITH
 from tests.test_scene_images import _world
 from tests.test_scenes_pages import _done
+from tests.travel_books import write_books
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_JS = app_js()
@@ -93,6 +98,10 @@ PAGES: list[Page] = [
     Page("/mj/monstres"),
     Page("/mj/monstres/{monster}"),
     Page("/mj/rencontres/{encounter}"),
+    # Travel (a journey with a finished day)
+    Page("/mj/voyages"),
+    Page("/mj/voyages/nouveau"),
+    Page("/mj/voyages/{journey}"),
     # Shops
     Page("/mj/boutiques"),
     # DM rules search (empty book table in tests: the page and an unanswered query)
@@ -210,7 +219,9 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
     linked = battle_monsters.add_monsters(db, battle, battle_monsters.Creature(lurker), 1)
     db.add(TokenIcon(monster_id=lurker.id, status="done", image=b"x", image_sha256="a" * 64))
     db.commit()
+    journey = _journey(db, tmp_path, lilith.id)
     return {
+        "journey": journey,
         "battle": battle.id,
         "token": battle.tokens[1].id,
         "character_token": battle.tokens[0].id,
@@ -224,6 +235,21 @@ def _seed(db: Session, tmp_path: Path) -> dict[str, object]:
         "monster": lurker.key,
         "encounter": encounter.id,
     }
+
+
+def _journey(db: Session, tmp_path: Path, character_id: int) -> int:
+    """A journey with one finished day (the travel book files of tests/travel_books.py)."""
+    folder = write_books(tmp_path / "travel")
+    documents = [travel_import.load_travel_file(p) for p in sorted(folder.glob("*.toml"))]
+    travel_import.import_travel(db, documents)
+    data = travel_data.load(db)
+    assert data is not None
+    form = {f"pj_{character_id}": "1", "t1_terrain": "forest", "t1_distance": "60"}
+    form.update({"chance": "never", "jets_auto": "1", "nom": "Test Road"})
+    journey = travel_journeys.create_journey(db, data, form)
+    travel_engine.advance(db, journey, data, "jour", random.Random(3))  # noqa: S311
+    db.commit()
+    return journey.id
 
 
 def _seed_team3(db: Session, tmp_path: Path, world: dict) -> int:

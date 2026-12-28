@@ -2729,3 +2729,209 @@ class RulesChunk(Base):
     search: Mapped[str | None] = mapped_column(
         TSVECTOR, Computed(RULES_CHUNK_SEARCH_SQL, persisted=True)
     )
+
+
+# ---------------------------------------------------------------------------------------------
+# Travel system (0068): book and campaign travel tables, journeys, their legs and steps. DM only.
+TRAVEL_TABLE_KINDS = ("book", "campaign")
+TRAVEL_TERRAINS = (
+    "arctic",
+    "coastal",
+    "desert",
+    "forest",
+    "grassland",
+    "hill",
+    "mountain",
+    "swamp",
+    "underdark",
+    "urban",
+    "waterborne",
+)
+TRAVEL_PACES = ("slow", "normal", "fast")
+JOURNEY_STATUSES = ("active", "arrived", "abandoned")
+JOURNEY_LEG_STATUSES = ("planned", "current", "done")
+JOURNEY_STEP_KINDS = (
+    "morning",
+    "navigation",
+    "foraging",
+    "encounter",
+    "obstacle",
+    "discovery",
+    "event",
+    "nothing",
+    "arrival",
+    "end_of_march",
+    "forced_march",
+    "exposure",
+    "camp",
+    "night",
+    "rest",
+    "summary",
+    "tracking",
+    "note",
+    "supplies",
+    "exhaustion",
+)
+JOURNEY_STEP_STATUSES = ("open", "done", "skipped")
+
+
+def _in(values: tuple[str, ...]) -> str:
+    return ", ".join(f"'{value}'" for value in values)
+
+
+class TravelTable(Base):
+    """One imported travel file (`import-travel`): book rules data or the DM's own tables."""
+
+    __tablename__ = "travel_tables"
+    __table_args__ = (
+        CheckConstraint(f"kind IN ({_in(TRAVEL_TABLE_KINDS)})", name="ck_travel_tables_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), unique=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    name: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    source_file: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+
+
+class Journey(Base):
+    """A journey the DM plays day by day on `/mj/voyages/{id}`."""
+
+    __tablename__ = "journeys"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_in(JOURNEY_STATUSES)})", name="ck_journeys_status"),
+        CheckConstraint("day >= 1", name="ck_journeys_day"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(10), default="active", server_default="active")
+    origin_place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL"), index=True
+    )
+    destination_place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL"), index=True
+    )
+    origin_text: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    destination_text: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    day: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    miles_done: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    party: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    supplies: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    origin_place: Mapped["Place | None"] = relationship(foreign_keys=[origin_place_id])
+    destination_place: Mapped["Place | None"] = relationship(foreign_keys=[destination_place_id])
+    legs: Mapped[list["JourneyLeg"]] = relationship(
+        back_populates="journey",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="JourneyLeg.position",
+    )
+    steps: Mapped[list["JourneyStep"]] = relationship(
+        back_populates="journey",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="JourneyStep.position",
+    )
+
+
+class JourneyLeg(Base):
+    __tablename__ = "journey_legs"
+    __table_args__ = (
+        UniqueConstraint("journey_id", "position", name="uq_journey_legs_position"),
+        CheckConstraint(f"terrain IN ({_in(TRAVEL_TERRAINS)})", name="ck_journey_legs_terrain"),
+        CheckConstraint("miles > 0", name="ck_journey_legs_miles"),
+        CheckConstraint(f"pace IN ({_in(TRAVEL_PACES)})", name="ck_journey_legs_pace"),
+        CheckConstraint(f"status IN ({_in(JOURNEY_LEG_STATUSES)})", name="ck_journey_legs_status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    journey_id: Mapped[int] = mapped_column(
+        ForeignKey("journeys.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+    label: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    terrain: Mapped[str] = mapped_column(String(12))
+    miles: Mapped[float] = mapped_column(Float)
+    pace: Mapped[str] = mapped_column(String(6), default="normal", server_default="normal")
+    road: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    altitude_high: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    hidden_destination: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    downstream: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    water_available: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    vehicle: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    region_place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL"), index=True
+    )
+    end_place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL"), index=True
+    )
+    end_text: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    delay_percent: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    miles_done: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    status: Mapped[str] = mapped_column(String(8), default="planned", server_default="planned")
+    forage: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    navigated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+    journey: Mapped[Journey] = relationship(back_populates="legs")
+    region_place: Mapped["Place | None"] = relationship(foreign_keys=[region_place_id])
+    end_place: Mapped["Place | None"] = relationship(foreign_keys=[end_place_id])
+
+    @property
+    def length(self) -> float:
+        """Miles to cover: the planned miles lengthened by the navigation delays."""
+        return self.miles * (1 + self.delay_percent / 100)
+
+
+class JourneyStep(Base):
+    __tablename__ = "journey_steps"
+    __table_args__ = (
+        UniqueConstraint("journey_id", "position", name="uq_journey_steps_position"),
+        CheckConstraint(f"kind IN ({_in(JOURNEY_STEP_KINDS)})", name="ck_journey_steps_kind"),
+        CheckConstraint(
+            f"status IN ({_in(JOURNEY_STEP_STATUSES)})", name="ck_journey_steps_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    journey_id: Mapped[int] = mapped_column(
+        ForeignKey("journeys.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+    day: Mapped[int] = mapped_column(Integer)
+    hour: Mapped[float | None] = mapped_column(Float)
+    leg_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journey_legs.id", ondelete="SET NULL"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(200))
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    status: Mapped[str] = mapped_column(String(8), default="done", server_default="done")
+    outcome: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    rolled_by: Mapped[str] = mapped_column(String(8), default="", server_default="")
+    encounter_id: Mapped[int | None] = mapped_column(
+        ForeignKey("encounters.id", ondelete="SET NULL"), index=True
+    )
+    undo: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+
+    journey: Mapped[Journey] = relationship(back_populates="steps")

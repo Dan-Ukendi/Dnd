@@ -42,6 +42,7 @@ from app.routes import (
     scenes,
     shops,
     spells,
+    travel,
 )
 from app.security import LoginRateLimiter, csrf_protect
 from app.services.media_processing import MAX_UPLOAD_BYTES
@@ -267,6 +268,7 @@ def create_app() -> FastAPI:
     app.include_router(battles.dm_router)
     app.include_router(shops.dm_router)
     app.include_router(monsters.dm_router)
+    app.include_router(travel.dm_router)
     app.include_router(scenes.dm_router)
     app.include_router(episodes.dm_router)
     app.include_router(spells.dm_router)

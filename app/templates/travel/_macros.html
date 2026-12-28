@@ -1,0 +1,71 @@
+{% macro not_loaded() -%}
+<p class="notice notice--warn travel-notice">The travel rules are not loaded. Run import-travel.</p>
+{%- endmacro %}
+
+{% macro miles(value) -%}{{ "{:,.1f}".format(value).replace(".0", "") }} {{ "mile" if value == 1 else "miles" }}{%- endmacro %}
+
+{% macro place_or_text(place, text) -%}
+{% if place %}<a href="/mj/lieux/{{ place.key }}">{{ place.name }}</a>{% elif text %}{{ text }}{% else %}somewhere{% endif %}
+{%- endmacro %}
+
+{% macro journey_row(journey) -%}
+{% set total = journey.legs | sum(attribute="length") %}
+<li class="travel-list__item">
+  <a class="travel-list__name" href="/mj/voyages/{{ journey.id }}">{{ journey.name }}</a>
+  <span class="travel-list__meta">{{ place_or_text(journey.origin_place, journey.origin_text) }} → {{ place_or_text(journey.destination_place, journey.destination_text) }} · Day {{ journey.day }} · {{ miles(journey.miles_done) }} of {{ miles(total) }}{% if journey.status == "arrived" %} · Arrived{% elif journey.status == "abandoned" %} · Abandoned{% endif %}</span>
+</li>
+{%- endmacro %}
+
+{% macro hour_label(step) -%}{% if step.hour is not none %}Hour {{ "%g" | format(step.hour | round(1)) }} of the march{% endif %}{%- endmacro %}
+
+{% macro check_line(check, view) -%}
+{% set party = view.journey.party %}
+<p class="travel-step__ask">Ask {% for tid in check.who %}{% for t in party if t.id == tid %}{{ t.name }}{% endfor %}{% if not loop.last %}, {% endif %}{% endfor %} for {{ check.label }} DC {{ check.dc }} ({{ {"advantage": "Advantage", "disadvantage": "Disadvantage"}.get(check.mode, "no Advantage or Disadvantage") }}).</p>
+{%- endmacro %}
+
+{# The answer form of a step asking a check: Passed / Failed for one roller, per-traveller
+   Failed boxes for several, « Let the app roll » always. #}
+{% macro check_form(step, view, target) -%}
+{% set check = step.data.check %}
+{% set party = view.journey.party %}
+{% set action = "/mj/voyages/" ~ view.journey.id ~ "/etapes/" ~ step.id %}
+{% if step.kind == "exposure" %}
+<form class="form travel-answer" method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ target }}" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset class="travel-answer__who">
+    <legend>Failed saves per traveller (of {{ step.data.hours }} hours)</legend>
+    {% for tid in check.who %}{% for t in party if t.id == tid and t.kind == "character" and tid not in (check.auto_success or []) %}
+    <label class="field travel-answer__count">{{ t.name }} <input type="number" name="n_{{ t.id }}" min="0" max="{{ step.data.hours }}" value="0" inputmode="numeric"></label>
+    {% endfor %}{% endfor %}
+  </fieldset>
+  <button type="submit" class="btn btn--primary" name="issue" value="players">Record the Saves</button>
+  <button type="submit" class="btn" name="issue" value="app">Let the App Roll</button>
+</form>
+{% elif check.who | length > 1 %}
+<form class="form travel-answer" method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ target }}" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset class="travel-answer__who">
+    <legend>Tick who failed</legend>
+    {% for tid in check.who %}{% for t in party if t.id == tid and t.kind == "character" %}
+    <label class="check"><input type="checkbox" name="echecs" value="{{ t.id }}"> {{ t.name }}</label>
+    {% endfor %}{% endfor %}
+  </fieldset>
+  <button type="submit" class="btn btn--primary" name="issue" value="players">Record the Results</button>
+  <button type="submit" class="btn" name="issue" value="app">Let the App Roll</button>
+</form>
+{% else %}
+<form class="travel-answer travel-answer--row" method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ target }}" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit" class="btn btn--primary" name="issue" value="success">Passed</button>
+  <button type="submit" class="btn btn--danger" name="issue" value="failure">Failed</button>
+  <button type="submit" class="btn" name="issue" value="app">Let the App Roll</button>
+</form>
+{% endif %}
+{%- endmacro %}
+
+{% macro step_line(step) -%}
+<li class="travel-line travel-line--{{ step.kind }}">
+  <span class="travel-line__title">{{ step.title }}</span>{% if step.hour is not none %} <span class="travel-line__hour">· {{ hour_label(step) }}</span>{% endif %}{% if step.rolled_by == "app" %} <span class="pill">Rolled by the app</span>{% endif %}
+  {% if step.text %}<p class="travel-line__text">{{ step.text }}</p>{% endif %}
+</li>
+{%- endmacro %}

@@ -1,0 +1,186 @@
+{% import "travel/_macros.html" as tm with context %}
+{% import "monsters/_difficulty.html" as md with context %}
+{% set journey = view.journey %}
+{% set step = view.current %}
+{% set base = "/mj/voyages/" ~ journey.id %}
+{% set target = "journey-play" %}
+<div class="travel-play" id="journey-play">
+  {% if message is defined and message %}<p class="travel-play__message{% if error %} travel-play__message--error{% endif %}" role="status">{{ message }}</p>{% endif %}
+  {% if view.also %}
+  <ul class="travel-also" aria-label="Also">
+    {% for item in view.also %}<li><span class="travel-also__label">Also:</span> {{ item.title }}{% if item.text %} · {{ item.text.split("\n")[0] }}{% endif %}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if step %}
+  <article class="travel-step travel-step--{{ step.kind }}{% if step.status == 'open' %} travel-step--open{% endif %}" aria-label="Current step">
+    <header class="travel-step__head">
+      <p class="eyebrow">Day {{ step.day }}{% if step.hour is not none %} · {{ tm.hour_label(step) }}{% endif %}</p>
+      <h2 class="travel-step__title">{{ step.title }}</h2>
+      {% if step.rolled_by == "app" %}<span class="pill">Rolled by the app</span>{% endif %}
+    </header>
+    {% if step.text %}<p class="travel-step__text">{{ step.text }}</p>{% endif %}
+
+    {% if step.kind == "morning" %}
+      {% set w = step.data.weather or {} %}
+      {% if step.data.max_pace %}<p class="travel-step__facts">Maximum pace on this leg: {{ view.data.paces[step.data.max_pace].name if view.data else step.data.max_pace }} · {{ tm.miles(step.data.remaining or 0) }} left on the leg</p>{% endif %}
+      {% if step.status == "open" and view.data %}
+      {% set party = journey.party %}
+      <form class="form travel-answer" method="post" action="{{ base }}/etapes/{{ step.id }}" hx-post="{{ base }}/etapes/{{ step.id }}" hx-target="#{{ target }}" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="issue" value="setoff">
+        <div class="field">
+          <label for="morning-pace">Pace</label>
+          <select id="morning-pace" name="allure">
+            {% for key in view.data.pace_order %}{% set pace = view.data.paces[key] %}<option value="{{ key }}"{% if key == step.data.pace %} selected{% endif %}>{{ pace.name }} · {{ tm.miles(pace.mph) }} per hour · {{ pace.effect }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="morning-navigator">Navigator</label>
+          <select id="morning-navigator" name="navigateur">
+            {% for t in party if t.kind == "character" %}<option value="{{ t.id }}"{% if t.id == journey.settings.navigator %} selected{% endif %}>{{ t.name }} · Survival {{ "%+d" | format(t.survival) }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="morning-helper">Helped by</label>
+          <select id="morning-helper" name="aide">
+            <option value="">Nobody</option>
+            {% for t in party if t.kind == "character" and t.survival_proficient %}<option value="{{ t.id }}">{{ t.name }} · proficient in Survival</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="morning-forager">Forager</label>
+          <select id="morning-forager" name="fourrageur">
+            <option value="">Nobody</option>
+            {% for t in party if t.kind == "character" %}<option value="{{ t.id }}"{% if t.id == journey.settings.forager %} selected{% endif %}>{{ t.name }} · Survival {{ "%+d" | format(t.survival) }}</option>{% endfor %}
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" name="equipement" value="1"> Appropriate gear for Arctic travel</label>
+        {% if step.data.vessel %}
+        <label class="check"><input type="checkbox" name="vent_contraire" value="1"> Strong headwind (half speed)</label>
+        <div class="field"><label for="morning-speed">Speed today in miles per hour (dead calm: rowed)</label><input id="morning-speed" type="number" name="vitesse" min="0" max="20" step="0.5" inputmode="decimal"></div>
+        {% endif %}
+        <label class="check"><input type="checkbox" name="galop" value="1"> Gallop for one hour (every character mounted)</label>
+        <label class="check"><input type="checkbox" name="eau_potable" value="1"{% if not journey.supplies.tracked or (journey.supplies.water_gallons or 0) > 0 %} checked{% endif %}> Drinkable water carried</label>
+        <button type="submit" class="btn btn--primary">Set Off</button>
+      </form>
+      {% endif %}
+
+    {% elif step.kind == "end_of_march" and step.status == "open" %}
+      <form class="travel-answer travel-answer--row" method="post" action="{{ base }}/etapes/{{ step.id }}" hx-post="{{ base }}/etapes/{{ step.id }}" hx-target="#{{ target }}" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--primary" name="issue" value="camp">Make Camp</button>
+        <label class="visually-hidden" for="push-hours">Hours to push on</label>
+        <select id="push-hours" name="heures">{% for hours in range(1, 5) %}<option value="{{ hours }}">{{ hours }} {{ "hour" if hours == 1 else "hours" }}</option>{% endfor %}</select>
+        <button type="submit" class="btn" name="issue" value="push">Push On</button>
+      </form>
+
+    {% elif step.kind == "encounter" %}
+      {% set d = step.data %}
+      <dl class="travel-facts">
+        {% if d.distance %}<div><dt>Distance</dt><dd>{{ d.distance.die }} × {{ d.distance.multiplier }} ft.: {{ (d.distance.feet ~ " ft.") | metric }}</dd></div>{% endif %}
+        {% if d.passive %}<div><dt>Best Passive Perception</dt><dd>{{ d.passive.name }}: {{ d.passive.value }} at {{ d.passive.pace | title }} pace{% if d.passive.pace in ("normal", "fast") %} · Disadvantage on Dexterity (Stealth){% endif %}</dd></div>{% endif %}
+        {% if d.staging %}<div><dt>Staging</dt><dd>{{ d.staging.replace("_", " ") | capitalize }}</dd></div>{% endif %}
+        {% if d.personality %}<div><dt>Personality ({{ d.personality.die }}: {{ d.personality.total }})</dt><dd>{{ d.personality.text }}</dd></div>{% endif %}
+        {% if d.relationship %}<div><dt>Relationship ({{ d.relationship.die }}: {{ d.relationship.total }})</dt><dd>{{ d.relationship.text }}</dd></div>{% endif %}
+      </dl>
+      {% if view.readouts.get(step.id) %}{{ md.panel(view.readouts[step.id], "", "difficulty-" ~ step.id) }}{% endif %}
+      {% if step.encounter_id %}
+      <p class="travel-answer travel-answer--row">
+        <a class="btn btn--primary" href="/mj/rencontres/{{ step.encounter_id }}">Play It</a>
+        <a class="btn" href="/mj/combat/nouveau">Start a Battle</a>
+      </p>
+      {% if view.running_battle %}
+      <form method="post" action="/mj/combat/{{ view.running_battle.id }}/ennemis/rencontre">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="rencontre" value="{{ step.encounter_id }}">
+        <input type="hidden" name="cache" value="">
+        <button type="submit" class="btn">Add to the Running Battle · {{ view.running_battle.name }}</button>
+      </form>
+      {% endif %}
+      {% elif d.groups %}
+      <form class="travel-answer travel-answer--row" method="post" action="{{ base }}/etapes/{{ step.id }}/rencontre" hx-post="{{ base }}/etapes/{{ step.id }}/rencontre" hx-target="#{{ target }}" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--primary">Prepare the Encounter</button>
+      </form>
+      {% endif %}
+      {% if not step.encounter_id %}
+      <div class="travel-answer travel-answer--row">
+        {% if d.draw_params is not none %}
+        <form method="post" action="{{ base }}/etapes/{{ step.id }}/tirer" hx-post="{{ base }}/etapes/{{ step.id }}/tirer" hx-target="#{{ target }}" hx-swap="outerHTML">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="btn">Draw Again</button>
+        </form>
+        {% endif %}
+      </div>
+      <details class="travel-fold" id="creature-{{ step.id }}">
+        <summary>Choose another creature</summary>
+        <form class="form form--inline" method="post" action="{{ base }}/etapes/{{ step.id }}/creature" hx-post="{{ base }}/etapes/{{ step.id }}/creature" hx-target="#{{ target }}" hx-swap="outerHTML">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="field"><label for="creature-name-{{ step.id }}">Monster</label><input id="creature-name-{{ step.id }}" type="text" name="monstre" list="travel-monsters" maxlength="200" required autocomplete="off"></div>
+          <div class="field"><label for="creature-count-{{ step.id }}">Copies</label><input id="creature-count-{{ step.id }}" type="number" name="nombre" min="1" max="20" value="1" inputmode="numeric"></div>
+          <label class="check"><input type="checkbox" name="ajouter" value="1"> Add to the creatures already there</label>
+          <button type="submit" class="btn">Use This Creature</button>
+        </form>
+        <datalist id="travel-monsters">{% for name in monster_names %}<option value="{{ name }}">{% endfor %}</datalist>
+      </details>
+      {% endif %}
+      {% if step.status == "open" %}
+      <form class="form travel-answer" method="post" action="{{ base }}/etapes/{{ step.id }}" hx-post="{{ base }}/etapes/{{ step.id }}" hx-target="#{{ target }}" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field"><label for="encounter-note-{{ step.id }}">Note (optional)</label><input id="encounter-note-{{ step.id }}" type="text" name="note" maxlength="300"></div>
+        <div class="travel-answer--row">
+          <button type="submit" class="btn btn--primary" name="issue" value="played">Played</button>
+          <button type="submit" class="btn" name="issue" value="avoided">Avoided</button>
+        </div>
+      </form>
+      {% endif %}
+
+    {% else %}
+      {% if step.data.hazard %}
+      {% set hz = step.data.hazard %}
+      <dl class="travel-facts" aria-label="{{ hz.name }}">
+        <div><dt>Hazard</dt><dd>{{ hz.name }} · levels {{ hz.band }}{% if hz.threat %} · {{ hz.threat | capitalize }}{% endif %}</dd></div>
+        {% for label, value in hz.lines %}<div><dt>{{ label }}</dt><dd>{{ value | metric }}</dd></div>{% endfor %}
+      </dl>
+      {% endif %}
+      {% if step.data.place %}<p><a href="/mj/lieux/{{ step.data.place }}">Open the place</a></p>{% endif %}
+      {% if step.status == "open" and step.data.check %}
+        {{ tm.check_line(step.data.check, view) }}
+        {{ tm.check_form(step, view, target) }}
+      {% endif %}
+    {% endif %}
+  </article>
+  {% elif journey.status == "active" %}
+  <p class="travel-step__empty">Day {{ journey.day }}: the party is ready to set off.</p>
+  {% endif %}
+
+  {% if journey.status == "active" %}
+  {% if not view.open %}
+  <form class="travel-next" method="post" action="{{ base }}/suivant" hx-post="{{ base }}/suivant" hx-target="#{{ target }}" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--primary travel-next__btn" name="mode" value="interaction">Next Interaction</button>
+    <button type="submit" class="btn travel-next__btn" name="mode" value="jour">Next Day</button>
+  </form>
+  {% elif step and step.kind != "morning" %}
+  <form class="travel-next" method="post" action="{{ base }}/suivant" hx-post="{{ base }}/suivant" hx-target="#{{ target }}" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn travel-next__btn" name="mode" value="jour">Next Day (the app rolls what it may)</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <p class="travel-step__empty">{{ "The journey is over: the party has arrived." if journey.status == "arrived" else "This journey was abandoned." }}</p>
+  {% endif %}
+  <form class="travel-undo" method="post" action="{{ base }}/annuler" hx-post="{{ base }}/annuler" hx-target="#{{ target }}" hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--quiet btn--small">Undo the Last Advance</button>
+  </form>
+
+  <section class="travel-today" aria-label="Today">
+    <h2 class="travel-section-title">Today</h2>
+    {% if view.today %}
+    <ol class="travel-lines">{% for item in view.today %}{{ tm.step_line(item) }}{% endfor %}</ol>
+    {% else %}
+    <p class="travel-step__empty">Nothing yet today.</p>
+    {% endif %}
+  </section>
+</div>

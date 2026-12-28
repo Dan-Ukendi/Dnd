@@ -1,0 +1,297 @@
+/* ===== Travel (DM only): journey list, New Journey form, journey page ===== */
+
+.travel-notice {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  background: var(--warning-wash);
+  color: var(--warning);
+  font-family: var(--font-ui);
+}
+
+.travel-actions {
+  margin: 0 0 1rem;
+}
+
+.travel-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.travel-list__item {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+}
+
+.travel-list__name {
+  font-weight: 600;
+}
+
+.travel-list__meta,
+.travel-head__route,
+.travel-head__where,
+.travel-party__meta,
+.travel-legs__meta,
+.travel-set__note,
+.travel-line__hour {
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.travel-head {
+  margin: 0 0 1rem;
+}
+
+.travel-head p {
+  margin: 0.15rem 0;
+}
+
+.travel-meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.travel-meter meter {
+  flex: 1 1 10rem;
+  max-width: 24rem;
+}
+
+.travel-play {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+}
+
+.travel-play__message {
+  margin: 0;
+  color: var(--gold-bright);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.travel-play__message--error {
+  color: var(--danger);
+}
+
+.travel-also {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  list-style: none;
+}
+
+.travel-also__label {
+  color: var(--gold);
+}
+
+.travel-step {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--gold-hair);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radius);
+  background: rgba(14, 13, 12, 0.55);
+}
+
+.travel-step--open {
+  border-left-color: var(--gold-bright);
+}
+
+.travel-step--encounter.travel-step--open {
+  border-left-color: var(--danger);
+}
+
+.travel-step__head .eyebrow {
+  margin: 0;
+}
+
+.travel-step__title {
+  margin: 0.1rem 0 0;
+  font-size: 1.25rem;
+}
+
+.travel-step__text,
+.travel-line__text {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.travel-step__facts,
+.travel-step__ask,
+.travel-step__empty {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.travel-step__ask {
+  color: var(--gold-bright);
+}
+
+.travel-facts {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.travel-facts div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.travel-facts dt {
+  color: var(--gold);
+}
+
+.travel-facts dd {
+  margin: 0;
+}
+
+.travel-answer {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.travel-answer--row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.travel-answer__who,
+.travel-set {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+}
+
+.travel-answer__count input {
+  max-width: 5rem;
+}
+
+.travel-next {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.travel-next__btn {
+  justify-content: center;
+  min-height: 3.25rem;
+  font-size: 1.05rem;
+}
+
+.travel-undo {
+  margin: 0;
+}
+
+.travel-section-title {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1.05rem;
+}
+
+.travel-lines {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.travel-line {
+  padding: 0.35rem 0.6rem;
+  border-left: 2px solid var(--gold-hair);
+}
+
+.travel-line__title {
+  font-weight: 600;
+}
+
+.travel-fold {
+  margin: 0 0 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+}
+
+.travel-fold > summary {
+  cursor: pointer;
+  font-family: var(--font-ui);
+}
+
+.travel-fold--day {
+  margin: 0.5rem 0 0;
+}
+
+.travel-party,
+.travel-legs {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.travel-party__item p,
+.travel-legs__item p {
+  margin: 0 0 0.25rem;
+}
+
+.travel-legs__item--done {
+  opacity: 0.7;
+}
+
+.travel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+
+.travel-grid--small {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
+.travel-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+}
+
+.travel-new {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.travel-routes {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head, breadcrumb, empty_state %}
+{% from "travel/_macros.html" import not_loaded, journey_row %}
+{% block title %}Travel{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Travel", "")]) }}
+{{ page_head("Travel", eyebrow="Journeys", lead="Fill in the party and the route, then follow the journey one interaction or one day at a time: weather, navigation, foraging, encounters and camp.") }}
+{% if not loaded %}{{ not_loaded() }}{% endif %}
+<p class="travel-actions">
+  {% if loaded %}<a class="btn btn--primary" href="/mj/voyages/nouveau">New Journey</a>{% else %}<button type="button" class="btn btn--primary" disabled>New Journey</button>{% endif %}
+</p>
+{% if active %}
+<ul class="travel-list">
+  {% for journey in active %}{{ journey_row(journey) }}{% endfor %}
+</ul>
+{% else %}
+{{ empty_state("No journey on the way", "Start one with New Journey.", "compass") }}
+{% endif %}
+{% if ended %}
+<details class="travel-ended" id="ended">
+  <summary>Finished journeys · {{ ended | length }}</summary>
+  <ul class="travel-list">
+    {% for journey in ended %}{{ journey_row(journey) }}{% endfor %}
+  </ul>
+</details>
+{% endif %}
+{% endblock %}

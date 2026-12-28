@@ -377,6 +377,21 @@ def _step_episodes(db: Session, files: list[Path]) -> list[ImportLine]:
         raise _StepError(str(exc)) from exc
 
 
+def _step_travel(db: Session, files: list[Path]) -> list[ImportLine]:
+    from app.services.travel.travel_import import (
+        TravelFileError,
+        import_travel,
+        load_travel_file,
+        travel_files,
+    )
+
+    try:
+        documents = [load_travel_file(path) for path in travel_files(files)]
+        return import_travel(db, documents, dry_run=False)
+    except TravelFileError as exc:
+        raise _StepError(str(exc)) from exc
+
+
 def _step_dossiers(db: Session, files: list[Path]) -> list[ImportLine]:
     return _import_dossier_files(db, files, replace_relations=False, replace_events=False)
 
@@ -392,6 +407,7 @@ IMPORT_ALL_STEPS: tuple[_Step, ...] = (
     _Step("maps", ("maps",), _step_maps),
     _Step("obstacles", ("battle-obstacles",), _step_obstacles),
     _Step("shops", ("shops",), _step_shops),
+    _Step("travel", ("rules/travel",), _step_travel),
     _Step("dossiers", ("dossiers",), _step_dossiers, default=False),
     _Step("episodes", ("episodes",), _step_episodes),
 )
@@ -667,6 +683,31 @@ def cmd_import_groups(args: argparse.Namespace) -> int:
     return status
 
 
+def cmd_import_travel(args: argparse.Namespace) -> int:
+    """The travel system's book data and the DM's road tables (`source/rules/travel`)."""
+    from app.services.travel.travel_import import (
+        TravelFileError,
+        import_travel,
+        load_travel_file,
+        travel_files,
+    )
+
+    files = travel_files(Path(path) for path in args.paths)
+    if not files:
+        logger.error("No .toml travel file found in %s", ", ".join(args.paths))
+        return 1
+    try:
+        documents = [load_travel_file(path) for path in files]
+        with get_session_factory()() as db:
+            status = _print_report(import_travel(db, documents, dry_run=args.dry_run))
+    except TravelFileError as exc:
+        logger.error("%s", exc)
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was written")
+    return status
+
+
 def cmd_load_tier_images(args: argparse.Namespace) -> int:
     """Load illustrated tier map pictures made elsewhere (no Google call)."""
     import json
@@ -904,6 +945,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="Check and report without writing anything"
     )
     groups.set_defaults(handler=cmd_import_groups)
+
+    travel = commands.add_parser(
+        "import-travel",
+        help="Import the travel rules data and the DM's road tables (TOML, source/rules/travel)",
+    )
+    travel.add_argument("paths", nargs="+", help="Folders or .toml files to import")
+    travel.add_argument(
+        "--dry-run", action="store_true", help="Check and report without writing anything"
+    )
+    travel.set_defaults(handler=cmd_import_travel)
     import_all = commands.add_parser(
         "import-all",
         help="Import structures, scenes, lore, groups, maps, shops and episodes (and with "

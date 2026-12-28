@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import page_head, breadcrumb %}
+{% import "travel/_macros.html" as tm with context %}
+{% block title %}New Journey{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Travel", "/mj/voyages"), ("New Journey", "")]) }}
+{{ page_head("New Journey", eyebrow="Travel") }}
+{% if not loaded %}
+{{ tm.not_loaded() }}
+<button type="button" class="btn btn--primary" disabled>Create the Journey</button>
+{% else %}
+{% set v = values %}
+{% set people = party | selectattr("present") | list %}
+<form class="form travel-new" method="post" action="/mj/voyages">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="travel-grid">
+    <div class="field"><label for="new-name">Name (empty: « From → To »)</label><input id="new-name" type="text" name="nom" maxlength="100" value="{{ v.get('nom', '') }}"></div>
+    <div class="field"><label for="new-from">From</label>
+      <select id="new-from" name="depart"><option value="">A place of the app, or write it below</option>{% for place in places %}<option value="{{ place.id }}"{% if v.get('depart') == place.id %} selected{% endif %}>{{ place.name }} · {{ place.kind }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="new-from-text">From (free text)</label><input id="new-from-text" type="text" name="depart_texte" maxlength="200" value="{{ v.get('depart_texte', '') }}"></div>
+    <div class="field"><label for="new-to">To</label>
+      <select id="new-to" name="arrivee"><option value="">A place of the app, or write it below</option>{% for place in places %}<option value="{{ place.id }}"{% if v.get('arrivee') == place.id %} selected{% endif %}>{{ place.name }} · {{ place.kind }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="new-to-text">To (free text)</label><input id="new-to-text" type="text" name="arrivee_texte" maxlength="200" value="{{ v.get('arrivee_texte', '') }}"></div>
+    <div class="field"><label for="new-pace">Pace</label>
+      <select id="new-pace" name="allure">{% for key in data.pace_order %}{% set pace = data.paces[key] %}<option value="{{ key }}"{% if key == "normal" %} selected{% endif %}>{{ pace.name }} · {{ tm.miles(pace.per_day) }} per day</option>{% endfor %}</select></div>
+  </div>
+  {% if data.routes %}
+  <p class="travel-routes">Your routes: {% for key, route in data.routes.items() %}<a href="/mj/voyages/nouveau?route={{ key }}">{{ route.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+
+  <details class="travel-fold" id="new-party">
+    <summary>Party · {{ people | length }} characters{% if people %} · level {{ people | map(attribute="level") | max }}{% endif %}</summary>
+    {% for t in party %}
+    {% set cid = t.character_id %}
+    <fieldset class="travel-set">
+      <legend><label class="check"><input type="checkbox" name="pj_{{ cid }}" value="1"{% if t.present %} checked{% endif %}> {{ t.name }}</label></legend>
+      <div class="travel-grid travel-grid--small">
+        <div class="field"><label for="lvl-{{ cid }}">Level</label><input id="lvl-{{ cid }}" type="number" name="niveau_{{ cid }}" min="1" max="20" value="{{ t.level }}" inputmode="numeric"></div>
+        <div class="field"><label for="size-{{ cid }}">Size</label><select id="size-{{ cid }}" name="taille_{{ cid }}">{% for size in ("Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan") %}<option{% if size == t.size %} selected{% endif %}>{{ size }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="speed-{{ cid }}">Speed (ft.)</label><input id="speed-{{ cid }}" type="number" name="vitesse_{{ cid }}" min="0" max="200" step="5" value="{{ t.speed_ft }}" inputmode="numeric"></div>
+        <div class="field"><label for="surv-{{ cid }}">Survival bonus</label><input id="surv-{{ cid }}" type="number" name="survie_{{ cid }}" min="-10" max="30" value="{{ t.survival }}" inputmode="numeric"></div>
+        <div class="field"><label for="perc-{{ cid }}">Perception bonus</label><input id="perc-{{ cid }}" type="number" name="perception_{{ cid }}" min="-10" max="30" value="{{ t.perception }}" inputmode="numeric"></div>
+        <div class="field"><label for="pp-{{ cid }}">Passive Perception</label><input id="pp-{{ cid }}" type="number" name="passive_{{ cid }}" min="0" max="40" value="{{ t.passive_perception }}" inputmode="numeric"></div>
+        <div class="field"><label for="wis-{{ cid }}">Wisdom modifier</label><input id="wis-{{ cid }}" type="number" name="sag_{{ cid }}" min="-5" max="10" value="{{ t.wis_mod }}" inputmode="numeric"></div>
+        <div class="field"><label for="con-{{ cid }}">Constitution save bonus</label><input id="con-{{ cid }}" type="number" name="con_{{ cid }}" min="-5" max="20" value="{{ t.con_save }}" inputmode="numeric"></div>
+      </div>
+      <p class="travel-set__note">Survival: {{ "Proficient" if t.survival_proficient else "Not Proficient" }}</p>
+      <div class="travel-checks">
+        <label class="check"><input type="checkbox" name="armure_{{ cid }}" value="1"> Medium or Heavy armor</label>
+        <label class="check"><input type="checkbox" name="froid_{{ cid }}" value="1"> Cold Resistance or Immunity</label>
+        <label class="check"><input type="checkbox" name="chaleur_{{ cid }}" value="1"> Fire Resistance or Immunity</label>
+        <label class="check"><input type="checkbox" name="vol_{{ cid }}" value="1"> Flying</label>
+        <label class="check"><input type="checkbox" name="monte_{{ cid }}" value="1"> Mounted</label>
+      </div>
+    </fieldset>
+    {% else %}
+    <p>No played character of an active player.</p>
+    {% endfor %}
+  </details>
+
+  <details class="travel-fold" id="new-companions">
+    <summary>Companions and mounts · none yet</summary>
+    {% for index in companions %}
+    <fieldset class="travel-set">
+      <legend>Companion or mount {{ index }}</legend>
+      <div class="travel-grid travel-grid--small">
+        <div class="field"><label for="comp-name-{{ index }}">Name</label><input id="comp-name-{{ index }}" type="text" name="comp_nom_{{ index }}" maxlength="200"></div>
+        <div class="field"><label for="comp-kind-{{ index }}">Kind</label><select id="comp-kind-{{ index }}" name="comp_type_{{ index }}"><option value="companion">Companion</option><option value="mount">Mount</option></select></div>
+        <div class="field"><label for="comp-mount-{{ index }}">Mount type</label><select id="comp-mount-{{ index }}" name="comp_monture_{{ index }}"><option value="">Other</option>{% for mount in data.mounts %}<option value="{{ mount.name }}">{{ mount.name }} · {{ mount.size }} · {{ (mount.speed_ft ~ " ft.") | metric }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="comp-size-{{ index }}">Size (other)</label><select id="comp-size-{{ index }}" name="comp_taille_{{ index }}"><option value="">From the mount type</option>{% for size in ("Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan") %}<option>{{ size }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="comp-speed-{{ index }}">Speed (ft., other)</label><input id="comp-speed-{{ index }}" type="number" name="comp_vitesse_{{ index }}" min="0" max="200" step="5" inputmode="numeric"></div>
+        <div class="field"><label for="comp-con-{{ index }}">Constitution save bonus</label><input id="comp-con-{{ index }}" type="number" name="comp_con_{{ index }}" min="-5" max="20" value="0" inputmode="numeric"></div>
+      </div>
+    </fieldset>
+    {% endfor %}
+  </details>
+
+  <div class="travel-grid">
+    <div class="field"><label for="new-navigator">Navigator</label>
+      <select id="new-navigator" name="navigateur">{% for t in party %}<option value="c{{ t.character_id }}"{% if "c" ~ t.character_id == settings.navigator %} selected{% endif %}>{{ t.name }} · Survival {{ "%+d" | format(t.survival) }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="new-forager">Forager</label>
+      <select id="new-forager" name="fourrageur"><option value="">Nobody</option>{% for t in party %}<option value="c{{ t.character_id }}"{% if "c" ~ t.character_id == settings.forager %} selected{% endif %}>{{ t.name }} · Survival {{ "%+d" | format(t.survival) }}</option>{% endfor %}</select></div>
+  </div>
+
+  <details class="travel-fold" id="new-route">
+    <summary>Route · {{ legs | length }} legs to fill</summary>
+    {% for index in legs %}
+    <fieldset class="travel-set">
+      <legend>Leg {{ index }}</legend>
+      {% with prefix="t" ~ index ~ "_", values=v %}{% include "travel/_leg_fields.html" %}{% endwith %}
+    </fieldset>
+    {% endfor %}
+  </details>
+
+  <details class="travel-fold" id="new-settings">
+    <summary>Encounters, days and Next Day · {{ chances[chance] }} · {{ difficulties[settings.encounters.difficulty] }}</summary>
+    {% with form_settings=settings %}{% include "travel/_settings_fields.html" %}{% endwith %}
+  </details>
+
+  <details class="travel-fold" id="new-supplies">
+    <summary>Supplies · not tracked unless ticked</summary>
+    <div class="travel-grid">
+      <div class="field"><label for="new-rations">Rations (days)</label><input id="new-rations" type="number" name="rations" min="0" max="10000" step="0.5" value="0" inputmode="decimal"></div>
+      <div class="field"><label for="new-water">Water (gallons)</label><input id="new-water" type="number" name="eau_gallons" min="0" max="10000" step="0.5" value="0" inputmode="decimal"></div>
+      <div class="field"><label for="new-feed">Feed (days)</label><input id="new-feed" type="number" name="fourrage" min="0" max="10000" step="0.5" value="0" inputmode="decimal"></div>
+    </div>
+  </details>
+  <button type="submit" class="btn btn--primary">Create the Journey</button>
+</form>
+{% endif %}
+{% endblock %}

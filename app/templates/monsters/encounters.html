@@ -4,6 +4,7 @@
 {% block content %}
 {{ breadcrumb([("Home", "/mj"), ("Monsters", "/mj/monstres"), ("Encounters", "")]) }}
 {{ page_head("Encounters", eyebrow="Monster Manual", lead="Prepare groups of monsters, then run them: Hit Points, attacks, limited uses, Recharge and Legendary Actions on one page.") }}
+<p class="mencounters__travel"><a href="/mj/voyages">Travel: draw road encounters on a journey</a></p>
 <form class="form form--inline mencounters__new" method="post" action="/mj/rencontres">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="field">
