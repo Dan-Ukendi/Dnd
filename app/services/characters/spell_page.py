@@ -146,8 +146,7 @@ def build_spells(
     db: Session, character: Character, context: RenderContext, *, dm: bool = False
 ) -> SpellsView | None:
     """None for a character with no spells and no spellcasting class (no Spells page)."""
-    if spell_rules.ensure_spells(db, character):
-        db.commit()
+    spell_rules.seed_spells(db, character)
     if character.spell_state is None:
         return None
     caster = spell_rules.caster_of(db, character)

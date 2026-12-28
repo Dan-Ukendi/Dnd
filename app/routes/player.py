@@ -61,8 +61,7 @@ def session_of(db: Session, player: User, character: Character) -> SessionView:
     accessible = accessible_article_ids(db, player)
     article = character.main_article
     context = player_render_context(db, player, current=article.wa_id if article else None)
-    if spell_rules.ensure_spells(db, character):
-        db.commit()
+    spell_rules.seed_spells(db, character)
     dossier = build_dossier(character, context, _player_article_href(accessible))
     return build_session(
         dossier,

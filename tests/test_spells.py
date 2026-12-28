@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.models import Character, CharacterSpell, Role
@@ -232,6 +233,21 @@ def test_wizard_spellbook_section_and_ritual_only(db: Session, rules: None) -> N
     assert rows["Glass Shield"].prepared and rows["Glass Shield"].in_spellbook
     assert rows["Paper Ward"].in_spellbook and not rows["Paper Ward"].prepared
     assert rows["Ink Storm"].in_spellbook and not rows["Ink Storm"].prepared
+
+
+def test_two_first_reads_at_once_do_not_fail(db: Session, engine: Engine, rules: None) -> None:
+    """Two pages of the same player load at once (Actions + the battle poll): both seed. The
+    second commit meets the rows of the first and must answer, not raise."""
+    mira = _make(db, "mira", MIRA)
+    assert list(mira.spells) == [] and mira.spell_state is None  # loaded empty in this request
+    with Session(engine) as other:
+        first = other.get(Character, mira.id)
+        assert first is not None
+        assert spell_rules.seed_spells(other, first)
+    spell_rules.seed_spells(db, mira)  # the second request: same seed, rows already there
+    rows = _rows(db, mira)
+    assert rows["Bright Bolt"].prepared
+    assert len([row for row in mira.spells if row.name == "Bright Bolt"]) == 1
 
 
 def test_reimport_keeps_choices_adds_new_actions_and_drops_removed_ones(

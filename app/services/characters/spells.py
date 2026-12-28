@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import text as text_tools
@@ -343,6 +344,23 @@ def ensure_spells(db: Session, character: Character) -> bool:
     if changed:
         db.flush()
     return changed
+
+
+def seed_spells(db: Session, character: Character) -> bool:
+    """`ensure_spells` + commit, for the pages (a write on GET). Two pages of one player can seed
+    at once (Actions and the battle poll): the second commit then meets the rows of the first
+    (unique key) and is rolled back; the rows are read again and topped up once more."""
+    for _attempt in range(2):
+        try:
+            if not ensure_spells(db, character):
+                return False
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            db.refresh(character)
+            continue
+        return True
+    return False
 
 
 def state_of(character: Character) -> CharacterSpellState:
