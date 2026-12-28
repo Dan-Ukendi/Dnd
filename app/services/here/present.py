@@ -371,8 +371,9 @@ def follow_journey(db: Session, journey: Journey) -> bool:
     part from `journey_part`), never by adding. A journey links when it has started (past its
     first dawn) or was followed before (an undo back to its first dawn), the present follows
     no other ACTIVE journey, and it is active (or it arrived in the very advance that started it
-    being followed). Its day 1 is today when the clock reads
-    dawn or morning, else tomorrow (a journey sets off in the morning). When the journey is over
+    being followed). Its current day is today when the clock reads
+    dawn or morning, else tomorrow (a journey sets off in the morning); for a fresh journey that
+    current day is its day 1. When the journey is over
     (arrived / abandoned) the clock is set one last time and the link is cut; an arrival at a
     place then proposes it (source `journey`). Relinking (an undone arrival) drops a pending
     `journey` suggestion. False when nothing changed."""
@@ -389,7 +390,11 @@ def follow_journey(db: Session, journey: Journey) -> bool:
             return False
         if journey.world_day_start is None:
             early = DAY_PARTS.index(row.part) <= DAY_PARTS.index("morning")
-            journey.world_day_start = row.day if early else min(row.day + 1, MAX_DAY)
+            today = row.day if early else min(row.day + 1, MAX_DAY)
+            # A journey already under way when it is first followed (it was played while another
+            # one held the clock) carries on from today: its CURRENT day is today, the clock
+            # never jumps ahead by the days it travelled unfollowed.
+            journey.world_day_start = max(1, today - (max(journey.day or 1, 1) - 1))
         row.journey_id = journey.id
         if row.suggested_source == "journey":
             _clear_suggestion(row)

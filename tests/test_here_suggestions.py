@@ -128,6 +128,11 @@ def test_not_now_clears_and_a_foreign_return_path_is_ignored(
     answer = _send(client, "/mj/ici/suggestion", {"valeur": "oui"})
     assert answer.status_code == 303
     assert "no suggested move" in client.get("/mj/ici").text
+    # Answered on the dashboard (`retour=/mj`, what base.html prints there): back to the dashboard.
+    assert present.suggest(db, world["room"], "display")
+    assert 'name="retour" value="/mj"' in client.get("/mj").text
+    answer = _send(client, "/mj/ici/suggestion", {"valeur": "non", "retour": "/mj"})
+    assert answer.headers["location"] == "/mj"
     assert _send(client, "/mj/ici/suggestion", {"valeur": "maybe"}).status_code == 400
 
 
@@ -322,3 +327,22 @@ def test_a_second_active_journey_does_not_take_the_clock(
     _post(dm, second, "/suivant", {"mode": "jour"})
     assert _clock(db) == (2, "morning", first.id)
     assert _fresh(db, second).world_day_start is None
+
+
+def test_a_journey_followed_mid_way_carries_on_from_today(
+    db: Session, dm: TestClient, table: dict
+) -> None:
+    present.set_clock(db, 10, "dawn")
+    first = _journey(db, table)
+    second = _journey(db, table, nom="Other Road")
+    _post(dm, first, "/suivant", {"mode": "interaction"})
+    _post(dm, second, "/suivant", {"mode": "jour"})  # night of its day 1, unfollowed
+    _post(dm, second, "/suivant", {"mode": "jour"})  # night of its day 2, unfollowed
+    assert _clock(db) == (10, "morning", first.id)
+    token = csrf_token(dm, f"/mj/voyages/{first.id}")
+    dm.post(f"/mj/voyages/{first.id}/terminer", data={"csrf_token": token})
+    assert _clock(db) == (10, "morning", None)
+    # The second journey is followed from now on: its day 2 is today, never Day 11.
+    _post(dm, second, "/note", {"texte": "Camp."})
+    assert _clock(db) == (10, "night", second.id)
+    assert _fresh(db, second).world_day_start == 9

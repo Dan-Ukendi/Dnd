@@ -147,7 +147,10 @@ def here_episode(request: Request, db: DbSession, dm: CurrentDm, numero: Short =
 
 
 def _back(retour: str, default: str = HERE) -> str:
-    """Where an answer returns: the local DM page it was on, else `default` (Here)."""
+    """Where an answer returns: the local DM page it was on (the dashboard `/mj` included), else
+    `default` (Here)."""
+    if retour == "/mj":
+        return retour
     if retour.startswith("/mj/") and "//" not in retour and "\\" not in retour:
         return retour
     return default
