@@ -108,6 +108,8 @@ PAGES: list[Page] = [
     Page("/joueur/profil/relations", player=True),
     Page("/joueur/profil/identite", player=True),
     Page("/joueur/profil/aptitudes", player=True),
+    Page("/joueur/sorts", player=True),
+    Page("/mj/personnages/{character}/sorts"),
     # Section menus, place tabs, app organisations, NPCs, lore, city map
     Page("/mj/articles?section=organisation"),
     Page("/mj/articles?section=personnage"),

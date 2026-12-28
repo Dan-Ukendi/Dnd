@@ -290,7 +290,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 <div class="record" id="record-{{ t.id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
   {% if t.choices %}
   {% set chosen = t.default_choice %}
-  <form class="record__form" {{ play_form("/jeu/" ~ cid ~ "/sorts/" ~ t.id, ' data-cast-form') }}>
+  <form class="record__form" {{ play_form(t.cast_url or ("/jeu/" ~ cid ~ "/sorts/" ~ t.id), ' data-cast-form') }}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if t.choices | length > 1 %}
     <fieldset class="record__choices">

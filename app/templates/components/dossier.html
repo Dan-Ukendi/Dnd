@@ -313,6 +313,7 @@
 {% call tab_panel(prefix, "actions", "Actions") %}
   {% if dossier.combat_stats %}{{ combat_strip(dossier.combat_stats, play, dossier.armor_case_cells) }}{% endif %}
   {% if play %}{% include "components/play_panel.html" %}{% endif %}
+  {% if dossier.dm and dossier.character.spell_state %}<p><a class="btn btn--small" href="/mj/personnages/{{ dossier.character.id }}/sorts">Spells and preparation</a></p>{% endif %}
   {{ action_groups_block() }}
 {% endcall %}
 

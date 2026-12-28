@@ -1914,3 +1914,162 @@ button.is-pending::after {
   }
 }
 /* ===== end: folds start closed ===== */
+
+/* ===== Spells page (player /joueur/sorts, DM /mj/personnages/<id>/sorts) ===== */
+.sheet-more-link--top {
+  margin: 0 0 1rem;
+}
+
+.spell-back {
+  margin: 0 0 0.75rem;
+}
+
+.spell-class {
+  margin: 0 0 0.75rem;
+  color: var(--gold);
+  font-family: var(--font-display);
+  letter-spacing: 0.05em;
+}
+
+.spell-cells {
+  margin-bottom: 1rem;
+}
+
+.spell-change {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-1);
+}
+
+.spell-change--open {
+  border-color: var(--gold);
+}
+
+.spell-change__text,
+.spell-change__rule {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.spell-change__rule {
+  margin: 0.5rem 0 0;
+  opacity: 0.8;
+  font-size: 0.9em;
+}
+
+.spell-section {
+  margin: 0 0 1.5rem;
+}
+
+.spell-section__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.spell-section__hint {
+  margin-left: 0.35rem;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: normal;
+  letter-spacing: 0;
+  opacity: 0.75;
+}
+
+.spell-section__level {
+  margin: 0.75rem 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.spell-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spell-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-1);
+}
+
+.spell-row--ready {
+  border-left: 3px solid var(--gold);
+}
+
+.spell-row__open {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 0.15rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: var(--parchment);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spell-row__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.spell-row__meta {
+  font-size: 0.85rem;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.spell-row__marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.spell-row__marks:empty {
+  display: none;
+}
+
+.spell-row__form {
+  flex: none;
+  margin: 0;
+}
+
+.spell-row__reason {
+  flex: none;
+  max-width: 8rem;
+  font-size: 0.8rem;
+  opacity: 0.75;
+  text-align: right;
+}
+
+.tile-subgroup > .spell-list {
+  padding: 0.5rem 0 0.25rem;
+}
+
+.spell-sheet__source {
+  margin: 0;
+  font-style: italic;
+}
+
+.spell-sheet__change:empty {
+  display: none;
+}
+
+.spell-dm-form {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 28rem;
+}
+/* ===== end: Spells page ===== */

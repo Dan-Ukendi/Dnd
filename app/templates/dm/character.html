@@ -5,6 +5,7 @@
 {% block content %}
 {{ breadcrumb([("Home", "/mj"), ("Player Characters", "/mj/personnages"), (character.name, "")]) }}
 {{ page_head(character.name, eyebrow="Guest Character" if character.is_guest else "Player Character") }}
+<p><a class="btn btn--small" href="/mj/personnages/{{ character.id }}/sorts">Spells and preparation</a></p>
 {% if dossier %}
 <section class="panel reveal" aria-labelledby="dossier-invite">
   <h2 class="panel__title" id="dossier-invite">{{ "Guest Dossier" if character.is_guest else "Dossier" }}</h2>

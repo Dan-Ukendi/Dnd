@@ -1,0 +1,8 @@
+{% extends "player/session_layout.html" %}
+{% import "components/spells.html" as sp with context %}
+{% block title %}Spells{% endblock %}
+{% block session %}
+<h1 class="session-title">Spells</h1>
+<p class="spell-back"><a href="/joueur/actions">Back to Actions</a></p>
+{{ sp.page(spells) }}
+{% endblock %}

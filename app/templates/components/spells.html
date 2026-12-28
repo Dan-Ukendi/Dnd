@@ -1,0 +1,146 @@
+{# The Spells page, shared by the player (`player/spells.html`) and the DM
+   (`dm/character_spells.html`). Import with context (forms need csrf_token):
+   {% import "components/spells.html" as sp with context %} #}
+{% import "components/session.html" as s with context %}
+{% from "components/icons.html" import ui %}
+
+{% macro change_form(v, e) -%}
+{% if e.can_unprepare %}
+<form class="spell-row__form" method="post" action="{{ v.base_url }}/retirer">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="spell" value="{{ e.key }}">
+  <button type="submit" class="btn btn--small btn--quiet" aria-label="Unprepare {{ e.name }}">Unprepare</button>
+</form>
+{% elif e.can_prepare %}
+<form class="spell-row__form" method="post" action="{{ v.base_url }}/preparer">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="spell" value="{{ e.key }}">
+  <button type="submit" class="btn btn--small" aria-label="Prepare {{ e.name }}">Prepare</button>
+</form>
+{% elif e.reason %}
+<span class="spell-row__reason">{{ e.reason }}</span>
+{% endif %}
+{%- endmacro %}
+
+{% macro marks(e) -%}
+{% if e.ritual %}<span class="pill pill--muted">Ritual</span>{% endif %}
+{% if e.concentration %}<span class="pill pill--warn">Concentration</span>{% endif %}
+{%- endmacro %}
+
+{% macro row(v, e) -%}
+<li class="spell-row{% if e.prepared or e.always or e.level == 0 %} spell-row--ready{% endif %}">
+  <button type="button" class="spell-row__open" data-sheet-open="{{ e.sheet_id }}">
+    <span class="spell-row__name">{{ e.name }}</span>
+    <span class="spell-row__meta">{{ e.level_label }}{% if e.source and (e.always or e.level == 0) %} · {{ e.source }}{% endif %}</span>
+    <span class="spell-row__marks">{{ marks(e) }}</span>
+  </button>
+  {{ change_form(v, e) }}
+</li>
+{%- endmacro %}
+
+{% macro spell_sheet(v, e) -%}
+{% call s.bottom_sheet(e.sheet_id, e.name) %}
+<div class="action-sheet">
+  <div class="action-sheet__pills">
+    <span class="pill pill--muted">{{ e.level_label }}</span>
+    {% if e.always %}<span class="pill pill--ok">Always Prepared</span>{% elif e.prepared %}<span class="pill pill--ok">Prepared</span>{% endif %}
+    {% if e.in_spellbook %}<span class="pill">In your Spellbook</span>{% endif %}
+    {{ marks(e) }}
+  </div>
+  {% if e.source and (e.always or e.level == 0) %}<p class="spell-sheet__source">From {{ e.source }}</p>{% endif %}
+  {% if e.facts %}
+  <dl class="sheet-facts">
+    {% for label, value in e.facts %}<div{% if value | length > 24 %} class="sheet-facts__wide"{% endif %}><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+  </dl>
+  {% elif not e.resolved %}
+  <p class="muted">This spell is not in the rules database yet.</p>
+  {% endif %}
+  <div class="spell-sheet__change">{{ change_form(v, e) }}</div>
+  {% if e.effect_html | trim %}
+  <section class="sheet-text">
+    <h3 class="sheet-text__title">Effect</h3>
+    <div class="prose">{{ e.effect_html }}</div>
+  </section>
+  {% endif %}
+  {% if e.higher_html | trim %}
+  <section class="sheet-text">
+    <h3 class="sheet-text__title">{{ e.higher_label }}</h3>
+    <div class="prose">{{ e.higher_html }}</div>
+  </section>
+  {% endif %}
+  {% if e.note_html | trim %}
+  <section class="sheet-text">
+    <h3 class="sheet-text__title">DM's note</h3>
+    <div class="prose prose--note">{{ e.note_html }}</div>
+  </section>
+  {% endif %}
+</div>
+{% endcall %}
+{%- endmacro %}
+
+{% macro page(v) -%}
+<p class="spell-class">{{ v.caster.label }}</p>
+<dl class="stat-cells spell-cells">
+  {% if v.ability %}<div class="stat-cell"><dt>Spellcasting Ability</dt><dd>{{ v.ability }}</dd></div>{% endif %}
+  {% if v.save_dc %}<div class="stat-cell"><dt>Spell Save DC</dt><dd>{{ v.save_dc }}</dd></div>{% endif %}
+  {% if v.attack %}<div class="stat-cell"><dt>Spell Attack</dt><dd>{{ v.attack }}</dd></div>{% endif %}
+  <div class="stat-cell"><dt>Prepared Spells</dt><dd>{{ v.prepared_count }}{% if v.prepared_limit is not none %} / {{ v.prepared_limit }}{% endif %}</dd></div>
+  <div class="stat-cell"><dt>Cantrips</dt><dd>{{ v.cantrips | length }}</dd></div>
+</dl>
+{% for note in v.notes %}<p class="muted">{{ note }}</p>{% endfor %}
+
+<section class="spell-change{% if v.allowance.open %} spell-change--open{% endif %}" aria-label="Changing prepared spells">
+  {% if v.allowance.open %}
+  <p class="spell-change__text"><strong>{{ v.allowance_text }}</strong></p>
+  <form method="post" action="{{ v.base_url }}/terminer">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--small btn--primary">Done preparing</button>
+  </form>
+  {% else %}
+  <p class="spell-change__text">{{ v.rule_text }}</p>
+  {% endif %}
+  {% if v.allowance.open %}<p class="spell-change__rule">{{ v.rule_text }}</p>{% endif %}
+</section>
+
+{% if v.cantrips %}
+<section class="spell-section" aria-labelledby="spells-cantrips">
+  <h2 class="spell-section__title" id="spells-cantrips">Cantrips</h2>
+  <ul class="spell-list">{% for e in v.cantrips %}{{ row(v, e) }}{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if v.always %}
+<section class="spell-section" aria-labelledby="spells-always">
+  <h2 class="spell-section__title" id="spells-always">Always Prepared <span class="spell-section__hint">not counted</span></h2>
+  <ul class="spell-list">{% for e in v.always %}{{ row(v, e) }}{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="spell-section" aria-labelledby="spells-prepared">
+  <h2 class="spell-section__title" id="spells-prepared">Prepared Spells <span class="spell-section__hint">{{ v.prepared_count }}{% if v.prepared_limit is not none %} / {{ v.prepared_limit }}{% endif %} prepared</span></h2>
+  {% for group in v.prepared %}
+  <h3 class="spell-section__level">{{ group.label }}</h3>
+  <ul class="spell-list">{% for e in group.entries %}{{ row(v, e) }}{% endfor %}</ul>
+  {% else %}
+  <p class="muted">No spell prepared.</p>
+  {% endfor %}
+</section>
+
+{% if v.available %}
+<section class="spell-section" aria-labelledby="spells-available">
+  <h2 class="spell-section__title" id="spells-available">{{ v.available_title }} <span class="spell-section__hint">not prepared</span></h2>
+  {% for group in v.available %}
+  <details class="tile-subgroup" id="{{ group.key }}">
+    <summary class="tile-subgroup__summary">
+      <span class="tile-subgroup__title">{{ group.label }}</span>
+      <span class="tile-subgroup__count">{{ group.count_label }}</span>
+      {{ ui("chevron", "icon tile-subgroup__chevron") }}
+    </summary>
+    <ul class="spell-list">{% for e in group.entries %}{{ row(v, e) }}{% endfor %}</ul>
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% for e in v.entries %}{{ spell_sheet(v, e) }}{% endfor %}
+{%- endmacro %}

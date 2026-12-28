@@ -23,6 +23,9 @@
   <p class="sheet-defenses">{{ defenses }}</p>
   {% endif %}
   {% if play %}{{ s.resources_recap(play) }}{% endif %}
+  {% if view.has_spells %}
+  <a class="sheet-more-link" href="/joueur/sorts">Spells and Prepared Spells{{ ui("chevron") }}</a>
+  {% endif %}
   {% if view.sheet_sections %}
   <a class="sheet-more-link" href="/joueur/profil/aptitudes">Features &amp; Proficiencies{{ ui("chevron") }}</a>
   {% endif %}

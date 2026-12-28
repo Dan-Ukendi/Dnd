@@ -14,6 +14,7 @@ from app.deps import CurrentDm, DbSession, require_player, require_user
 from app.models import Character, CharacterAction, Role, User
 from app.services import dice
 from app.services.characters import play as play_rules
+from app.services.characters import spells as spell_rules
 from app.templating import flash, is_htmx, render
 
 router = APIRouter()
@@ -211,13 +212,17 @@ def take_short_rest(
     except play_rules.PlayError as exc:
         return _respond(request, db, user, character, str(exc), error=True)
     details = [_roll_line(roll) for roll in report.rolls]
-    return _respond(request, db, user, character, report.message, details=details)
+    spells = spell_rules.on_short_rest(db, character)
+    message = f"{report.message} {spells}" if spells else report.message
+    return _respond(request, db, user, character, message, details=details)
 
 
 @router.post("/jeu/{character_id}/repos-long")
 def take_long_rest(request: Request, character_id: int, db: DbSession, user: Member) -> Response:
     character = _character(db, user, character_id)
-    return _respond(request, db, user, character, play_rules.long_rest(character).message)
+    message = play_rules.long_rest(character).message
+    spells = spell_rules.on_long_rest(db, character)
+    return _respond(request, db, user, character, f"{message} {spells}" if spells else message)
 
 
 @router.post("/jeu/{character_id}/ressources/{key}/{operation}")
@@ -263,12 +268,24 @@ def cast_spell(
             error=True,
             player_page="/joueur/actions",
         )
+    effective = spell_rules.effective_action(spell_rules.tile_plan(db, character), action)
+    if effective is None:
+        return _respond(
+            request,
+            db,
+            user,
+            character,
+            "Prepare this spell first on the Spells page.",
+            error=True,
+            player_page="/joueur/actions",
+        )
     try:
-        message = play_rules.cast(character, action, option)
+        message = play_rules.cast(character, effective, option)
     except play_rules.PlayError as exc:
         return _respond(
             request, db, user, character, str(exc), error=True, player_page="/joueur/actions"
         )
+    spell_rules.on_cast(character)
     kind, _, key = option.partition(":")
     undo = (key, 1) if kind in {"slot", "free"} and key else None
     return _respond(request, db, user, character, message, undo=undo, player_page="/joueur/actions")

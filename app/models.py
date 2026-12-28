@@ -3,8 +3,8 @@
 - Accounts: users, invitations.
 - World Anvil articles: wa_articles, article_categories, world_categories, building_types,
   wa_images.
-- Played characters: characters, their profile, play state, events, relations, items, actions,
-  journal entries and shared articles.
+- Played characters: characters, their profile, play state, spell state and spells (0064),
+  events, relations, items, actions, journal entries and shared articles.
 - World Anvil sync: sync_runs.
 - Hosted media: media_assets, media_variants.
 - Chronology: timeline_events, timeline_event_links, timeline_event_fiches, timeline_eras.
@@ -319,6 +319,14 @@ class Character(Base):
     play_state: Mapped["CharacterPlayState | None"] = relationship(
         cascade="all, delete-orphan", passive_deletes=True
     )
+    spell_state: Mapped["CharacterSpellState | None"] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True
+    )
+    spells: Mapped[list["CharacterSpell"]] = relationship(
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="CharacterSpell.name",
+    )
     media: Mapped[list["MediaAsset"]] = relationship(
         lazy="selectin", order_by="MediaAsset.id", viewonly=True
     )
@@ -363,6 +371,79 @@ class CharacterPlayState(Base):
     hit_dice_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     slots_used: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     resources_used: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
+    )
+
+
+SPELL_ORIGINS = ("dossier", "catalogue", "player", "dm", "level_up")
+SPELL_ALLOWANCE_SOURCES = ("", "long_rest", "short_rest", "level_up", "dm")
+
+
+class CharacterSpellState(Base):
+    """App-owned preparation state of a spellcaster (imports never touch it).
+
+    The row exists once the character's spells were seeded from the dossier. `allowance_*` is the
+    open permission to change prepared spells: `allowance_any` (any number) or `allowance_count`
+    new spells; `baseline` = prepared spell keys when it opened (unpreparing is free, a spell
+    prepared that was not in the baseline uses one change)."""
+
+    __tablename__ = "character_spell_states"
+    __table_args__ = (
+        CheckConstraint("allowance_count >= 0", name="ck_character_spell_states_count"),
+        CheckConstraint(
+            "allowance_source IN ('', 'long_rest', 'short_rest', 'level_up', 'dm')",
+            name="ck_character_spell_states_source",
+        ),
+    )
+
+    character_id: Mapped[int] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), primary_key=True
+    )
+    allowance_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    allowance_any: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    allowance_source: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    baseline: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    seeded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
+    )
+
+
+class CharacterSpell(Base):
+    """A spell the character has: cantrip (level 0), Spellbook entry, prepared or Always Prepared.
+
+    `spell_key` = `catalog.spell_lookup_key(name)` (no FK: a spell missing from the rules database
+    still shows); `source` = what grants it (« Oathbreaker », « High Elf Lineage »...); `origin` =
+    who added it (dossier seed, rules catalogue, player, DM, level up)."""
+
+    __tablename__ = "character_spells"
+    __table_args__ = (
+        UniqueConstraint("character_id", "spell_key", name="uq_character_spells_spell"),
+        CheckConstraint("level BETWEEN 0 AND 9", name="ck_character_spells_level"),
+        CheckConstraint(
+            "origin IN ('dossier', 'catalogue', 'player', 'dm', 'level_up')",
+            name="ck_character_spells_origin",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    character_id: Mapped[int] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), index=True
+    )
+    spell_key: Mapped[str] = mapped_column(String(120))
+    name: Mapped[str] = mapped_column(String(120))
+    level: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    prepared: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    always_prepared: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    in_spellbook: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    source: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    origin: Mapped[str] = mapped_column(String(20), default="dossier", server_default="dossier")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
     )

@@ -24,6 +24,7 @@ from app.services.access import (
 from app.services.accounts import AccountError, change_pin
 from app.services.articles import articles_by_ids
 from app.services.battle.battles import player_token
+from app.services.characters import spells as spell_rules
 from app.services.characters.characters import characters_of
 from app.services.characters.dossiers import (
     build_dossier,
@@ -60,8 +61,15 @@ def session_of(db: Session, player: User, character: Character) -> SessionView:
     accessible = accessible_article_ids(db, player)
     article = character.main_article
     context = player_render_context(db, player, current=article.wa_id if article else None)
+    if spell_rules.ensure_spells(db, character):
+        db.commit()
     dossier = build_dossier(character, context, _player_article_href(accessible))
-    return build_session(dossier, context)
+    return build_session(
+        dossier,
+        context,
+        spell_rules.tile_plan(db, character),
+        has_spells=character.spell_state is not None,
+    )
 
 
 def current_session(db: Session, player: User) -> SessionView | None:

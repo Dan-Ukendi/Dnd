@@ -5,6 +5,7 @@
 {% block title %}Actions{% endblock %}
 {% block session %}
 <h1 class="session-title">Actions</h1>
+{% if view and view.has_spells %}<a class="sheet-more-link sheet-more-link--top" href="/joueur/sorts">Spells and Prepared Spells{{ ui("chevron") }}</a>{% endif %}
 {% if view and view.tiles %}
 {% if view.dossier.armor_cases %}
 <dl class="armor-cases" aria-label="Armor Class">

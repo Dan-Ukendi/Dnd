@@ -13,6 +13,7 @@ from markupsafe import Markup
 from app.models import Character
 from app.services import dice
 from app.services.characters import play as play_rules
+from app.services.characters import spells as spell_rules
 from app.services.characters.dossiers import ActionView, Dossier
 from app.services.characters.rolls import SKILLS, Roll, RollSheet
 from app.services.units import metric
@@ -95,7 +96,7 @@ class CastChoice:
 
 @dataclass(frozen=True)
 class ActionTile:
-    id: int
+    id: int | str
     name: str
     category: str
     economy: str
@@ -121,6 +122,8 @@ class ActionTile:
     note_html: Markup
     reference: object | None = None
     resource_cost: int = 1
+    # a prepared spell without a dossier action is cast through its spell row
+    cast_url: str | None = None
 
     @property
     def default_choice(self) -> CastChoice | None:
@@ -245,6 +248,8 @@ class SessionView:
     identity_sections: list[tuple[str, Markup]]
     identity_rows: list[tuple[str, str]]
     items: list = field(default_factory=list)
+    # a spellcaster: the Actions and Sheet pages link to the Spells page
+    has_spells: bool = False
 
     @property
     def strip_groups(self) -> list[tuple[str, str, list[StripEntry]]]:
@@ -361,131 +366,184 @@ def _group(action: ActionView, level: int | None) -> str:
     return "other"
 
 
-def build_tiles(dossier: Dossier, context: RenderContext) -> list[ActionTile]:
-    play = dossier.play
-    pools = {pool.key: _chip(pool) for pool in ((play.slots + play.resources) if play else [])}
-    tiles = []
+def _planned_actions(
+    dossier: Dossier, plan: spell_rules.TilePlan | None
+) -> list[tuple[ActionView, str | None]]:
+    """The dossier's actions as the spell state wants them (an unprepared spell is left out, a
+    Spellbook ritual becomes « Ritual Only »), then the prepared spells the dossier has no action
+    for, built from the rules database and cast through `/jeu/<cid>/grimoire/lancer/<row id>`."""
+    character = dossier.character
+    sources = {action.id: action for action in character.actions}
+    sheet = play_rules.sheet_of(character) if plan is not None else None
+    planned: list[tuple[ActionView, str | None]] = []
     for group in dossier.action_groups:
         for action in group.actions:
             if action.id is None:
                 continue
-            level = play_rules.spell_level(action.category)
-            spell = action.spell
-            at_will = bool(spell and spell.at_will) or level == 0
-            choices: list[CastChoice] = []
-            if spell and not spell.at_will:
-                for option in spell.options:
-                    if option.value == "ritual":
-                        choices.append(
-                            CastChoice("ritual", "As a Ritual", "Cast — As a Ritual", None, True)
-                        )
-                        continue
-                    pool = pools.get(option.value.split(":", 1)[1])
-                    if option.value.startswith("free:"):
-                        label, button = "Free", "Cast — Free"
-                    else:
-                        label, button = option.label, f"Cast {option.label}"
+            source = sources.get(action.id)
+            if plan is not None and source is not None and sheet is not None:
+                effective = spell_rules.effective_action(plan, source)
+                if effective is None:
+                    continue
+                if effective is not source:
+                    action = replace(
+                        action,
+                        category=effective.category,
+                        spell=play_rules.spell_info(sheet, effective),
+                    )
+            planned.append((action, None))
+    if plan is None or sheet is None:
+        return planned
+    stats = {stat.key: stat.value for stat in dossier.combat_stats}
+    for row in plan.extra_rows:
+        made = spell_rules.catalogue_action(
+            row, plan.spells[row.spell_key], stats, ritual_only=plan.ritual_only(row)
+        )
+        view = ActionView(
+            made.name,
+            made.category,
+            made.hit,
+            None,
+            made.save,
+            metric(made.range) if made.range else None,
+            None,
+            made.concentration,
+            Markup(""),
+            "spell",
+            f"spell-{row.id}",
+            spell=play_rules.spell_info(sheet, made),
+            kind=made.kind,
+            text_source=made.text,
+        )
+        planned.append((view, f"/jeu/{character.id}/grimoire/lancer/{row.id}"))
+    return planned
+
+
+def build_tiles(
+    dossier: Dossier, context: RenderContext, plan: spell_rules.TilePlan | None = None
+) -> list[ActionTile]:
+    play = dossier.play
+    pools = {pool.key: _chip(pool) for pool in ((play.slots + play.resources) if play else [])}
+    tiles = []
+    for action, cast_url in _planned_actions(dossier, plan):
+        level = play_rules.spell_level(action.category)
+        spell = action.spell
+        at_will = bool(spell and spell.at_will) or level == 0
+        choices: list[CastChoice] = []
+        if spell and not spell.at_will:
+            for option in spell.options:
+                if option.value == "ritual":
                     choices.append(
-                        CastChoice(option.value, label, button, pool, bool(pool and pool.left))
+                        CastChoice("ritual", "As a Ritual", "Cast — As a Ritual", None, True)
                     )
-            resource = pools.get(action.resource.key) if action.resource else None
-            cost_match = CHARGE_COST_RE.match(action.uses or "")
-            resource_cost = max(int(cost_match.group(1)), 1) if cost_match else 1
-            to_hit = (
-                d20(action.hit)
-                if action.hit and dice.parse_modifier(action.hit) is not None
-                else action.hit
-            )
-            damage = metric(action.damage) if action.damage else None
-            save = save_text(action.save)
-            reach = metric(action.range) if action.range else None
-            facts, rules_html, higher_label, higher_html, note_html = _split_text(
-                action.text_source, context
-            )
-            facts = ([("Range", reach)] if reach else []) + facts
-            if action.uses:
-                facts.append(("Uses", action.uses))
-
-            available, reason = True, None
-            if choices and not any(choice.available for choice in choices):
-                available = False
-                if any(choice.pool and choice.pool.short == "Pact" for choice in choices):
-                    reason = "No Pact Magic Slot left"
+                    continue
+                pool = pools.get(option.value.split(":", 1)[1])
+                if option.value.startswith("free:"):
+                    label, button = "Free", "Cast — Free"
                 else:
-                    reason = f"No Level {level} Spell Slot left" if level else "No Spell Slot left"
-            elif resource is not None and resource.left < resource_cost:
-                available, reason = (
-                    False,
-                    (
-                        f"No {resource.label} left"
-                        if not resource.left
-                        else f"Not enough {resource.label} left"
-                    ),
+                    label, button = option.label, f"Cast {option.label}"
+                choices.append(
+                    CastChoice(option.value, label, button, pool, bool(pool and pool.left))
                 )
+        resource = pools.get(action.resource.key) if action.resource else None
+        cost_match = CHARGE_COST_RE.match(action.uses or "")
+        resource_cost = max(int(cost_match.group(1)), 1) if cost_match else 1
+        to_hit = (
+            d20(action.hit)
+            if action.hit and dice.parse_modifier(action.hit) is not None
+            else action.hit
+        )
+        damage = metric(action.damage) if action.damage else None
+        save = save_text(action.save)
+        reach = metric(action.range) if action.range else None
+        facts, rules_html, higher_label, higher_html, note_html = _split_text(
+            action.text_source, context
+        )
+        facts = ([("Range", reach)] if reach else []) + facts
+        if action.uses:
+            facts.append(("Uses", action.uses))
 
-            if at_will:
-                cost = "At Will"
-            elif choices:
-                slot = next(
-                    (choice.pool for choice in choices if choice.pool and choice.pool.is_slot), None
-                )
-                if slot is None:
-                    cost = (
-                        "As a Ritual"
-                        if any(choice.value == "ritual" for choice in choices)
-                        else (action.uses or "")
-                    )
-                elif slot.short == "Pact":
-                    cost = "Pact Slot"
-                else:
-                    cost = f"Level {level} Slot" if level else "Spell Slot"
-            elif resource is not None:
-                cost = resource.count_text
+        available, reason = True, None
+        if choices and not any(choice.available for choice in choices):
+            available = False
+            if any(choice.pool and choice.pool.short == "Pact" for choice in choices):
+                reason = "No Pact Magic Slot left"
             else:
-                cost = action.uses or ""
-
-            if to_hit and damage:
-                key_line = f"{to_hit} · {damage}"
-            elif save:
-                key_line = f"Save {action.save}" + (f" · {reach}" if reach else "")
-            elif damage:
-                key_line = damage
-            else:
-                key_line = reach or ""
-            icon, tone = _icon(action, level)
-            tiles.append(
-                ActionTile(
-                    id=action.id,
-                    name=action.name,
-                    category=action.category or "",
-                    economy=action.kind,
-                    group=_group(action, level),
-                    level=level,
-                    icon=icon,
-                    tone=tone,
-                    concentration=action.concentration,
-                    key_line=key_line,
-                    cost=cost,
-                    available=available,
-                    reason=reason,
-                    to_hit=to_hit,
-                    damage=damage,
-                    save=save,
-                    facts=facts,
-                    choices=choices,
-                    resource=resource,
-                    resource_cost=resource_cost,
-                    at_will=at_will or (not choices and resource is None),
-                    rules_html=rules_html,
-                    higher_label=higher_label,
-                    higher_html=higher_html,
-                    note_html=note_html,
-                    # the tile shows its own facts: the reference only adds rules text
-                    reference=action.definition
-                    if action.definition and action.definition.description
-                    else None,
-                )
+                reason = f"No Level {level} Spell Slot left" if level else "No Spell Slot left"
+        elif resource is not None and resource.left < resource_cost:
+            available, reason = (
+                False,
+                (
+                    f"No {resource.label} left"
+                    if not resource.left
+                    else f"Not enough {resource.label} left"
+                ),
             )
+
+        if at_will:
+            cost = "At Will"
+        elif choices:
+            slot = next(
+                (choice.pool for choice in choices if choice.pool and choice.pool.is_slot), None
+            )
+            if slot is None:
+                cost = (
+                    "As a Ritual"
+                    if any(choice.value == "ritual" for choice in choices)
+                    else (action.uses or "")
+                )
+            elif slot.short == "Pact":
+                cost = "Pact Slot"
+            else:
+                cost = f"Level {level} Slot" if level else "Spell Slot"
+        elif resource is not None:
+            cost = resource.count_text
+        else:
+            cost = action.uses or ""
+
+        if to_hit and damage:
+            key_line = f"{to_hit} · {damage}"
+        elif save:
+            key_line = f"Save {action.save}" + (f" · {reach}" if reach else "")
+        elif damage:
+            key_line = damage
+        else:
+            key_line = reach or ""
+        icon, tone = _icon(action, level)
+        tiles.append(
+            ActionTile(
+                id=action.id,
+                name=action.name,
+                category=action.category or "",
+                economy=action.kind,
+                group=_group(action, level),
+                level=level,
+                icon=icon,
+                tone=tone,
+                concentration=action.concentration,
+                key_line=key_line,
+                cost=cost,
+                available=available,
+                reason=reason,
+                to_hit=to_hit,
+                damage=damage,
+                save=save,
+                facts=facts,
+                choices=choices,
+                resource=resource,
+                resource_cost=resource_cost,
+                at_will=at_will or (not choices and resource is None),
+                rules_html=rules_html,
+                higher_label=higher_label,
+                higher_html=higher_html,
+                note_html=note_html,
+                # the tile shows its own facts: the reference only adds rules text
+                reference=action.definition
+                if action.definition and action.definition.description
+                else None,
+                cast_url=cast_url,
+            )
+        )
     return tiles
 
 
@@ -640,8 +698,14 @@ def build_strip(
     return entries
 
 
-def build_session(dossier: Dossier, context: RenderContext) -> SessionView:
-    tiles = build_tiles(dossier, context)
+def build_session(
+    dossier: Dossier,
+    context: RenderContext,
+    plan: spell_rules.TilePlan | None = None,
+    *,
+    has_spells: bool = False,
+) -> SessionView:
+    tiles = build_tiles(dossier, context, plan)
     stats = {stat.key: stat.value for stat in dossier.combat_stats}
     play = dossier.play
     cells: list[tuple[str, str]] = []
@@ -708,4 +772,5 @@ def build_session(dossier: Dossier, context: RenderContext) -> SessionView:
         identity_sections=identity_sections,
         identity_rows=identity_rows,
         items=items,
+        has_spells=has_spells,
     )

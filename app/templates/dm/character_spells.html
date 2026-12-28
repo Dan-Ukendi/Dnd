@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "components/spells.html" as sp with context %}
+{% from "components/ui.html" import page_head, breadcrumb, empty_state %}
+{% block title %}Spells · {{ character.name }}{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Player Characters", "/mj/personnages"), (character.name, "/mj/personnages/" ~ character.id), ("Spells", "")]) }}
+{{ page_head("Spells", eyebrow=character.name, lead="What the player sees on their Spells page. As the DM you can prepare and unprepare anything, add or remove spells, and open or close the player's changes.") }}
+
+{% if spells %}
+<section class="panel" aria-labelledby="dm-allowance">
+  <h2 class="panel__title" id="dm-allowance">Player's Changes</h2>
+  <p>{% if spells.allowance.open %}{{ spells.allowance_text }}{% else %}Closed. {{ spells.rule_text }}{% endif %}</p>
+  <form class="spell-dm-form" method="post" action="/mj/personnages/{{ character.id }}/sorts/permission">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="field__label" for="allowance-count">Let the player change</label>
+    <select id="allowance-count" name="count">
+      <option value="any">Any prepared spells</option>
+      {% for n in range(1, 7) %}<option value="{{ n }}">{{ n }} prepared spell{{ "s" if n != 1 else "" }}</option>{% endfor %}
+      <option value="0">Nothing (close)</option>
+    </select>
+    <button type="submit" class="btn btn--small">Save</button>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="dm-spells">
+  <h2 class="panel__title" id="dm-spells">Spells</h2>
+  {{ sp.page(spells) }}
+</section>
+{% else %}
+{{ empty_state("No spells", "This character has no spellcasting class and no spell in the dossier. You can still add a spell below.", "candle") }}
+{% endif %}
+
+<section class="panel" aria-labelledby="dm-add">
+  <h2 class="panel__title" id="dm-add">Add a Spell</h2>
+  <form class="spell-dm-form" method="post" action="/mj/personnages/{{ character.id }}/sorts/ajouter">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="field__label" for="add-name">Printed name</label>
+    <input id="add-name" name="name" maxlength="120" required placeholder="Shield">
+    <label class="field__label" for="add-kind">As</label>
+    <select id="add-kind" name="kind">
+      <option value="prepared">Prepared (or a Cantrip)</option>
+      <option value="always">Always Prepared</option>
+      <option value="spellbook">In the Spellbook</option>
+      <option value="known">Known, not prepared</option>
+    </select>
+    <label class="field__label" for="add-source">Granted by</label>
+    <input id="add-source" name="source" maxlength="80" placeholder="Magic Initiate">
+    <label class="field__label" for="add-level">Spell level, only for a spell missing from the rules database</label>
+    <input id="add-level" name="level" type="number" min="0" max="9" inputmode="numeric">
+    <button type="submit" class="btn btn--small btn--primary">Add</button>
+  </form>
+  {% if spells and spells.entries %}
+  <h3 class="spell-section__level">Remove a spell</h3>
+  <ul class="spell-list">
+    {% for e in spells.entries if e.row_id %}
+    <li class="spell-row">
+      <span class="spell-row__open"><span class="spell-row__name">{{ e.name }}</span><span class="spell-row__meta">{{ e.level_label }}{% if e.source %} · {{ e.source }}{% endif %}</span></span>
+      <form class="spell-row__form" method="post" action="/mj/personnages/{{ character.id }}/sorts/{{ e.row_id }}/supprimer">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn--small btn--danger" aria-label="Remove {{ e.name }}">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}
