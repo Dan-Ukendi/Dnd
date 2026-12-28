@@ -1,0 +1,12 @@
+{# The « We Are Here / Not Now » bar (DM only): an action (Display, scene, battle, journey
+   arrival) proposed a move; nothing moves until the DM answers. Needs `suggestion`
+   (`present.Suggestion`) and `retour` (the local DM page to come back to). One line. #}
+<div class="here-suggestion" role="status" aria-label="Suggested move">
+  <p class="here-suggestion__text">The party at <strong>{{ suggestion.label }}</strong>? <span class="here-suggestion__why">({{ suggestion.reason }})</span></p>
+  <form class="here-suggestion__answer" method="post" action="/mj/ici/suggestion">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="retour" value="{{ retour }}">
+    <button type="submit" name="valeur" value="oui" class="btn btn--small btn--primary">We Are Here</button>
+    <button type="submit" name="valeur" value="non" class="btn btn--small btn--quiet">Not Now</button>
+  </form>
+</div>

@@ -6,6 +6,12 @@ present never follows a scene image by itself. Every move writes one `PartyFootp
 
 Time is counted in parts of the day, never minutes: a moment is a campaign day (« Day 14 ») and
 one of `DAY_PARTS`; `tick = (day - 1) * 7 + index(part)` orders two moments.
+
+Actions never move the party by themselves: showing a place or a scene on the Display, starting a
+battle on a map tied to a place or arriving at a place in Travel store a SUGGESTION (`suggest`)
+that the DM confirms or dismisses on the « We Are Here / Not Now » bar (`answer_suggestion`).
+While a journey is linked (`campaign_present.journey_id`), Travel drives the clock: it is set
+ABSOLUTELY from the journey after every travel action, undo included (`follow_journey`).
 """
 
 from dataclasses import dataclass
@@ -14,12 +20,33 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import DAY_PARTS, FOOTPRINT_SOURCES, CampaignPresent, PartyFootprint, Place, utcnow
+from app.models import (
+    DAY_PARTS,
+    FOOTPRINT_SOURCES,
+    SUGGESTION_SOURCES,
+    CampaignPresent,
+    Journey,
+    JourneyStep,
+    PartyFootprint,
+    Place,
+    utcnow,
+)
 
 PART_LABELS = {part: part.capitalize() for part in DAY_PARTS}  # « Dusk »
 ADVANCES = ("part", "day", "dawn")  # Next Part, Next Day, Long Rest: Next Dawn
 MAX_DAY = 100_000
 MAX_EPISODE = 10_000
+# Why the bar proposes a move: « The party at X? (shown on the Display) ».
+SUGGESTION_LABELS = {
+    "display": "shown on the Display",
+    "scene": "scene sent to the Display",
+    "battle": "battle started",
+    "journey": "journey arrived",
+}
+# The journey's march hour (hours since setting off) -> part of the day: 0-3 morning, up to 5
+# midday, later afternoon.
+MORNING_MARCH_HOURS = 3
+MIDDAY_MARCH_HOURS = 5
 
 
 class HereError(Exception):
@@ -107,7 +134,12 @@ def move_to(db: Session, place: Place, source: str = "move") -> bool:
     if source not in FOOTPRINT_SOURCES:
         raise HereError("bad_source")
     row = get(db)
+    cleared = row.suggested_place_id == place.id
+    if cleared:
+        _clear_suggestion(row)  # the move answers the suggestion of that place
     if row.place_id == place.id:
+        if cleared:
+            db.commit()
         return False
     now = utcnow()
     row.place_id = place.id
@@ -195,3 +227,187 @@ def set_episode(db: Session, number: int | None) -> None:
         raise HereError("bad_episode")
     get(db).episode = number
     db.commit()
+
+
+# --- Suggestions: an action proposes a move, the DM answers on the bar --------------------------
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    place: Place
+    label: str  # « Place · Parent »
+    source: str
+    reason: str  # « shown on the Display »
+
+
+def _clear_suggestion(row: CampaignPresent) -> None:
+    row.suggested_place_id = None
+    row.suggested_source = ""
+    row.suggested_at = None
+
+
+def suggest(db: Session, place: Place | None, source: str) -> bool:
+    """Propose « the party is at `place` » (False, nothing written: no place, the party is
+    already there, or that place is already proposed). Never moves the party."""
+    if source not in SUGGESTION_SOURCES:
+        raise HereError("bad_source")
+    if place is None:
+        return False
+    row = get(db)
+    if place.id in (row.place_id, row.suggested_place_id):
+        return False
+    row.suggested_place_id = place.id
+    row.suggested_source = source
+    row.suggested_at = utcnow()
+    db.commit()
+    return True
+
+
+def pending_suggestion(db: Session) -> Suggestion | None:
+    """The move waiting for « We Are Here / Not Now » (reads only, never creates the row)."""
+    from app.services.scenes import scene_images  # imports this module: no cycle at load
+
+    row = db.get(CampaignPresent, 1)
+    if row is None or row.suggested_place_id is None or row.suggested_place_id == row.place_id:
+        return None
+    place = db.get(Place, row.suggested_place_id)
+    if place is None:
+        return None
+    source = row.suggested_source if row.suggested_source in SUGGESTION_LABELS else "display"
+    return Suggestion(
+        place=place,
+        label=scene_images.place_label(db, place),
+        source=source,
+        reason=SUGGESTION_LABELS[source],
+    )
+
+
+def answer_suggestion(db: Session, yes: bool) -> Place | None:
+    """« We Are Here » (`yes`: the party moves, footprint source = the suggestion's source) or
+    « Not Now ». Both clear the suggestion. Returns the proposed place (None: nothing pending)."""
+    row = get(db)
+    place = db.get(Place, row.suggested_place_id) if row.suggested_place_id is not None else None
+    source = row.suggested_source if row.suggested_source in SUGGESTION_SOURCES else "move"
+    _clear_suggestion(row)
+    if yes and place is not None:
+        move_to(db, place, source)  # commits
+    else:
+        db.commit()
+    return place
+
+
+# --- Travel drives the clock while a journey is linked ------------------------------------------
+
+
+def _journey_started(journey: Journey) -> bool:
+    return (journey.day or 1) > 1 or (journey.state or {}).get("phase", "dawn") != "dawn"
+
+
+def _march_part(hour: float | None) -> str:
+    hours = float(hour or 0)
+    if hours <= MORNING_MARCH_HOURS:
+        return "morning"
+    if hours <= MIDDAY_MARCH_HOURS:
+        return "midday"
+    return "afternoon"
+
+
+def _final_arrival(journey: Journey) -> JourneyStep | None:
+    return next(
+        (
+            step
+            for step in reversed(journey.steps)
+            if step.kind == "arrival" and (step.data or {}).get("final")
+        ),
+        None,
+    )
+
+
+def journey_part(journey: Journey) -> str:
+    """The part of the day a journey is at, from the travel engine's cursor `journeys.state`:
+    `phase` dawn -> dawn, morning -> morning, travel -> by the march hour `state.today.hour`,
+    evening -> evening, done -> night; an arrived journey -> the hour of its final arrival."""
+    state = journey.state or {}
+    if journey.status == "arrived":
+        arrival = _final_arrival(journey)
+        if arrival is not None:
+            return _march_part(arrival.hour)
+    phase = state.get("phase", "dawn")
+    if phase == "travel":
+        return _march_part((state.get("today") or {}).get("hour"))
+    return {"dawn": "dawn", "morning": "morning", "evening": "evening", "done": "night"}.get(
+        phase, "dawn"
+    )
+
+
+def journey_moment(journey: Journey) -> Moment | None:
+    """Where a followed journey puts the clock (None: it was never followed)."""
+    if journey.world_day_start is None:
+        return None
+    day = journey.world_day_start + max(journey.day or 1, 1) - 1
+    return Moment(min(day, MAX_DAY), journey_part(journey))
+
+
+def arrival_place(db: Session, journey: Journey) -> Place | None:
+    """The place an arrived journey ended at: its last leg's end place, else the journey's
+    destination place (the label the travel page prints); None for a text destination."""
+    arrival = _final_arrival(journey)
+    if journey.status != "arrived" or arrival is None:
+        return None
+    place_id = (arrival.data or {}).get("place_id") or journey.destination_place_id
+    return db.get(Place, place_id) if place_id else None
+
+
+def _arrived_in_last_advance(journey: Journey) -> bool:
+    arrival = _final_arrival(journey)
+    last = (journey.state or {}).get("last_advance") or []
+    return arrival is not None and arrival.id in last
+
+
+def follow_journey(db: Session, journey: Journey) -> bool:
+    """Called after EVERY travel action (undo included). Links the journey when it may drive the
+    clock, then sets the clock ABSOLUTELY from it (`day = world_day_start + journey day - 1`, the
+    part from `journey_part`), never by adding. A journey links when it has started (past its
+    first dawn) or was followed before (an undo back to its first dawn), the present follows
+    no other ACTIVE journey, and it is active (or it arrived in the very advance that started it
+    being followed). Its day 1 is today when the clock reads
+    dawn or morning, else tomorrow (a journey sets off in the morning). When the journey is over
+    (arrived / abandoned) the clock is set one last time and the link is cut; an arrival at a
+    place then proposes it (source `journey`). Relinking (an undone arrival) drops a pending
+    `journey` suggestion. False when nothing changed."""
+    row = get(db)
+    if row.journey_id != journey.id:
+        if journey.world_day_start is None and not _journey_started(journey):
+            return False
+        if journey.status != "active" and not (
+            journey.world_day_start is None and _arrived_in_last_advance(journey)
+        ):
+            return False
+        other = db.get(Journey, row.journey_id) if row.journey_id is not None else None
+        if other is not None and other.status == "active":
+            return False
+        if journey.world_day_start is None:
+            early = DAY_PARTS.index(row.part) <= DAY_PARTS.index("morning")
+            journey.world_day_start = row.day if early else min(row.day + 1, MAX_DAY)
+        row.journey_id = journey.id
+        if row.suggested_source == "journey":
+            _clear_suggestion(row)
+    moment = journey_moment(journey)
+    if moment is not None:
+        row.day, row.part = moment.day, moment.part
+        row.clock_set_at = utcnow()
+    if journey.status != "active":
+        row.journey_id = None
+        place = arrival_place(db, journey)
+        if place is not None and place.id not in (row.place_id, row.suggested_place_id):
+            row.suggested_place_id = place.id
+            row.suggested_source = "journey"
+            row.suggested_at = utcnow()
+    db.commit()
+    return True
+
+
+def followed_journey(db: Session) -> Journey | None:
+    """The journey the clock follows now (reads only)."""
+    journey_id = db.scalar(select(CampaignPresent.journey_id).where(CampaignPresent.id == 1))
+    return db.get(Journey, journey_id) if journey_id is not None else None

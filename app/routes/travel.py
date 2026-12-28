@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 from app.deps import CurrentDm, DbSession
 from app.models import TRAVEL_PACES, TRAVEL_TERRAINS, Journey, JourneyLeg, JourneyStep
 from app.routes.play import Rng
+from app.services.here import present
 from app.services.monsters import difficulty
 from app.services.monsters import monsters as monster_rules
 from app.services.travel import engine, travel_data
@@ -95,17 +96,22 @@ def _page(request: Request, db: DbSession, journey: Journey) -> dict:
         "chance": jr.chance_key((journey.settings.get("encounters") or {}).get("fallback")),
         "difficulties": difficulty.DIFFICULTY_LABELS,
         "monster_names": monster_rules.monster_names(db),
+        # The « We Are Here / Not Now » bar is in the play area, not above the page.
+        "suggestion_in_page": True,
     }
 
 
 def _answer(
     request: Request, db: DbSession, journey: Journey, message: str, *, error: bool = False
 ) -> Response:
-    """Commit (or roll back), then the play area (HTMX) or the journey page."""
+    """Commit (or roll back), then the play area (HTMX) or the journey page. Every travel action
+    that plays the journey answers here (undo included): after a success the Here and Now clock
+    follows the journey (`present.follow_journey`, absolute, so an undo takes it back)."""
     if error:
         db.rollback()
     else:
         db.commit()
+        present.follow_journey(db, journey)
     if is_htmx(request) and request.headers.get("hx-target") == PLAY_TARGET:
         db.expire_all()
         journey = _journey(db, journey.id)
@@ -404,6 +410,7 @@ def journey_abandon(request: Request, db: DbSession, dm: CurrentDm, journey_id: 
     if journey.status == "active":
         journey.status, journey.ended_at = "abandoned", datetime.now(UTC)
     db.commit()
+    present.follow_journey(db, journey)  # last follow, then the clock is the DM's again
     flash(request, f"{journey.name} abandoned.", "success")
     return _back(journey_id)
 

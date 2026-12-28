@@ -2810,6 +2810,9 @@ class Journey(Base):
     __table_args__ = (
         CheckConstraint(f"status IN ({_in(JOURNEY_STATUSES)})", name="ck_journeys_status"),
         CheckConstraint("day >= 1", name="ck_journeys_day"),
+        CheckConstraint(
+            "world_day_start IS NULL OR world_day_start >= 1", name="ck_journeys_world_day_start"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -2836,6 +2839,9 @@ class Journey(Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
     )
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 0070: the campaign day (Here and Now clock) on which journey day 1 dawned; set when the
+    # present first follows this journey (`present.follow_journey`).
+    world_day_start: Mapped[int | None] = mapped_column(Integer)
 
     origin_place: Mapped["Place | None"] = relationship(foreign_keys=[origin_place_id])
     destination_place: Mapped["Place | None"] = relationship(foreign_keys=[destination_place_id])
@@ -2943,8 +2949,10 @@ class JourneyStep(Base):
 
 # 0069 (`app/services/here/present.py`): the seven parts of a campaign day, in order.
 DAY_PARTS = ("dawn", "morning", "midday", "afternoon", "dusk", "evening", "night")
-# What put the party at a place: the DM's « Move To » (later stages add their own sources).
+# What put the party at a place: the DM's « Move To », or a confirmed suggestion (0070) from the
+# Display, a scene sent to it, a battle started or a journey's arrival.
 FOOTPRINT_SOURCES = ("move", "display", "scene", "battle", "journey")
+SUGGESTION_SOURCES = FOOTPRINT_SOURCES[1:]
 
 
 class CampaignPresent(Base):
@@ -2956,6 +2964,10 @@ class CampaignPresent(Base):
         CheckConstraint("day >= 1", name="ck_campaign_present_day"),
         CheckConstraint(f"part IN ({_in(DAY_PARTS)})", name="ck_campaign_present_part"),
         CheckConstraint("episode IS NULL OR episode >= 1", name="ck_campaign_present_episode"),
+        CheckConstraint(
+            f"suggested_source IN ('', {_in(SUGGESTION_SOURCES)})",
+            name="ck_campaign_present_suggested_source",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
@@ -2968,6 +2980,16 @@ class CampaignPresent(Base):
     clock_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # « Episode in Play », set by the DM on `/mj/ici`; copied on every footprint.
     episode: Mapped[int | None] = mapped_column(Integer)
+    # 0070: a move an action proposed (« We Are Here / Not Now » bar), never applied by itself.
+    suggested_place_id: Mapped[int | None] = mapped_column(
+        ForeignKey("places.id", ondelete="SET NULL", name="fk_campaign_present_suggested_place_id")
+    )
+    suggested_source: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    suggested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 0070: the journey whose days the clock follows (Travel drives the clock while linked).
+    journey_id: Mapped[int | None] = mapped_column(
+        ForeignKey("journeys.id", ondelete="SET NULL", name="fk_campaign_present_journey_id")
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, server_default=func.now()
     )

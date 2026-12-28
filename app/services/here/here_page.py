@@ -15,6 +15,7 @@ from app.models import (
     BattleMap,
     Encounter,
     Episode,
+    Journey,
     Npc,
     Place,
     SceneImage,
@@ -68,6 +69,7 @@ class HerePage:
     nearby_maps: list[StockMap]
     encounters: list[Encounter]
     city_map_href: str
+    journey: Journey | None = None  # the journey whose days the clock follows (Travel)
 
 
 def _ancestors(db: Session, place: Place) -> list[Place]:
@@ -136,6 +138,7 @@ def build(db: Session) -> HerePage:
         "proposed_episode": (newest or 0) + 1,
         "can_undo": bool(present.footprints(db, 1)),
         "encounters": prepared_encounters(db),
+        "journey": present.followed_journey(db),
     }
     if place is None:
         return HerePage(

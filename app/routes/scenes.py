@@ -821,7 +821,17 @@ def _act(
 def scene_show(
     request: Request, db: DbSession, dm: CurrentDm, scene_id: int, retour: Retour = ""
 ) -> Response:
-    return _act(request, db, scene_id, "set_display", "Sent to the Display.", retour)
+    scene = _scene(db, scene_id)
+    message, level = "Sent to the Display.", "success"
+    try:
+        scenes.set_display(db, scene)
+    except SceneGenerationError as exc:
+        db.rollback()
+        message, level = exc.message, "error"
+    else:
+        if scene.place_id is not None:  # the bar asks « We Are Here? »; never moves the party
+            present.suggest(db, db.get(Place, scene.place_id), "scene")
+    return _display_answer(request, db, message, level, retour, f"/mj/scenes/{scene_id}")
 
 
 @dm_router.post("/scenes/{scene_id}/epingler")
@@ -1068,6 +1078,8 @@ def display_place(
     except SceneGenerationError as exc:
         db.rollback()
         message, level = exc.message, "error"
+    else:
+        present.suggest(db, place, "display")  # the bar asks « We Are Here? »; never moves
     return _display_answer(request, db, message, level, retour, f"/mj/lieux/{place.key}")
 
 

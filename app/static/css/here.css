@@ -255,3 +255,46 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The clock follows a journey (Travel). */
+
+.here-clock__journey {
+  margin: 0 0 0.5rem;
+  color: var(--parchment-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+/* The « We Are Here / Not Now » bar: one slim line above the page (base.html) or at the top of
+   the travel play area; DM only. */
+
+.here-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem 0.75rem;
+  margin: 0 0 0.6rem;
+  padding: 0.3rem 0.4rem 0.3rem 0.8rem;
+  border: 1px solid var(--gold-hair);
+  border-left-width: 3px;
+  border-radius: var(--radius);
+  background: var(--ebony-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.here-suggestion__text {
+  margin: 0;
+  min-width: 0;
+}
+
+.here-suggestion__why {
+  color: var(--parchment-dim);
+}
+
+.here-suggestion__answer {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+}

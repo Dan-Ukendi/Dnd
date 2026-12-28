@@ -5,6 +5,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
+from jinja2 import pass_context
+from jinja2.runtime import Context
 from sqlalchemy import select
 
 from app.deps import CurrentDm, DbSession
@@ -12,7 +14,7 @@ from app.models import DAY_PARTS, Place
 from app.services.here import here_page, present
 from app.services.here.present import PART_LABELS, HereError
 from app.services.scenes import scene_images
-from app.templating import DISPLAY_TIMEZONE, flash, is_htmx, render
+from app.templating import DISPLAY_TIMEZONE, flash, is_htmx, render, templates
 
 dm_router = APIRouter(prefix="/mj")
 
@@ -25,6 +27,7 @@ HERE_ERROR_MESSAGES = {
     "bad_episode": f"The episode must be a whole number from 1 to {present.MAX_EPISODE}.",
     "nothing_to_undo": "There is no move to undo.",
     "bad_source": "Unknown source.",
+    "no_suggestion": "There is no suggested move to answer.",
 }
 Short = Annotated[str, Form(max_length=20)]
 
@@ -130,3 +133,47 @@ def here_episode(request: Request, db: DbSession, dm: CurrentDm, numero: Short =
         return _error(request, exc)
     flash(request, f"Episode {text} is in play." if text else "No episode in play.", "success")
     return RedirectResponse(HERE, status_code=303)
+
+
+def _back(retour: str) -> str:
+    """Where an answer to the bar returns: the local DM page it was on, else Here."""
+    if retour.startswith("/mj/") and "//" not in retour and "\\" not in retour:
+        return retour
+    return HERE
+
+
+@dm_router.post("/ici/suggestion")
+def here_suggestion_answer(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    valeur: Short,
+    retour: Annotated[str, Form(max_length=300)] = "",
+) -> Response:
+    """The bar: « We Are Here » (`valeur=oui`) moves the party, « Not Now » (`non`) drops it."""
+    if valeur not in ("oui", "non"):
+        raise HTTPException(status_code=400)
+    yes = valeur == "oui"
+    place = present.answer_suggestion(db, yes)
+    if place is None:
+        flash(request, HERE_ERROR_MESSAGES["no_suggestion"], "error")
+    elif yes:
+        flash(request, f"The party is at {scene_images.place_label(db, place)}.", "success")
+    else:
+        flash(request, "Suggestion dismissed: the party stays where it is.", "success")
+    return RedirectResponse(_back(retour), status_code=303)
+
+
+@pass_context
+def here_suggestion(context: Context) -> present.Suggestion | None:
+    """The move waiting for « We Are Here / Not Now », for the DM only (None for a player, a
+    visitor or without a session). Read at page load; never polled."""
+    request = context.get("request")
+    user = getattr(getattr(request, "state", None), "user", None)
+    db = getattr(getattr(request, "state", None), "db", None)
+    if user is None or db is None or not user.is_dm:
+        return None
+    return present.pending_suggestion(db)
+
+
+templates.env.globals["here_suggestion"] = here_suggestion

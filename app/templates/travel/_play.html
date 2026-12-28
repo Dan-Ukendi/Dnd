@@ -6,6 +6,10 @@
 {% set target = "journey-play" %}
 <div class="travel-play" id="journey-play">
   {% if message is defined and message %}<p class="travel-play__message{% if error %} travel-play__message--error{% endif %}" role="status">{{ message }}</p>{% endif %}
+  {# The « We Are Here / Not Now » bar lives here on the journey page (HTMX answers never reload
+     the page; `suggestion_in_page` keeps base.html from showing it twice). #}
+  {% set suggestion = here_suggestion() %}
+  {% if suggestion %}{% set retour = base %}{% include "here/_suggestion.html" %}{% endif %}
   {% if view.also %}
   <ul class="travel-also" aria-label="Also">
     {% for item in view.also %}<li><span class="travel-also__label">Also:</span> {{ item.title }}{% if item.text %} · {{ item.text.split("\n")[0] }}{% endif %}</li>{% endfor %}

@@ -349,6 +349,8 @@ def dm_create_battle(
         battle = create_battle(db, battle_map, nom_combat, tokens)
     except BattleError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if battle_map.place_id is not None:  # a generated map of a place: the bar asks, never moves
+        present.suggest(db, db.get(Place, battle_map.place_id), "battle")
     return RedirectResponse(f"/mj/combat/{battle.id}", status_code=303)
 
 

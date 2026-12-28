@@ -104,6 +104,10 @@
     </div>
   </header>
   <main id="contenu" class="page" {% block main_attrs %}{% endblock %}>
+    {% if current_user and current_user.is_dm and not (suggestion_in_page is defined and suggestion_in_page) %}
+    {% set suggestion = here_suggestion() %}
+    {% if suggestion %}{% set retour = request.url.path ~ (("?" ~ request.url.query) if request.url.query and (request.url.query | length) < 200 else "") %}{% include "here/_suggestion.html" %}{% endif %}
+    {% endif %}
     {{ flash_message(pop_flash()) }}
     {% block content %}{% endblock %}
   </main>

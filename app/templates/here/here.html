@@ -36,6 +36,7 @@
 <section class="here-top" aria-label="Where and when">
   <div class="here-clock">
     <p class="here-clock__moment">{{ ui("hourglass") }}<strong>{{ page.moment.label }}</strong>{% if page.episode %}<span class="pill pill--muted">Episode {{ page.episode }} in play</span>{% endif %}</p>
+    {% if page.journey %}<p class="here-clock__journey">Time follows the journey <a href="/mj/voyages/{{ page.journey.id }}">{{ page.journey.name }}</a>: every travel action sets the clock again.</p>{% endif %}
     <div class="here-clock__buttons">
       {% for how, words in (("part", "Next Part"), ("day", "Next Day"), ("dawn", "Long Rest: Next Dawn")) %}
       <form method="post" action="/mj/ici/temps">
