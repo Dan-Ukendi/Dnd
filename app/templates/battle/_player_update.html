@@ -1,4 +1,7 @@
 {# Every answer of the player's map (poll, move, Dash, undo, speed): the token layer, then the status
-   out of band. #}
+   and the vitals bar out of band. #}
 {% include "battle/_player_view.html" %}
 {% with oob = true %}{% include "battle/_player_status.html" %}{% endwith %}
+{# The player's own vitals bar and its Heroic Inspiration / Concentration sheets (what the DM granted
+   or the damage he applied), out of band: they lie outside `#battle-view`. #}
+{% if player_session %}{% import "components/session.html" as s with context %}{{ s.vitals(player_session.vitals, True) }}{{ s.inspiration_body(player_session.vitals, True) }}{{ s.concentration_body(player_session.vitals, True) }}{% endif %}

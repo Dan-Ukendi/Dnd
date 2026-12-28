@@ -833,7 +833,14 @@ function copyTokenLook(token, state) {
   token.dataset.size = size;
   const hidden = state.hasAttribute("data-hidden");
   token.toggleAttribute("data-hidden", hidden);
-  token.title = hidden ? `${label} (hidden)` : label;
+  // Concentration badge (DM board only): what the creature concentrates on, in the title too.
+  const focus = state.dataset.concentrating || "";
+  if (focus) {
+    token.dataset.concentrating = focus;
+  } else {
+    delete token.dataset.concentrating;
+  }
+  token.title = (hidden ? `${label} (hidden)` : label) + (focus ? ` · Concentrating on ${focus}` : "");
   token.setAttribute("aria-label", token.title);
   copyTokenIcon(token, state);
   Array.from(token.classList)

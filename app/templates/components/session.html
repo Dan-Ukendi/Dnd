@@ -45,6 +45,75 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
   {% elif v.has_pools %}
   <button type="button" class="vitals__slots vitals__slots--text" data-sheet-open="sheet-resources-{{ v.character_id }}">Resources</button>
   {% endif %}
+  {% if v.inspiration %}
+  <button type="button" class="vitals__inspiration" data-sheet-open="sheet-inspiration-{{ v.character_id }}" aria-label="Heroic Inspiration: you have it" title="Heroic Inspiration">{{ ui("star") }}</button>
+  {% endif %}
+  {% if v.concentration %}
+  <button type="button" class="vitals__conc" data-sheet-open="sheet-concentration-{{ v.character_id }}">
+    <span class="vitals__label">Concentrating on</span>
+    <span class="vitals__conc-name">{{ v.concentration }}</span>
+  </button>
+  {% endif %}
+  {% if v.concentration and v.concentration_dc %}
+  <div class="vitals__save" role="alert">
+    <p class="vitals__save-text">Concentration on {{ v.concentration }}: roll a <strong>Constitution Saving Throw, DC {{ v.concentration_dc }}</strong></p>
+    {{ save_buttons(v.character_id) }}
+  </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{# « Kept » / « Lost » after the player rolled the Constitution Saving Throw with a real die. #}
+{% macro save_buttons(cid) -%}
+<div class="save-answer">
+  <form {{ play_form("/jeu/" ~ cid ~ "/concentration") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="garde">
+    <button type="submit" class="btn btn--small btn--primary">Kept</button>
+  </form>
+  <form {{ play_form("/jeu/" ~ cid ~ "/concentration") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="perdue">
+    <button type="submit" class="btn btn--small btn--danger">Lost</button>
+  </form>
+</div>
+{%- endmacro %}
+
+{# Content of the Heroic Inspiration sheet (opened from the token of the vitals bar). #}
+{% macro inspiration_body(v, oob=False) -%}
+<div class="heroic-sheet" id="pl-insp-{{ v.character_id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <p class="heroic-sheet__rule">{{ v.inspiration_rule }}</p>
+  {% if v.resourceful_rule %}<p class="heroic-sheet__rule">{{ v.resourceful_rule }}</p>{% endif %}
+  {% if v.inspiration %}
+  <form {{ play_form("/jeu/" ~ v.character_id ~ "/inspiration/depenser") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--primary btn--block">Spend Heroic Inspiration</button>
+  </form>
+  {% else %}
+  <p class="muted">You do not have Heroic Inspiration. Your DM grants it.</p>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{# Content of the Concentration sheet (opened from the vitals bar badge). #}
+{% macro concentration_body(v, oob=False) -%}
+<div class="heroic-sheet" id="pl-conc-{{ v.character_id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if v.concentration %}
+  <p class="heroic-sheet__now">Concentrating on <strong>{{ v.concentration }}</strong></p>
+  {% if v.concentration_dc %}
+  <p>Roll a <strong>Constitution Saving Throw, DC {{ v.concentration_dc }}</strong>, then answer.</p>
+  {{ save_buttons(v.character_id) }}
+  {% endif %}
+  <form {{ play_form("/jeu/" ~ v.character_id ~ "/concentration") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="fin">
+    <button type="submit" class="btn btn--block">End Concentration</button>
+  </form>
+  {% else %}
+  <p class="muted">You are not concentrating on a spell.</p>
+  {% endif %}
+  <p class="heroic-sheet__rule">{{ v.concentration_rule }}</p>
+  <p class="heroic-sheet__rule">Constitution Saving Throw: {{ v.save_rule }}</p>
 </div>
 {%- endmacro %}
 
@@ -276,7 +345,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
   <button type="button" class="action-tile action-tile--{{ t.tone }}{% if not t.available %} action-tile--unavailable{% endif %}" data-sheet-open="sheet-action-{{ t.id }}">
     <span class="action-tile__top">
       <span class="action-tile__badge action-tile__badge--{{ t.tone }}">{{ ui(t.icon) }}</span>
-      {% if t.concentration %}<span class="pill pill--warn action-tile__conc">Conc.</span>{% endif %}
+      {% if t.concentrating %}<span class="pill pill--ok action-tile__conc">Concentrating</span>{% elif t.concentration %}<span class="pill pill--warn action-tile__conc">Conc.</span>{% endif %}
     </span>
     <span class="action-tile__name">{{ t.name }}</span>
     {% if t.category %}<span class="action-tile__category">{{ t.category }}</span>{% endif %}
@@ -290,7 +359,7 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 <div class="record" id="record-{{ t.id }}"{% if oob %} hx-swap-oob="true"{% endif %}>
   {% if t.choices %}
   {% set chosen = t.default_choice %}
-  <form class="record__form" {{ play_form(t.cast_url or ("/jeu/" ~ cid ~ "/sorts/" ~ t.id), ' data-cast-form') }}>
+  <form class="record__form" {{ play_form(t.cast_url or ("/jeu/" ~ cid ~ "/sorts/" ~ t.id), ' data-cast-form') }}{% if t.drops %} hx-confirm="Casting {{ t.name }} ends your Concentration on {{ t.drops }}. Cast it?"{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if t.choices | length > 1 %}
     <fieldset class="record__choices">
@@ -323,6 +392,22 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
   <p class="record__none">At Will — nothing to record</p>
   {% else %}
   <p class="record__none">Not tracked in the app: keep count on your sheet ({{ t.cost }}).</p>
+  {% endif %}
+  {% if t.concentrating %}
+  <form class="record__form" {{ play_form("/jeu/" ~ cid ~ "/concentration") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="fin">
+    <p class="record__conc">You are concentrating on this spell.</p>
+    <button type="submit" class="btn btn--small btn--block">End Concentration</button>
+  </form>
+  {% elif t.concentration and not t.choices %}
+  <form class="record__form" {{ play_form("/jeu/" ~ cid ~ "/concentration") }}{% if t.drops %} hx-confirm="Concentrating on {{ t.name }} ends your Concentration on {{ t.drops }}. Go on?"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="action" value="commencer">
+    <input type="hidden" name="sort" value="{{ t.name }}">
+    <input type="hidden" name="tuile" value="{{ t.id }}">
+    <button type="submit" class="btn btn--block">Concentrate on {{ t.name }}</button>
+  </form>
   {% endif %}
 </div>
 {%- endmacro %}
@@ -377,6 +462,8 @@ method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none" hx-request='
 {% call bottom_sheet("sheet-hp-" ~ view.character.id, "Hit Points") %}{{ hp_block_dialog(play) }}{% endcall %}
 {% call bottom_sheet("sheet-resources-" ~ view.character.id, "Spell Slots and Resources") %}{{ resources_rows(play, "dialog") }}{% endcall %}
 {% endif %}
+{% call bottom_sheet("sheet-inspiration-" ~ view.character.id, "Heroic Inspiration") %}{{ inspiration_body(view.vitals) }}{% endcall %}
+{% call bottom_sheet("sheet-concentration-" ~ view.character.id, "Concentration") %}{{ concentration_body(view.vitals) }}{% endcall %}
 {%- endmacro %}
 
 {% macro hp_block_dialog(play, oob=False) -%}

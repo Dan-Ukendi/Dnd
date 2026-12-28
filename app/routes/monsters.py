@@ -392,6 +392,12 @@ def instance_operation(
             message = monster_rules.set_defeated(instance, defeated=valeur == "1")
         elif operation == "notes":
             message = monster_rules.set_notes(instance, valeur)
+        elif operation == "concentration":
+            message = monster_rules.set_concentration(instance, valeur)
+        elif operation in {"concentration-gardee", "concentration-perdue"}:
+            message = monster_rules.answer_concentration(
+                instance, kept=operation == "concentration-gardee"
+            )
         elif operation == "pion":
             message = monster_rules.link_token(db, instance, _selected(valeur))
         elif operation == "retirer":

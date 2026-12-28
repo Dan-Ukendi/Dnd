@@ -54,7 +54,10 @@ from app.services.battle.battles import (
 )
 from app.services.battle.movement import MoveError
 from app.services.battle.sight import Sight
+from app.services.characters import heroics
+from app.services.characters import play as play_rules
 from app.services.media_processing import MAX_UPLOAD_BYTES, MediaError
+from app.services.monsters import monsters as monster_rules
 from app.services.monsters.monsters import MonsterError
 from app.services.scenes import scene_images as scenes
 from app.services.scenes.scene_images import SceneGenerationError
@@ -151,11 +154,14 @@ def _sync(db: DbSession, battle: Battle) -> dict[str, object]:
         for token_id, ref in icons.icons_of(db, battle).items()
     }
     states = movement.dm_states(db, battle, urls)
+    # Concentration badges (DM board only): in the key too, so a change reaches the board.
+    concentrating = heroics.concentrating_tokens(db, battle)
     return {
         "battle": battle,
         "states": states,
         "state_of": {state.id: state for state in states},
-        "sync_key": movement.dm_sync_key(battle, states),
+        "concentrating": concentrating,
+        "sync_key": _digest((movement.dm_sync_key(battle, states), sorted(concentrating.items()))),
         "obstacles": obstacles.marks_of(obstacles.terrain_of(battle.map)),
     }
 
@@ -179,11 +185,17 @@ def _panel_context(
     """Context of the board's fragments: `_panel.html` (the selected token, or the picker),
     `_roster.html` and `_strip.html`. `play_target` sends the forms of `monsters/_macros.html`
     to the panel."""
+    board = enemies.board(db, battle, selected)
+    instance = board.view.instance if board.view is not None else None
     return {
         **_sync(db, battle),
         **_controls(db, selected),
         "selected": selected,
-        "board": enemies.board(db, battle, selected),
+        "board": board,
+        "monster_spells": monster_rules.spell_names(instance) if instance is not None else [],
+        "character_play": play_rules.play_view(selected.character)
+        if selected is not None and selected.character is not None
+        else None,
         "icon_block": icons.block_of(db, selected) if selected is not None else None,
         "play_target": PANEL_TARGET,
         "max_copies": MAX_ENEMIES_PER_COLOR,
@@ -218,6 +230,7 @@ def board_update(
     error: bool = False,
     details: list[str] | None = None,
     off_map: int | None = None,
+    extra: dict[str, object] | None = None,
 ) -> Response:
     """Commit (or roll back) a change of the board's enemies and answer it.
 
@@ -241,6 +254,7 @@ def board_update(
         "notice": message,
         "notice_error": error,
         "gone": off_map if off_map not in placed else None,
+        **(extra or {}),
     }
     headers = {"HX-Trigger-After-Swap": "battle-sync"}
     if details:
@@ -745,6 +759,75 @@ def dm_token_panel(
     return render(request, "battle/_panel.html", _panel_context(db, token.battle, token))
 
 
+def _character_token(db: DbSession, battle_id: int, token_id: int) -> BattleToken:
+    """A character's token of that battle; an enemy answers 404."""
+    token = _token(db, battle_id, token_id)
+    if token.character is None:
+        raise HTTPException(status_code=404)
+    return token
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/inspiration/{operation}")
+def dm_token_inspiration(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    operation: str,
+    db: DbSession,
+    dm: CurrentDm,
+    pour: Annotated[str, Form(max_length=12)] = "",
+) -> Response:
+    """Heroic Inspiration from the panel of a character token: `accorder` (`pour` = another
+    character when this one already holds it), `retirer`."""
+    token = _character_token(db, battle_id, token_id)
+    character = token.character
+    if operation not in {"accorder", "retirer"}:
+        raise HTTPException(status_code=404)
+    try:
+        if operation == "retirer":
+            message = heroics.take_away(character)
+        elif pour:
+            other = db.get(Character, int(pour)) if pour.isdigit() else None
+            if other is None:
+                raise HTTPException(status_code=404)
+            message = heroics.grant(other)
+        elif heroics.holds(character):
+            message = (
+                f"{character.name} already has Heroic Inspiration: a character can hold only "
+                "one. Give it to another character instead."
+            )
+            choices = {"inspiration_choices": heroics.candidates(db, character)}
+            return board_update(request, db, token.battle, token.id, message, extra=choices)
+        else:
+            message = heroics.grant(character)
+    except heroics.HeroicError as exc:
+        return board_update(request, db, token.battle, token.id, str(exc), error=True)
+    return board_update(request, db, token.battle, token.id, message)
+
+
+@dm_router.post("/{battle_id}/pions/{token_id}/concentration")
+def dm_token_concentration(
+    request: Request,
+    battle_id: int,
+    token_id: int,
+    db: DbSession,
+    dm: CurrentDm,
+    action: Annotated[str, Form(max_length=20)] = "",
+) -> Response:
+    """A character's Concentration from its token panel: `fin`, `garde` (Kept), `perdue` (Lost)."""
+    token = _character_token(db, battle_id, token_id)
+    if action not in {"fin", "garde", "perdue"}:
+        raise HTTPException(status_code=400)
+    try:
+        if action == "fin":
+            message = heroics.end(token.character)
+        else:
+            message = heroics.answer_save(token.character, kept=action == "garde")
+    except heroics.HeroicError as exc:
+        return board_update(request, db, token.battle, token.id, str(exc), error=True)
+    return board_update(request, db, token.battle, token.id, message)
+
+
 # --- The enemies of a battle (`services/battle/battle_monsters.py`) -------------------------
 
 
@@ -1168,7 +1251,43 @@ def _player_view(db: DbSession, player: User) -> dict[str, object]:
     poll = {"poll_url": "/joueur/combat/vue"}
     if token is None:
         return {"token": None, "sight": None, "view_key": _digest("none"), **poll}
-    return {**player_view_of(db, token, base="/joueur/combat"), **poll}
+    view = player_view_of(db, token, base="/joueur/combat")
+    # The player's own play state (Hit Points, slots, Heroic Inspiration, Concentration) is in the
+    # key: what the DM changes reaches the vitals bar of the Map page with the next poll.
+    view["view_key"] = _digest((view["view_key"], _own_play_key(token)))
+    return {**view, **poll}
+
+
+def _own_play_key(token: BattleToken) -> object:
+    state = token.character.play_state if token.character is not None else None
+    if state is None:
+        return None
+    return (
+        state.current_hp,
+        state.temp_hp,
+        state.hit_dice_used,
+        sorted((state.slots_used or {}).items()),
+        sorted((state.resources_used or {}).items()),
+        state.heroic_inspiration,
+        state.concentration,
+        state.concentration_dc,
+    )
+
+
+def _player_update(
+    request: Request,
+    db: DbSession,
+    player: User,
+    context: dict[str, object],
+    headers: dict[str, str] | None = None,
+) -> Response:
+    """`battle/_player_update.html` + the player's vitals bar and its two sheets out of band."""
+    from app.routes.player import session_of  # imported here: avoids an import cycle
+
+    token = context.get("token")
+    if isinstance(token, BattleToken) and token.character is not None:
+        context = {**context, "player_session": session_of(db, player, token.character)}
+    return render(request, "battle/_player_update.html", context, headers=headers)
 
 
 def player_view_of(db: DbSession, token: BattleToken, *, base: str) -> dict[str, object]:
@@ -1274,7 +1393,7 @@ def player_battle_view(
     context = _player_view(db, player)
     if vue and vue == context["view_key"]:
         return Response(status_code=204)
-    return render(request, "battle/_player_update.html", context)
+    return _player_update(request, db, player, context)
 
 
 def _make_picture(context: dict[str, object]) -> None:
@@ -1306,7 +1425,7 @@ def _player_action(
         headers["HX-Trigger"] = json.dumps({"play-message": message})
     context = _player_view(db, player)
     _make_picture(context)
-    return render(request, "battle/_player_update.html", context, headers=headers)
+    return _player_update(request, db, player, context, headers=headers)
 
 
 @player_router.post("/deplacement")

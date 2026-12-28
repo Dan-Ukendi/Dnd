@@ -12,6 +12,7 @@ from markupsafe import Markup
 
 from app.models import Character
 from app.services import dice
+from app.services.characters import heroics
 from app.services.characters import play as play_rules
 from app.services.characters import spells as spell_rules
 from app.services.characters.dossiers import ActionView, Dossier
@@ -124,6 +125,10 @@ class ActionTile:
     resource_cost: int = 1
     # a prepared spell without a dossier action is cast through its spell row
     cast_url: str | None = None
+    # Concentration (`heroics.py`): this tile's spell is the one held; the OTHER spell held now
+    # (casting this one asks to confirm dropping it)
+    concentrating: bool = False
+    drops: str = ""
 
     @property
     def default_choice(self) -> CastChoice | None:
@@ -195,10 +200,31 @@ class Vitals:
     armor_class: str | None
     slots: list[PoolChip]
     has_pools: bool = False
+    # Heroic Inspiration and Concentration (`heroics.py`)
+    inspiration: bool = False
+    concentration: str = ""
+    concentration_dc: int | None = None
+    human: bool = False
 
     @property
     def down(self) -> bool:
         return self.hp == 0
+
+    @property
+    def inspiration_rule(self) -> str:
+        return heroics.INSPIRATION_RULE
+
+    @property
+    def resourceful_rule(self) -> str:
+        return heroics.RESOURCEFUL_RULE if self.human else ""
+
+    @property
+    def concentration_rule(self) -> str:
+        return heroics.CONCENTRATION_RULE
+
+    @property
+    def save_rule(self) -> str:
+        return heroics.SAVE_RULE
 
 
 @dataclass(frozen=True)
@@ -296,6 +322,10 @@ def vitals_of(dossier: Dossier) -> Vitals:
         armor,
         [_chip(pool) for pool in (play.slots if play else [])],
         bool(play and (play.slots or play.resources)),
+        bool(play and play.heroic_inspiration),
+        play.concentration if play else "",
+        play.concentration_dc if play else None,
+        heroics.is_human(dossier.character),
     )
 
 
@@ -542,9 +572,22 @@ def build_tiles(
                 if action.definition and action.definition.description
                 else None,
                 cast_url=cast_url,
+                **_concentration_of(play, action),
             )
         )
     return tiles
+
+
+def _concentration_of(play: play_rules.PlayView | None, action: ActionView) -> dict[str, object]:
+    """`concentrating` / `drops` of a tile: the tile key stored by the cast decides, else the
+    spell's name (a Concentration started by hand, or a tile whose id changed)."""
+    if play is None or not play.concentration or not action.concentration:
+        return {}
+    if play.concentration_tile:
+        held = play.concentration_tile == str(action.id)
+    else:
+        held = play.concentration == action.name
+    return {"concentrating": True} if held else {"drops": play.concentration}
 
 
 def spells_first(dossier: Dossier) -> bool:

@@ -1,0 +1,49 @@
+{# DM: Heroic Inspiration and Concentration of one character. Included by the play panel of the
+   character page (`heroics_base` = /jeu/<cid>, `heroics_target` = #play-<cid>) and by the battle
+   board's panel of a character token (/mj/combat/<bid>/pions/<tid>, #battle-panel). Needs `play`
+   (`play.PlayView`); `inspiration_choices` = the characters it can go to instead, after a grant to
+   someone who already held it. #}
+{% macro heroics_form(path, fields={}) -%}
+{% set url = heroics_base ~ path %}
+<form class="play__heroics-form" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="{{ heroics_target }}" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% for name, value in fields.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  {{ caller() }}
+</form>
+{%- endmacro %}
+<div class="play__block play__heroics">
+  <h3 class="play__title">Heroic Inspiration</h3>
+  <p class="play__heroics-state">{% if play.heroic_inspiration %}<span class="pill pill--ok">Has Heroic Inspiration</span>{% else %}<span class="muted">No Heroic Inspiration</span>{% endif %}</p>
+  <div class="play__heroics-buttons">
+    {% call heroics_form("/inspiration/accorder") %}<button type="submit" class="btn btn--small btn--primary">Grant Heroic Inspiration</button>{% endcall %}
+    {% if play.heroic_inspiration %}{% call heroics_form("/inspiration/retirer") %}<button type="submit" class="btn btn--small btn--quiet">Remove</button>{% endcall %}{% endif %}
+  </div>
+  {% if inspiration_choices is defined and inspiration_choices is not none %}
+  <div class="play__heroics-choices" role="group" aria-label="Give Heroic Inspiration to">
+    {% if inspiration_choices %}
+    <p class="play__heroics-note">Give it to:</p>
+    {% for other in inspiration_choices %}
+    {% call heroics_form("/inspiration/accorder", {"pour": other.id}) %}<button type="submit" class="btn btn--small">{{ other.name }}</button>{% endcall %}
+    {% endfor %}
+    {% else %}
+    <p class="play__heroics-note muted">Every other character already has Heroic Inspiration.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+  <h3 class="play__title">Concentration</h3>
+  {% if play.concentration %}
+  <p class="play__heroics-state"><span class="pill pill--warn">Concentrating on {{ play.concentration }}</span></p>
+  {% if play.concentration_dc %}
+  <p class="play__heroics-note">Constitution Saving Throw, DC {{ play.concentration_dc }}</p>
+  <div class="play__heroics-buttons">
+    {% call heroics_form("/concentration", {"action": "garde"}) %}<button type="submit" class="btn btn--small btn--primary">Kept</button>{% endcall %}
+    {% call heroics_form("/concentration", {"action": "perdue"}) %}<button type="submit" class="btn btn--small btn--danger">Lost</button>{% endcall %}
+  </div>
+  {% endif %}
+  <div class="play__heroics-buttons">
+    {% call heroics_form("/concentration", {"action": "fin"}) %}<button type="submit" class="btn btn--small btn--quiet">End Concentration</button>{% endcall %}
+  </div>
+  {% else %}
+  <p class="play__heroics-state muted">Not concentrating</p>
+  {% endif %}
+</div>

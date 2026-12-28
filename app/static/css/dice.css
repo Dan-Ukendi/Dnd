@@ -532,3 +532,18 @@
   }
 }
 
+
+/* DM play panel: Heroic Inspiration and Concentration (`components/_heroics_panel.html`) */
+
+.play__heroics-state,
+.play__heroics-note {
+  margin: 0;
+}
+
+.play__heroics-buttons,
+.play__heroics-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}

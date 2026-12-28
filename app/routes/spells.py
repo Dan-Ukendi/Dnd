@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.deps import CurrentDm, CurrentPlayer, DbSession
 from app.models import Character, Role, User
-from app.routes.play import Member, _character, _respond
+from app.routes.play import Member, _character, _respond, concentrate_on_cast
 from app.services.access import dm_render_context, player_render_context
 from app.services.characters import play as play_rules
 from app.services.characters import spells as spell_rules
@@ -165,6 +165,7 @@ def cast_listed_spell(
             request, db, user, character, str(exc), error=True, player_page="/joueur/actions"
         )
     spell_rules.on_cast(character)
+    message = concentrate_on_cast(character, made, f"spell-{row.id}", message)
     kind, _, key = option.partition(":")
     undo = (key, 1) if kind in {"slot", "free"} and key else None
     return _respond(request, db, user, character, message, undo=undo, player_page="/joueur/actions")

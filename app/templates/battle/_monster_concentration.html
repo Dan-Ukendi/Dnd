@@ -1,0 +1,33 @@
+{# Concentration of the selected creature (DM only; players never get it). Included by `_panel.html`
+   inside a creature's sheet: `instance`, `sheet`, `label`, `iid`, `monster_spells`. The forms go
+   through `/mj/rencontres/…/creatures/<id>/<operation>` (`mm.act`), answered as the board panel. #}
+{% set url = "/mj/rencontres/" ~ instance.encounter_id ~ "/creatures/" ~ iid ~ "/concentration" %}
+<div class="battle-panel__conc">
+  {% if instance.concentration %}
+  <p class="battle-panel__conc-state"><span class="pill pill--warn">Concentrating on {{ instance.concentration }}</span></p>
+  {% if instance.concentration_dc %}
+  <div class="battle-panel__conc-save">
+    <p>Constitution Saving Throw, DC {{ instance.concentration_dc }}</p>
+    <div class="battle-panel__buttons">
+      {% for ability in sheet.abilities if ability.abbreviation == "CON" %}{{ mm.roll("Roll " ~ ability.save_text, ability.save_text, "save", label ~ ": Constitution Saving Throw (Concentration, DC " ~ instance.concentration_dc ~ ")") }}{% endfor %}
+      {{ mm.act(instance, "concentration-gardee", "Kept", iid, "btn btn--small btn--primary") }}
+      {{ mm.act(instance, "concentration-perdue", "Lost", iid, "btn btn--small btn--danger") }}
+    </div>
+  </div>
+  {% endif %}
+  <div class="battle-panel__buttons">{{ mm.act(instance, "concentration", "End Concentration", iid, "btn btn--small btn--quiet", values={"valeur": ""}) }}</div>
+  {% endif %}
+  <details class="battle-panel__fold" id="battle-concentration">
+    <summary>Concentration{% if instance.concentration %} · set{% endif %}</summary>
+    <form class="form form--inline" method="post" action="{{ url }}" hx-post="{{ url }}" hx-target="#{{ play_target | default('encounter-play') }}" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="vue" value="{{ iid }}">
+      <div class="field">
+        <label for="battle-concentration-spell">Concentrating on</label>
+        <input id="battle-concentration-spell" type="text" name="valeur" maxlength="120" value="{{ instance.concentration }}" autocomplete="off" placeholder="A spell or an effect"{% if monster_spells %} list="battle-concentration-spells"{% endif %} required>
+        {% if monster_spells %}<datalist id="battle-concentration-spells">{% for name in monster_spells %}<option value="{{ name }}"></option>{% endfor %}</datalist>{% endif %}
+      </div>
+      <button type="submit" class="btn btn--small">Concentrate</button>
+    </form>
+  </details>
+</div>

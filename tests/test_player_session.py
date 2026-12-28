@@ -257,7 +257,10 @@ def test_cast_updates_every_place_and_undo_restores_it(
     response = _post(client, path, {"option": "slot:sort-1"})
     message = _message(response)
     assert message["kind"] == "success" and message["close"] is True
-    assert message["text"] == "Sleep cast — Level 1 Spell Slot used (1 / 2 left)."
+    # Sleep is a Concentration spell: the cast also starts Concentration (0066).
+    assert message["text"] == (
+        "Sleep cast — Level 1 Spell Slot used (1 / 2 left). Concentrating on Sleep."
+    )
     assert message["undo"] == {"url": f"/jeu/{lilith.id}/ressources/sort-1/rendre", "amount": 1}
     for fragment in (
         f'id="vitals-{lilith.id}"',

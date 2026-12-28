@@ -532,6 +532,12 @@ class PlayView:
     resources: list[PoolView]
     static_resources: list[dict[str, Any]]
     hit_die_bonus: int = 0
+    # 0066 (`heroics.py`): the token, the spell held with Concentration ('' = none), the Actions
+    # tile it was cast from, and a Constitution Saving Throw still to answer
+    heroic_inspiration: bool = False
+    concentration: str = ""
+    concentration_tile: str = ""
+    concentration_dc: int | None = None
 
     @property
     def tracks_anything(self) -> bool:
@@ -577,4 +583,8 @@ def play_view(character: Character) -> PlayView:
         [_pool_view(pool, state) for pool in sheet.resources],
         sheet.static_resources,
         sheet.hit_die_bonus or 0,
+        bool(state and state.heroic_inspiration),
+        state.concentration if state is not None else "",
+        state.concentration_tile if state is not None else "",
+        state.concentration_dc if state is not None else None,
     )

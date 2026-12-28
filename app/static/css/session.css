@@ -2271,3 +2271,90 @@ button.is-pending::after {
   padding: 0.5rem 0 1rem;
   border-bottom: 1px solid var(--gold-hair);
 }
+
+/* Heroic Inspiration and Concentration (vitals bar, their sheets, the spell tile) */
+
+.vitals {
+  flex-wrap: wrap;
+}
+
+.vitals__inspiration {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 50%;
+  color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+.vitals__inspiration .icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.vitals__conc {
+  display: grid;
+  flex: 0 1 8rem;
+  align-content: center;
+  gap: 0.1rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.4rem;
+  border-left: 1px solid var(--gold-hair);
+}
+
+.vitals__conc-name {
+  overflow: hidden;
+  color: var(--warning);
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vitals__inspiration:focus-visible,
+.vitals__conc:focus-visible {
+  outline: 2px solid var(--gold-bright);
+}
+
+.vitals__save {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--gold-hair);
+}
+
+.vitals__save-text {
+  margin: 0;
+  font-size: var(--text-small);
+}
+
+.save-answer {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.heroic-sheet {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.heroic-sheet p {
+  margin: 0;
+}
+
+.heroic-sheet__rule {
+  color: var(--parchment-dim);
+  font-size: var(--text-small);
+}
+
+.record__conc {
+  margin: 0 0 0.4rem;
+  color: var(--warning);
+  font-size: var(--text-small);
+}

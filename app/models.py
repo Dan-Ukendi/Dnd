@@ -366,6 +366,10 @@ class CharacterPlayState(Base):
         ),
         CheckConstraint("temp_hp >= 0", name="ck_character_play_states_temp_hp"),
         CheckConstraint("hit_dice_used >= 0", name="ck_character_play_states_hit_dice"),
+        CheckConstraint(
+            "concentration_dc IS NULL OR concentration_dc BETWEEN 10 AND 30",
+            name="ck_character_play_states_concentration_dc",
+        ),
     )
 
     character_id: Mapped[int] = mapped_column(
@@ -376,6 +380,14 @@ class CharacterPlayState(Base):
     hit_dice_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     slots_used: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     resources_used: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # 0066: the one Heroic Inspiration a character can hold; when it was spent (Undo gives it back)
+    heroic_inspiration: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    inspiration_spent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 0066: the spell held with Concentration ('' = none), the Actions tile it came from, and a
+    # Constitution Saving Throw still to answer after damage (NULL = none)
+    concentration: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    concentration_tile: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    concentration_dc: Mapped[int | None] = mapped_column(Integer)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
     )
@@ -1846,6 +1858,10 @@ class MonsterInstance(Base):
             "num_nonnulls(monster_id, stat_block_id) = 1", name="ck_monster_instances_source"
         ),
         UniqueConstraint("encounter_id", "label", name="uq_monster_instances_label"),
+        CheckConstraint(
+            "concentration_dc IS NULL OR concentration_dc BETWEEN 10 AND 30",
+            name="ck_monster_instances_concentration_dc",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -1867,6 +1883,9 @@ class MonsterInstance(Base):
     in_lair: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     defeated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     notes: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    # 0066: what it concentrates on ('' = none) and a pending Constitution Saving Throw. DM only.
+    concentration: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    concentration_dc: Mapped[int | None] = mapped_column(Integer)
     battle_token_id: Mapped[int | None] = mapped_column(
         ForeignKey("battle_tokens.id", ondelete="SET NULL"), unique=True
     )

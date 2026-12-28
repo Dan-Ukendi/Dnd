@@ -13,6 +13,7 @@ from fastapi.responses import RedirectResponse, Response
 from app.deps import CurrentDm, DbSession, require_player, require_user
 from app.models import Character, CharacterAction, Role, User
 from app.services import dice
+from app.services.characters import heroics
 from app.services.characters import play as play_rules
 from app.services.characters import spells as spell_rules
 from app.templating import flash, is_htmx, render
@@ -63,7 +64,9 @@ def _respond(
     error: bool = False,
     details: list[str] | None = None,
     undo: tuple[str, int] | None = None,
+    undo_url: str | None = None,
     player_page: str = "/joueur/fiche",
+    extra: dict[str, object] | None = None,
 ) -> Response:
     """Commit (or roll back) and answer.
 
@@ -89,7 +92,7 @@ def _respond(
         return render(
             request,
             "components/play_panel.html",
-            {"play": play_rules.play_view(character), "play_oob": True},
+            {"play": play_rules.play_view(character), "play_oob": True, **(extra or {})},
             headers=headers,
         )
     from app.routes.player import session_of  # imported here: avoids an import cycle
@@ -100,6 +103,9 @@ def _respond(
             "url": f"/jeu/{character.id}/ressources/{key}/rendre",
             "amount": amount,
         }
+        payload["close"] = True
+    elif undo_url is not None and not error:
+        payload["undo"] = {"url": undo_url, "amount": 1}
         payload["close"] = True
     headers = {"HX-Trigger": json.dumps({"play-message": payload})}
     return render(
@@ -172,6 +178,9 @@ def change_hit_points(
         message = actions[operation](character, amount)
     except play_rules.PlayError as exc:
         return _respond(request, db, user, character, str(exc), error=True)
+    if operation == "degats":
+        concentration = heroics.after_damage(character, amount)
+        message = f"{message} {concentration}" if concentration else message
     return _respond(request, db, user, character, message)
 
 
@@ -221,8 +230,9 @@ def take_short_rest(
 def take_long_rest(request: Request, character_id: int, db: DbSession, user: Member) -> Response:
     character = _character(db, user, character_id)
     message = play_rules.long_rest(character).message
-    spells = spell_rules.on_long_rest(db, character)
-    return _respond(request, db, user, character, f"{message} {spells}" if spells else message)
+    extras = [spell_rules.on_long_rest(db, character), heroics.on_long_rest(character)]
+    message = " ".join([message, *(extra for extra in extras if extra)])
+    return _respond(request, db, user, character, message)
 
 
 @router.post("/jeu/{character_id}/ressources/{key}/{operation}")
@@ -286,6 +296,97 @@ def cast_spell(
             request, db, user, character, str(exc), error=True, player_page="/joueur/actions"
         )
     spell_rules.on_cast(character)
+    message = concentrate_on_cast(character, effective, str(action.id), message)
     kind, _, key = option.partition(":")
     undo = (key, 1) if kind in {"slot", "free"} and key else None
     return _respond(request, db, user, character, message, undo=undo, player_page="/joueur/actions")
+
+
+def concentrate_on_cast(
+    character: Character, action: CharacterAction, tile: str, message: str
+) -> str:
+    """A spell marked Concentration starts it (and ends the one held before)."""
+    if not action.concentration:
+        return message
+    return f"{message} {heroics.start(character, action.name, tile)}"
+
+
+INSPIRATION_OPERATIONS = ("depenser", "annuler", "accorder", "retirer")
+
+
+@router.post("/jeu/{character_id}/inspiration/{operation}")
+def change_inspiration(
+    request: Request,
+    character_id: int,
+    operation: str,
+    db: DbSession,
+    user: Member,
+    pour: Annotated[str, Form(max_length=12)] = "",
+) -> Response:
+    """Heroic Inspiration. The player spends it (`depenser`, with Undo `annuler`); the DM also
+    grants it (`accorder`; `pour` = another character to give it to when this one already holds
+    it) and takes it away (`retirer`)."""
+    character = _character(db, user, character_id)
+    dm = user.role == Role.DM
+    if operation not in INSPIRATION_OPERATIONS or (operation in {"accorder", "retirer"} and not dm):
+        raise HTTPException(status_code=404)
+    extra: dict[str, object] = {}
+    try:
+        if operation == "depenser":
+            message = heroics.spend(character)
+        elif operation == "annuler":
+            message = heroics.undo_spend(character)
+        elif operation == "retirer":
+            message = heroics.take_away(character)
+        elif pour:
+            other = db.get(Character, int(pour)) if pour.isdigit() else None
+            if other is None:
+                raise HTTPException(status_code=404)
+            message = heroics.grant(other)
+        elif heroics.holds(character):
+            message = (
+                f"{character.name} already has Heroic Inspiration: a character can hold only "
+                "one. Give it to another character instead."
+            )
+            extra["inspiration_choices"] = heroics.candidates(db, character)
+            db.rollback()
+            return _respond(request, db, user, character, message, extra=extra)
+        else:
+            message = heroics.grant(character)
+    except heroics.HeroicError as exc:
+        return _respond(request, db, user, character, str(exc), error=True)
+    undo_url = f"/jeu/{character.id}/inspiration/annuler" if operation == "depenser" else None
+    return _respond(request, db, user, character, message, undo_url=undo_url)
+
+
+CONCENTRATION_ACTIONS = ("commencer", "fin", "garde", "perdue")
+
+
+@router.post("/jeu/{character_id}/concentration")
+def change_concentration(
+    request: Request,
+    character_id: int,
+    db: DbSession,
+    user: Member,
+    action: Annotated[str, Form(max_length=20)] = "",
+    sort: Annotated[str, Form(max_length=heroics.MAX_SPELL_NAME)] = "",
+    tuile: Annotated[str, Form(max_length=heroics.MAX_TILE_KEY)] = "",
+) -> Response:
+    """Concentration by hand: start it on a spell cast without a slot (`commencer`, `sort`,
+    `tuile`), end it (`fin`), answer the Constitution Saving Throw (`garde` = Kept, `perdue` =
+    Lost)."""
+    character = _character(db, user, character_id)
+    if action not in CONCENTRATION_ACTIONS:
+        raise HTTPException(status_code=400)
+    try:
+        if action == "commencer":
+            message = heroics.start(character, sort, tuile)
+        elif action == "fin":
+            message = heroics.end(character)
+        else:
+            message = heroics.answer_save(character, kept=action == "garde")
+    except heroics.HeroicError as exc:
+        return _respond(
+            request, db, user, character, str(exc), error=True, player_page="/joueur/actions"
+        )
+    return _respond(request, db, user, character, message, player_page="/joueur/actions")

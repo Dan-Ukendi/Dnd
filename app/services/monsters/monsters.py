@@ -1079,9 +1079,75 @@ def take_damage(instance: MonsterInstance, amount: int) -> str:
     instance.current_hp = max(instance.current_hp - (amount - absorbed), 0)
     detail = f" ({absorbed} absorbed by Temporary Hit Points)" if absorbed else ""
     message = f"{instance.label} took {amount} damage{detail}: {_hp(instance)}."
+    if instance.concentration:
+        message += " " + _concentration_after_damage(instance, amount)
     if instance.current_hp == 0 and not instance.defeated:
         message += " " + set_defeated(instance, defeated=True)
     return message
+
+
+# Concentration of a monster (0066, DM only). Same rules as the characters' (`characters/heroics`):
+# the DC is `min(30, max(10, damage // 2))`, 0 Hit Points ends it, so does a Long Rest.
+CONCENTRATION_LENGTH = 120
+
+
+def concentration_dc(damage: int) -> int:
+    return min(30, max(10, damage // 2))
+
+
+def _concentration_after_damage(instance: MonsterInstance, amount: int) -> str:
+    if instance.current_hp == 0:
+        return _end_concentration(instance, "0 Hit Points")
+    instance.concentration_dc = concentration_dc(amount)
+    return (
+        f"Concentration on {instance.concentration}: "
+        f"Constitution Saving Throw, DC {instance.concentration_dc}."
+    )
+
+
+def _end_concentration(instance: MonsterInstance, why: str = "") -> str:
+    held = instance.concentration
+    instance.concentration = ""
+    instance.concentration_dc = None
+    return f"{instance.label}'s Concentration on {held} ends{f' ({why})' if why else ''}."
+
+
+def set_concentration(instance: MonsterInstance, text: str) -> str:
+    """Mark what the creature concentrates on (free text or one of its spells); empty = end."""
+    value = " ".join((text or "").split())
+    if len(value) > CONCENTRATION_LENGTH:
+        raise MonsterError(f"Write at most {CONCENTRATION_LENGTH} characters.")
+    if not value:
+        if not instance.concentration:
+            raise MonsterError(f"{instance.label} is not concentrating.")
+        return _end_concentration(instance)
+    previous = instance.concentration
+    instance.concentration = value
+    instance.concentration_dc = None
+    ended = f"Concentration on {previous} ends. " if previous and previous != value else ""
+    return f"{ended}{instance.label} is concentrating on {value}."
+
+
+def answer_concentration(instance: MonsterInstance, *, kept: bool) -> str:
+    """The DM rolled the Constitution Saving Throw: Kept or Lost."""
+    if not instance.concentration:
+        raise MonsterError(f"{instance.label} is not concentrating.")
+    if kept:
+        instance.concentration_dc = None
+        return f"{instance.label} keeps Concentration on {instance.concentration}."
+    return _end_concentration(instance, "failed save")
+
+
+def spell_names(instance: MonsterInstance) -> list[str]:
+    """The spells of its Spellcasting entries, printed order, for the Concentration field."""
+    names: list[str] = []
+    for entries in rules.entries_of(source_of(instance).data).values():
+        for entry in entries:
+            if entry.spellcasting is None:
+                continue
+            for group in entry.spellcasting.groups:
+                names.extend(spell.base for spell in group.spells if spell.base not in names)
+    return names
 
 
 def heal(instance: MonsterInstance, amount: int) -> str:
@@ -1190,6 +1256,8 @@ def long_rest(instance: MonsterInstance) -> str:
     instance.current_hp = instance.max_hp
     instance.temp_hp = 0
     instance.uses = {}
+    instance.concentration = ""
+    instance.concentration_dc = None
     if instance.defeated:
         set_defeated(instance, defeated=False)
     return f"{instance.label} finished a Long Rest: {_hp(instance)}, every use regained."

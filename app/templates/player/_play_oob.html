@@ -4,6 +4,8 @@
 {% if view %}
 {% set play = view.dossier.play %}
 {{ s.vitals(view.vitals, True) }}
+{{ s.inspiration_body(view.vitals, True) }}
+{{ s.concentration_body(view.vitals, True) }}
 {% if play %}
 {{ s.hp_block(play, True) }}
 {{ s.hp_block_dialog(play, True) }}

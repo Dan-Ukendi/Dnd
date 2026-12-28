@@ -27,7 +27,7 @@ method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ pid }}
 {% set part = play_part if play_part is defined else "all" %}
 {% set oob = play_oob if play_oob is defined else False %}
 {% if part in ("all", "hp") %}
-<section class="play" id="{{ pid }}" aria-label="Hit points and rests"{% if not play.tracks_anything %} hidden{% endif %}>
+<section class="play" id="{{ pid }}" aria-label="Hit points and rests">
   {% if play.max_hp %}
   <div class="play__block play__hp{% if play.hp == 0 %} play__hp--down{% endif %}">
     <div class="play__hp-head">
@@ -45,6 +45,7 @@ method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#{{ pid }}
     </form>
   </div>
   {% endif %}
+  {% with heroics_base = base, heroics_target = "#" ~ pid %}{% include "components/_heroics_panel.html" %}{% endwith %}
   {% if play.tracks_anything %}
   <div class="play__block play__rests">
     <h3 class="play__title">Rests</h3>

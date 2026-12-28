@@ -1976,3 +1976,37 @@ body:has(.battle-move-bar:not([hidden])) .toast {
   gap: 0.6rem;
 }
 
+
+/* Concentration (DM board only): a small badge on the token, the block of the panel. */
+
+[data-battle-dm] .battle-token[data-concentrating]::after {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.2rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 1px solid var(--ebony-1);
+  border-radius: 50%;
+  background: var(--warning);
+  color: var(--ebony-1);
+  font-family: var(--font-ui);
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1;
+  content: "C";
+  pointer-events: none;
+}
+
+.battle-panel__conc,
+.battle-panel__conc-save {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.battle-panel__conc p,
+.battle-panel__heroics p {
+  margin: 0;
+}
