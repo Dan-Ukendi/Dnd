@@ -124,12 +124,12 @@ def test_no_abilities_means_no_rolls() -> None:
     assert build_rolls({"abilities": [{"label": "Chance", "score": "12"}]}) is None
 
 
-def test_rules_reference_is_an_empty_hook_for_now(monkeypatch) -> None:
-    assert lookup("Charm Person") is None
+def test_rules_reference_reads_the_rules_database(db: Session) -> None:
+    # The rules tables are empty here (as in production before import-rules): no entry, no error.
+    assert lookup(db, "Charm Person") is None
+    assert rules_reference.lookup_many(db, [("Charm Person", "Level 1 Spell")]) == {}
     assert entry_key("Charm Person (rituel)") == entry_key("charm-person") == "charm-person"
     entry = RulesEntry("Charm Person", "spell", level=1, casting_time="1 action", range="30 ft.")
-    monkeypatch.setitem(rules_reference.REFERENCE, "charm-person", entry)
-    assert lookup("Charm Person") is entry
     assert ("Casting Time", "1 action") in entry.facts
 
 
