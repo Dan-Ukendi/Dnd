@@ -1,9 +1,11 @@
 {% import "monsters/_macros.html" as mm with context %}
+{% import "monsters/_difficulty.html" as md with context %}
 {% set selected = view.selected %}
 {% set sid = selected.instance.id if selected else "" %}
 {% set eid = view.encounter.id %}
 <div class="mplay" id="encounter-play">
   <section class="mroster" aria-label="Monsters of the encounter">
+    {% if difficulty is defined and difficulty %}{{ md.panel(difficulty, "/mj/rencontres/" ~ eid ~ "/groupe") }}{% endif %}
     {% if view.rows %}
     <p class="mroster__summary">{{ view.rows | length }} monsters · XP {{ "{:,}".format(view.xp) }}</p>
     <ol class="mroster__list">

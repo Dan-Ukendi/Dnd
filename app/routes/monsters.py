@@ -13,6 +13,7 @@ from app.routes.battles import PANEL_TARGET, board_update
 from app.routes.play import Rng
 from app.services.battle import battle_monsters, movement
 from app.services.battle.battles import BattleError
+from app.services.monsters import difficulty
 from app.services.monsters import monsters as monster_rules
 from app.templating import flash, is_htmx, render
 
@@ -189,10 +190,15 @@ def _selected(value: str | None) -> int | None:
     return int(value) if value and value.isdigit() else None
 
 
-def _play_page(db: DbSession, encounter: Encounter, selected: int | None) -> dict:
+def _readout(request: Request, db: DbSession, encounter: Encounter) -> difficulty.Readout:
+    return difficulty.encounter_readout(db, encounter, difficulty.absent_ids(request.session))
+
+
+def _play_page(request: Request, db: DbSession, encounter: Encounter, selected: int | None) -> dict:
     return {
         "view": monster_rules.encounter_view(db, encounter, selected),
         "monster_names": monster_rules.monster_names(db),
+        "difficulty": _readout(request, db, encounter),
     }
 
 
@@ -202,8 +208,24 @@ def encounter_detail(request: Request, db: DbSession, dm: CurrentDm, encounter_i
     selected = _selected(request.query_params.get("creature"))
     if is_htmx(request) and request.headers.get("hx-target") == PLAY_TARGET:
         view = monster_rules.encounter_view(db, encounter, selected)
-        return render(request, "monsters/_play.html", {"view": view})
-    return render(request, "monsters/encounter.html", _play_page(db, encounter, selected))
+        context = {"view": view, "difficulty": _readout(request, db, encounter)}
+        return render(request, "monsters/_play.html", context)
+    return render(request, "monsters/encounter.html", _play_page(request, db, encounter, selected))
+
+
+@dm_router.post("/rencontres/{encounter_id}/groupe")
+def encounter_party(
+    request: Request,
+    db: DbSession,
+    dm: CurrentDm,
+    encounter_id: int,
+    present: Annotated[list[int] | None, Form()] = None,
+) -> Response:
+    """Who is at the table tonight: the ticked characters count in the XP budget."""
+    _encounter(db, encounter_id)
+    difficulty.set_present(request.session, difficulty.party(db), present or [])
+    flash(request, "Party updated.", "success")
+    return RedirectResponse(f"/mj/rencontres/{encounter_id}#difficulty", status_code=303)
 
 
 @dm_router.post("/rencontres/{encounter_id}/renommer")
@@ -303,7 +325,8 @@ def _answer(
     payload = {"text": message, "kind": "error" if error else "success", "details": details or []}
     headers = {"HX-Trigger": json.dumps({"play-message": payload})}
     view = monster_rules.encounter_view(db, encounter, selected)
-    return render(request, "monsters/_play.html", {"view": view}, headers=headers)
+    context = {"view": view, "difficulty": _readout(request, db, encounter)}
+    return render(request, "monsters/_play.html", context, headers=headers)
 
 
 @dm_router.post("/rencontres/{encounter_id}/creatures/{instance_id}/pv")

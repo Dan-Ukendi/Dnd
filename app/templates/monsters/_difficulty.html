@@ -1,0 +1,38 @@
+{# Encounter difficulty (DMG 2024 XP budget). `readout` = difficulty.Readout; `party_action` =
+   the POST that saves who is present ("" = no party form, e.g. on a journey step). #}
+{% macro panel(readout, party_action="", id="difficulty") -%}
+<section class="mdifficulty" id="{{ id }}" aria-label="Encounter difficulty">
+  <h2 class="mdifficulty__title">Difficulty</h2>
+  <p class="mdifficulty__standing mdifficulty__standing--{{ readout.standing or 'none' }}">{{ readout.standing_label }} · Total: {{ "{:,}".format(readout.total_xp) }} XP</p>
+  <ul class="mdifficulty__bands">
+    {% for band in readout.bands %}
+    <li class="mdifficulty__band{% if band.key == readout.standing %} mdifficulty__band--current{% endif %}">{{ band.label }} budget: {{ "{:,}".format(band.xp) }} XP</li>
+    {% endfor %}
+  </ul>
+  {% if readout.warnings %}
+  <ul class="mdifficulty__warnings">
+    {% for warning in readout.warnings %}<li>{{ warning }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if party_action %}
+  {% set present = readout.present %}
+  <details class="mdifficulty__party" id="{{ id }}-party">
+    <summary>Party · {{ present | length }} of {{ readout.members | length }} characters{% if readout.party_level %} · level {{ readout.party_level }}{% endif %}</summary>
+    {% if readout.members %}
+    <form class="form" method="post" action="{{ party_action }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <fieldset class="mdifficulty__members">
+        <legend>Who is present</legend>
+        {% for member in readout.members %}
+        <label class="check"><input type="checkbox" name="present" value="{{ member.character_id }}"{% if member.present %} checked{% endif %}> {{ member.name }} · {% if member.level %}level {{ member.level }}{% else %}level unknown{% endif %}</label>
+        {% endfor %}
+      </fieldset>
+      <button type="submit" class="btn btn--small">Update the Party</button>
+    </form>
+    {% else %}
+    <p>No played character of an active player.</p>
+    {% endif %}
+  </details>
+  {% endif %}
+</section>
+{%- endmacro %}

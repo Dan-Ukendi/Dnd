@@ -1275,3 +1275,73 @@
     max-height: none;
   }
 }
+
+/* ===== Encounter difficulty (DMG XP budget): encounter page, journey encounter steps ===== */
+.mdifficulty {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: rgba(14, 13, 12, 0.55);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.mdifficulty__title {
+  margin: 0;
+  color: var(--gold);
+  font-size: var(--text-small);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mdifficulty__standing {
+  margin: 0;
+  color: var(--parchment);
+  font-weight: 600;
+}
+
+.mdifficulty__standing--above {
+  color: var(--danger);
+}
+
+.mdifficulty__standing--high {
+  color: var(--warning);
+}
+
+.mdifficulty__bands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mdifficulty__band {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: 999px;
+  color: var(--parchment-dim);
+}
+
+.mdifficulty__band--current {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.mdifficulty__warnings {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--warning);
+}
+
+.mdifficulty__members {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  border: 0;
+}
