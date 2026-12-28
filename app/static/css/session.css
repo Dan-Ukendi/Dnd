@@ -2073,3 +2073,201 @@ button.is-pending::after {
   max-width: 28rem;
 }
 /* ===== end: Spells page ===== */
+
+/* ---------------------------------------------------------------- Level Up */
+.levelup-banner {
+  display: block;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius);
+  background: var(--gold-wash);
+  color: var(--parchment);
+  text-decoration: none;
+}
+
+.levelup-banner__title {
+  display: block;
+  font-family: var(--font-display);
+  color: var(--gold-bright);
+}
+
+.levelup-banner__text {
+  display: block;
+  font-size: var(--text-small);
+  color: var(--parchment-dim);
+}
+
+.levelup__eyebrow,
+.levelup-card__eyebrow {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  color: var(--parchment-faint);
+}
+
+.levelup-progress {
+  display: flex;
+  gap: 0.375rem;
+  margin: 0 0 1rem;
+  padding-right: 2rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+
+.levelup-progress__item {
+  flex: none;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  color: var(--parchment-dim);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.levelup-progress__item--done {
+  border-color: var(--gold-line);
+  color: var(--parchment);
+}
+
+.levelup-progress__item--current {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.levelup-card {
+  margin: 0 0 1.25rem;
+  padding: 1rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  background: var(--ebony-1);
+}
+
+.levelup-card__title {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  color: var(--gold-bright);
+}
+
+.levelup-card__subtitle,
+.levelup-record__title {
+  margin: 1rem 0 0.5rem;
+  font-family: var(--font-ui);
+  color: var(--gold);
+}
+
+.levelup-card__prompt,
+.levelup-card__answer {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.levelup-card__answer {
+  color: var(--gold-bright);
+}
+
+.levelup-facts {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0 0 0.75rem;
+}
+
+.levelup-facts > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 40%) 1fr;
+  gap: 0.5rem;
+}
+
+.levelup-facts dt {
+  font-family: var(--font-ui);
+  color: var(--parchment-faint);
+}
+
+.levelup-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.levelup-steps,
+.levelup-missing,
+.levelup-list,
+.levelup-lines {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+}
+
+.levelup-steps__item {
+  margin: 0 0 0.5rem;
+}
+
+.levelup-steps__source,
+.levelup-steps__state {
+  display: block;
+  font-size: var(--text-small);
+  color: var(--parchment-dim);
+}
+
+.levelup-lines code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.levelup-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.levelup-options {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.levelup-options__legend {
+  margin: 0 0 0.375rem;
+  font-family: var(--font-ui);
+  color: var(--gold);
+}
+
+.levelup-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 0.625rem;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--gold-hair);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.levelup-option:has(input:checked) {
+  border-color: var(--gold);
+  background: var(--gold-wash);
+}
+
+.levelup-option__note {
+  grid-column: 2;
+  font-size: var(--text-small);
+  color: var(--parchment-dim);
+}
+
+.levelup-roll {
+  max-width: 8rem;
+}
+
+.levelup-form__actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.levelup-record {
+  padding: 0.5rem 0 1rem;
+  border-bottom: 1px solid var(--gold-hair);
+}

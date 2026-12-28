@@ -110,6 +110,9 @@ PAGES: list[Page] = [
     Page("/joueur/profil/aptitudes", player=True),
     Page("/joueur/sorts", player=True),
     Page("/mj/personnages/{character}/sorts"),
+    # Level Up (the player's flow holds no fold: tests/test_level_up.py checks it)
+    Page("/mj/personnages"),
+    Page("/mj/personnages/{character}/niveau"),
     # Section menus, place tabs, app organisations, NPCs, lore, city map
     Page("/mj/articles?section=organisation"),
     Page("/mj/articles?section=personnage"),

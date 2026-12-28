@@ -1,0 +1,175 @@
+{# The Level Up flow, shared by the player (`player/level_up.html`) and the DM
+   (`dm/character_level_up.html`). Import with context (forms need csrf_token):
+   {% import "components/level_up.html" as lu with context %}
+   Context: plan, index (0 = overview, 1..total = a step, total + 1 = review), total, step,
+   preview, character, flow_url; `dm` shows the DM-only lines of the review. #}
+
+{% macro banner(level) -%}
+<a class="levelup-banner" href="/joueur/niveau">
+  <span class="levelup-banner__title">Level Up: level {{ level }}</span>
+  <span class="levelup-banner__text">Your DM granted you a new level. Make your choices.</span>
+</a>
+{%- endmacro %}
+
+{% macro progress(plan, index, total, flow_url) -%}
+<nav class="levelup-progress" aria-label="Level Up steps">
+  <a class="levelup-progress__item{% if index == 0 %} levelup-progress__item--current{% endif %}" href="{{ flow_url }}?etape=0">Overview</a>
+  {% for st in plan.steps %}
+  <a class="levelup-progress__item{% if st.done %} levelup-progress__item--done{% endif %}{% if index == loop.index %} levelup-progress__item--current{% endif %}" href="{{ flow_url }}?etape={{ loop.index }}"{% if index == loop.index %} aria-current="step"{% endif %}>{{ st.title }}</a>
+  {% endfor %}
+  <a class="levelup-progress__item{% if index == total + 1 %} levelup-progress__item--current{% endif %}" href="{{ flow_url }}?etape={{ total + 1 }}">Review</a>
+</nav>
+{%- endmacro %}
+
+{% macro overview(plan, total, flow_url) -%}
+<section class="levelup-card" aria-labelledby="levelup-gains">
+  <h2 class="levelup-card__title" id="levelup-gains">What level {{ plan.level }} gives you</h2>
+  <dl class="levelup-facts">
+    {% for g in plan.gains %}<div><dt>{{ g.label }}</dt><dd>{{ g.value }}</dd></div>{% endfor %}
+  </dl>
+</section>
+<section class="levelup-card" aria-labelledby="levelup-steps">
+  <h2 class="levelup-card__title" id="levelup-steps">Your choices</h2>
+  <ol class="levelup-steps">
+    {% for st in plan.steps %}
+    <li class="levelup-steps__item">
+      <a href="{{ flow_url }}?etape={{ loop.index }}">{{ st.title }}</a>
+      {% if st.source %}<span class="levelup-steps__source">{{ st.source }}</span>{% endif %}
+      <span class="levelup-steps__state">{% if st.done %}Done: {{ st.summary }}{% else %}To choose{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% set ns = namespace(first=total + 1) %}
+  {% for st in plan.steps %}{% if not st.done and ns.first > total %}{% set ns.first = loop.index %}{% endif %}{% endfor %}
+  <a class="btn btn--primary btn--block" href="{{ flow_url }}?etape={{ ns.first }}">{% if plan.missing | length < total %}Continue{% else %}Start{% endif %}</a>
+</section>
+{%- endmacro %}
+
+{% macro option_note(o) -%}{% if o.note %}<span class="levelup-option__note">{{ o.note }}</span>{% endif %}{%- endmacro %}
+
+{% macro step_fields(st) -%}
+{% set answer = st.answer or {} %}
+{% if st.form == "hp" %}
+{% set rolled = answer.get("method") == "roll" %}
+<label class="levelup-option">
+  <input type="radio" name="method" value="fixed"{% if not rolled %} checked{% endif %}>
+  <span class="levelup-option__label">Take the fixed value</span>
+  <span class="levelup-option__note">Fixed value {{ st.data.fixed }}, plus your Constitution modifier</span>
+</label>
+<label class="levelup-option">
+  <input type="radio" name="method" value="roll"{% if rolled %} checked{% endif %}>
+  <span class="levelup-option__label">I rolled my d{{ st.data.die }}</span>
+  <span class="levelup-option__note">Your roll, plus your Constitution modifier (at least 1 Hit Point)</span>
+</label>
+<label class="field__label" for="levelup-roll">Your d{{ st.data.die }} shows</label>
+<input class="levelup-roll" id="levelup-roll" name="roll" type="number" inputmode="numeric" min="1" max="{{ st.data.die }}"{% if rolled %} value="{{ answer.get('roll') }}"{% endif %}>
+{% elif st.form == "pick" %}
+{% set picked = answer.get("picks", []) %}
+<fieldset class="levelup-options">
+  <legend class="levelup-options__legend">{% if st.count == 1 %}Choose one{% else %}Choose {{ st.count }}{% endif %}</legend>
+  {% for o in st.options %}
+  <label class="levelup-option">
+    <input type="{{ 'radio' if st.count == 1 else 'checkbox' }}" name="pick" value="{{ o.value }}"{% if o.value in picked %} checked{% endif %}>
+    <span class="levelup-option__label">{{ o.label }}</span>
+    {{ option_note(o) }}
+  </label>
+  {% endfor %}
+</fieldset>
+{% elif st.form == "asi" %}
+{% set picked = answer.get("picks", []) %}
+{% for n in range(st.count) %}
+<label class="field__label" for="levelup-asi-{{ n }}">{% if st.count == 1 %}Ability{% elif n == 0 %}First increase (+1){% else %}Second increase (+1){% endif %}</label>
+<select id="levelup-asi-{{ n }}" name="pick" required>
+  <option value="">Choose an ability</option>
+  {% for o in st.options %}<option value="{{ o.value }}"{% if picked | length > n and picked[n] == o.value %} selected{% endif %}>{{ o.label }}{% if o.note %} ({{ o.note }}){% endif %}</option>{% endfor %}
+</select>
+{% endfor %}
+{% elif st.form == "text" %}
+{% set texts = answer.get("texts", []) %}
+{% if st.datalist %}<datalist id="levelup-list">{% for v in st.datalist %}<option value="{{ v }}"></option>{% endfor %}</datalist>{% endif %}
+{% for n in range(st.count) %}
+<label class="field__label" for="levelup-text-{{ n }}">Name{% if st.count > 1 %} ({{ loop.index }} of {{ st.count }}){% endif %}</label>
+<input id="levelup-text-{{ n }}" name="text" maxlength="80" required{% if st.datalist %} list="levelup-list"{% endif %}{% if texts | length > n %} value="{{ texts[n] }}"{% endif %}>
+{% endfor %}
+{% elif st.form == "replace" %}
+<label class="field__label" for="levelup-drop">Give up</label>
+<select id="levelup-drop" name="drop">
+  <option value="">Keep everything</option>
+  {% for o in st.drops %}<option value="{{ o.value }}"{% if answer.get('drop') == o.value %} selected{% endif %}>{{ o.label }}{% if o.note %} ({{ o.note }}){% endif %}</option>{% endfor %}
+</select>
+<label class="field__label" for="levelup-take">Take instead</label>
+<select id="levelup-take" name="take">
+  <option value="">Nothing</option>
+  {% for o in st.options %}<option value="{{ o.value }}"{% if answer.get('take') == o.value %} selected{% endif %}>{{ o.label }}{% if o.note %} ({{ o.note }}){% endif %}</option>{% endfor %}
+</select>
+{% elif st.form == "decide" %}
+<label class="field__label" for="levelup-note">What you agreed on with your DM</label>
+<textarea id="levelup-note" name="note" maxlength="300" rows="3">{{ answer.get("text", "") }}</textarea>
+{% endif %}
+{%- endmacro %}
+
+{% macro step_screen(plan, st, index, total, character, flow_url) -%}
+<section class="levelup-card" aria-labelledby="levelup-step-title">
+  <p class="levelup-card__eyebrow">Step {{ index }} of {{ total }}{% if st.source %} · {{ st.source }}{% endif %}</p>
+  <h2 class="levelup-card__title" id="levelup-step-title">{{ st.title }}</h2>
+  <p class="levelup-card__prompt">{{ st.prompt }}</p>
+  {% if st.done %}<p class="levelup-card__answer">Your choice: {{ st.summary }}</p>{% endif %}
+  <form class="levelup-form" method="post" action="/jeu/{{ character.id }}/niveau/etape">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="step" value="{{ st.id }}">
+    <input type="hidden" name="etape" value="{{ index }}">
+    {{ step_fields(st) }}
+    <div class="levelup-form__actions">
+      <a class="btn" href="{{ flow_url }}?etape={{ index - 1 }}">Back</a>
+      <button type="submit" class="btn btn--primary">Save and continue</button>
+    </div>
+  </form>
+</section>
+{%- endmacro %}
+
+{% macro review(plan, preview, total, character, flow_url, dm=false) -%}
+<section class="levelup-card" aria-labelledby="levelup-review">
+  <h2 class="levelup-card__title" id="levelup-review">Review</h2>
+  {% if plan.missing %}
+  <p class="levelup-card__prompt">Some steps are not done yet:</p>
+  <ul class="levelup-missing">
+    {% for st in plan.steps %}{% if not st.done %}<li><a href="{{ flow_url }}?etape={{ loop.index }}">{{ st.title }}</a></li>{% endif %}{% endfor %}
+  </ul>
+  {% else %}
+  <h3 class="levelup-card__subtitle">Your choices</h3>
+  <dl class="levelup-facts">
+    {% for st in plan.steps %}<div><dt>{{ st.title }}</dt><dd>{{ st.summary }}</dd></div>{% endfor %}
+  </dl>
+  {% if preview %}
+  {% if preview.changes %}
+  <h3 class="levelup-card__subtitle">What changes on your sheet</h3>
+  <dl class="levelup-facts">
+    {% for label, value in preview.changes %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+  </dl>
+  {% endif %}
+  {% if preview.spells %}
+  <h3 class="levelup-card__subtitle">Spells</h3>
+  <ul class="levelup-list">{% for line in preview.spells %}<li>{{ line }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if dm and preview.notes %}
+  <h3 class="levelup-card__subtitle">Left for you to check</h3>
+  <ul class="levelup-list">{% for line in preview.notes %}<li>{{ line }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% endif %}
+  <form method="post" action="/jeu/{{ character.id }}/niveau/confirmer">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--primary btn--block">Confirm level {{ plan.level }}</button>
+  </form>
+  {% endif %}
+</section>
+{%- endmacro %}
+
+{% macro flow(plan, index, total, step, preview, character, flow_url, dm=false) -%}
+<div class="levelup">
+  <p class="levelup__eyebrow">{{ character.name }} · {{ plan.class_name }} level {{ plan.level }}{% if plan.subclass %} · {{ plan.subclass.label | replace("Oath of Vengeance", "Oathbreaker") }}{% endif %}</p>
+  {{ progress(plan, index, total, flow_url) }}
+  {% if index == 0 %}{{ overview(plan, total, flow_url) }}
+  {% elif step %}{{ step_screen(plan, step, index, total, character, flow_url) }}
+  {% else %}{{ review(plan, preview, total, character, flow_url, dm) }}{% endif %}
+</div>
+{%- endmacro %}

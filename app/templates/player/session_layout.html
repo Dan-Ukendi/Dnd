@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% import "components/session.html" as s with context %}
+{% import "components/level_up.html" as lu with context %}
 {% block main_attrs %}data-session{% endblock %}
 {% block content %}
 {% if view %}{{ s.vitals(view.vitals) }}{% endif %}
+{% block level_banner %}{% set waiting = level_up_waiting() %}{% if waiting %}{{ lu.banner(waiting) }}{% endif %}{% endblock %}
 {% block session %}{% endblock %}
 {% if view %}{{ s.session_sheets(view) }}{% endif %}
 {% endblock %}

@@ -49,7 +49,7 @@ STATIC_DIR = APP_DIR / "static"
 
 # The one place to bump after a CSS / JS change: templates read it as the Jinja global of the same
 # name and `/sw.js` substitutes it for `__ASSET_VERSION__` (cache name and precache URLs).
-ASSET_VERSION = "83"
+ASSET_VERSION = "84"
 DISPLAY_TIMEZONE = ZoneInfo("Europe/Paris")
 FLASH_SESSION_KEY = "flash"
 
@@ -170,6 +170,20 @@ def _open_shop(request: Request) -> bool:
     return has_open_shop(db)
 
 
+def _level_up_waiting(request: Request) -> int | None:
+    """The level a Level Up waiting for the player's character leads to (banner), else None."""
+    user = getattr(request.state, "user", None)
+    db = getattr(request.state, "db", None)
+    if user is None or db is None or user.is_dm:
+        return None
+    from app.services.characters.characters import characters_of  # avoids an import cycle
+    from app.services.characters.level_up import open_record
+
+    characters = characters_of(db, user)
+    record = open_record(characters[0]) if characters else None
+    return record.to_level if record is not None else None
+
+
 def _context(request: Request) -> dict[str, Any]:
     return {
         "csrf_token": get_csrf_token(request),
@@ -177,6 +191,7 @@ def _context(request: Request) -> dict[str, Any]:
         "pop_flash": lambda: request.session.pop(FLASH_SESSION_KEY, None),
         "battle_dot": lambda: _battle_dot(request),
         "open_shop": lambda: _open_shop(request),
+        "level_up_waiting": lambda: _level_up_waiting(request),
     }
 
 

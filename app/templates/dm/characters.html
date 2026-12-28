@@ -67,6 +67,8 @@
         </div>
       </div>
       <a class="btn" href="/mj/personnages/{{ character.id }}">Manage</a>
+      {% set waiting_level = character.level_ups | selectattr("status", "in", ["pending", "in_progress"]) | first %}
+      <a class="btn" href="/mj/personnages/{{ character.id }}/niveau">Level Up{% if waiting_level %} · level {{ waiting_level.to_level }} {{ "waiting" if waiting_level.status == "pending" else "in progress" }}{% endif %}</a>
       {% if character.is_guest and character.player.is_active %}
       <form method="post" action="/mj/invites/{{ character.id }}/retirer" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -80,4 +82,15 @@
   {{ empty_state("No Characters", "Your players' characters will appear here.", "mask") }}
   {% endif %}
 </section>
+
+{% if characters %}
+<section class="panel reveal reveal-delay-2" aria-labelledby="level-up-party">
+  <h2 class="panel__title" id="level-up-party">Level Up the Party</h2>
+  <p class="muted">Grants the next level to every character of an active player. Each player then makes their choices on their phone; you can follow and finish each Level Up from the character's Level Up page.</p>
+  <form method="post" action="/mj/niveaux/groupe" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--primary">Level Up the Party</button>
+  </form>
+</section>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,8 @@
+{% extends "player/session_layout.html" %}
+{% import "components/level_up.html" as lu with context %}
+{% block title %}Level Up{% endblock %}
+{% block level_banner %}{% endblock %}
+{% block session %}
+<h1 class="session-title">Level Up</h1>
+{{ lu.flow(plan, index, total, step, preview, character, flow_url) }}
+{% endblock %}

@@ -4,7 +4,7 @@
 - World Anvil articles: wa_articles, article_categories, world_categories, building_types,
   wa_images.
 - Played characters: characters, their profile, play state, spell state and spells (0064),
-  events, relations, items, actions, journal entries and shared articles.
+  level ups (0065), events, relations, items, actions, journal entries and shared articles.
 - World Anvil sync: sync_runs.
 - Hosted media: media_assets, media_variants.
 - Chronology: timeline_events, timeline_event_links, timeline_event_fiches, timeline_eras.
@@ -327,6 +327,11 @@ class Character(Base):
         passive_deletes=True,
         order_by="CharacterSpell.name",
     )
+    level_ups: Mapped[list["CharacterLevelUp"]] = relationship(
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="CharacterLevelUp.to_level",
+    )
     media: Mapped[list["MediaAsset"]] = relationship(
         lazy="selectin", order_by="MediaAsset.id", viewonly=True
     )
@@ -444,6 +449,51 @@ class CharacterSpell(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
+    )
+
+
+LEVEL_UP_STATUSES = ("pending", "in_progress", "done")
+
+
+class CharacterLevelUp(Base):
+    """One level the DM granted (app-owned: imports never delete it).
+
+    `choices` = the player's answers by step id; once `done`: `patch` = the operations written
+    into the profile (replayed by `import_dossier` while the dossier file is below `to_level`),
+    `before` = the profile `combat` and the actions just before the patch (undo), `spells` =
+    what the level changed in the spells, play state and preparation permission (undo),
+    `changes` = the lines the DM copies into the dossier file."""
+
+    __tablename__ = "character_level_ups"
+    __table_args__ = (
+        UniqueConstraint("character_id", "to_level", name="uq_character_level_ups_level"),
+        CheckConstraint(
+            "status IN ('pending', 'in_progress', 'done')", name="ck_character_level_ups_status"
+        ),
+        CheckConstraint("to_level BETWEEN 2 AND 20", name="ck_character_level_ups_level"),
+        CheckConstraint("to_level = from_level + 1", name="ck_character_level_ups_step"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    character_id: Mapped[int] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), index=True
+    )
+    class_name: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    from_level: Mapped[int] = mapped_column(Integer)
+    to_level: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
+    choices: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    patch: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    before: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    spells: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    changes: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    completed_by: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    granted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow
     )

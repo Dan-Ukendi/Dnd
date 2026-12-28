@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "components/level_up.html" as lu with context %}
+{% from "components/ui.html" import page_head, breadcrumb %}
+{% block title %}Level Up · {{ character.name }}{% endblock %}
+{% block content %}
+{{ breadcrumb([("Home", "/mj"), ("Player Characters", "/mj/personnages"), (character.name, "/mj/personnages/" ~ character.id), ("Level Up", "")]) }}
+{{ page_head("Level Up", eyebrow=character.name, lead="Grant the next level: the player then makes its choices on their phone. You can follow them here, answer in the player's place and confirm, or undo the last level.") }}
+
+<section class="panel" aria-labelledby="levelup-state">
+  <h2 class="panel__title" id="levelup-state">Current State</h2>
+  <dl class="levelup-facts">
+    <div><dt>Class and Level</dt><dd>{% if caster.label %}{{ caster.label }}{% else %}Not found on the sheet{% endif %}</dd></div>
+    <div><dt>Level Up</dt><dd>{% if record %}Level {{ record.to_level }}: {{ status_labels[record.status] }}{% else %}Nothing waiting{% endif %}</dd></div>
+  </dl>
+  {% if record %}
+  <form method="post" action="/mj/personnages/{{ character.id }}/niveau/annuler" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--danger">Cancel this Level Up</button>
+  </form>
+  {% elif problem %}
+  <p class="muted">{{ problem }}</p>
+  {% else %}
+  <form method="post" action="/mj/personnages/{{ character.id }}/niveau/accorder" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn--primary">Grant level {{ (caster.level or 0) + 1 }}</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if flow_error %}
+<section class="panel"><p class="muted">{{ flow_error }}</p></section>
+{% elif plan %}
+<section class="panel" aria-labelledby="levelup-flow">
+  <h2 class="panel__title" id="levelup-flow">The Player's Choices</h2>
+  <p class="muted">What the player sees. Saving a step here answers it in the player's place.</p>
+  {{ lu.flow(plan, index, total, step, preview, character, flow_url, dm=true) }}
+  {% if preview and preview.lines %}
+  <h3 class="levelup-card__subtitle">Dossier changes Confirm would write</h3>
+  <ul class="levelup-lines">{% for line in preview.lines %}<li><code>{{ line }}</code></li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if done %}
+<section class="panel" aria-labelledby="levelup-history">
+  <h2 class="panel__title" id="levelup-history">Completed Level Ups</h2>
+  <p class="muted">Copy the dossier changes into the character's dossier file when you want: until the file reaches a level, every import of the file replays that level on top of it.</p>
+  {% for r in done %}
+  <article class="levelup-record">
+    <h3 class="levelup-card__subtitle">Level {{ r.to_level }} · {{ r.class_name }}</h3>
+    <p class="muted">Confirmed by {{ "you" if r.completed_by == "dm" else "the player" }}{% if r.completed_at %} on {{ r.completed_at | datetime_fr }}{% endif %}{% if (r.spells or {}).get("caught_up") %} · the dossier file holds this level now{% endif %}</p>
+    {% if r.changes %}
+    <ul class="levelup-lines">{% for line in r.changes %}<li><code>{{ line }}</code></li>{% endfor %}</ul>
+    {% endif %}
+    {% set notes = (r.spells or {}).get("notes") or [] %}
+    {% if notes %}
+    <h4 class="levelup-record__title">Left for you to check</h4>
+    <ul class="levelup-list">{% for line in notes %}<li>{{ line }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if last and r.id == last.id and not record %}
+    <form method="post" action="/mj/personnages/{{ character.id }}/niveau/defaire" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn--danger">Undo level {{ r.to_level }}</button>
+    </form>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

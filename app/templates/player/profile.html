@@ -29,6 +29,8 @@
   <div class="frieze" aria-hidden="true"></div>
 </header>
 {% if portrait %}{{ media_viewer("visionneuse-" ~ portrait.id, portrait) }}{% endif %}
+{% set waiting = level_up_waiting() %}
+{% if waiting %}{% import "components/level_up.html" as lu with context %}{{ lu.banner(waiting) }}{% endif %}
 
 {% if own_article %}
 <details class="fiche-panel profile-panel">

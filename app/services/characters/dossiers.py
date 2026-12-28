@@ -34,9 +34,9 @@ from app.models import (
     utcnow,
 )
 from app.services import dice
+from app.services.characters import level_up, rules_reference
 from app.services.characters import play as play_rules
 from app.services.characters import rolls as roll_rules
-from app.services.characters import rules_reference
 from app.services.media import find_article
 from app.services.places.place_links import PlaceResolver
 from app.services.places.structures import Viewer
@@ -940,6 +940,8 @@ def import_dossier(
         character.journal = []
         db.flush()
         character.journal = journal
+    # the levels the DM granted in the app and the file does not hold yet are written again
+    level_up.reapply_after_import(db, character)
     db.commit()
     return character
 
