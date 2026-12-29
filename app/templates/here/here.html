@@ -3,8 +3,8 @@
 {% from "scenes/_macros.html" import desk_head, place_strip %}
 {% from "battle/_map_macros.html" import stock_list with context %}
 {% import "shop/_cards.html" as s with context %}
-{% from "here/_due.html" import due_list %}
-{% from "here/_thread.html" import thread_card %}
+{% from "here/_due.html" import due_list with context %}
+{% from "here/_thread.html" import thread_card with context %}
 {% block title %}Here{% endblock %}
 {% block main_attrs %}data-desk{% endblock %}
 

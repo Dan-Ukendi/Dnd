@@ -2,8 +2,8 @@
 {% from "components/icons.html" import ui %}
 {% from "components/structure_macros.html" import disclosure_toolbar %}
 {% from "scenes/_macros.html" import desk_head %}
-{% from "here/_due.html" import due_list %}
-{% from "here/_thread.html" import thread_card %}
+{% from "here/_due.html" import due_list with context %}
+{% from "here/_thread.html" import thread_card with context %}
 {% block title %}State of Play{% endblock %}
 {% block main_attrs %}data-desk{% endblock %}
 

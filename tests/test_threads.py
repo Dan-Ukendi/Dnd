@@ -515,3 +515,14 @@ def test_situation_reads_only(db: Session, tmp_path: Path) -> None:
     page = situation.build(db)
     assert page.now.moment == Moment(1, "morning") and page.came_due == []
     assert page.thread_count == 3 and not db.new and not db.dirty
+
+
+def test_every_step_form_carries_the_csrf_token(
+    db: Session, client: TestClient, tmp_path: Path
+) -> None:
+    _dm(db, client, tmp_path)
+    present.set_clock(db, 9, "night")
+    for path in ("/mj/situation", "/mj/ici"):
+        html = client.get(path).text
+        assert "/mj/situation/etapes/" in html
+        assert 'name="csrf_token" value=""' not in html
